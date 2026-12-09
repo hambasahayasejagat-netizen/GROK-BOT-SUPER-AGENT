@@ -191,6 +191,77 @@ function showMemorySuggestion(fact){
   dismiss.onclick=()=>{box.hidden=true; box.style.display='none';};
   box.append(title,detail,content,save,dismiss);
 }
+async function handleTaskCommand(text){
+  const clean=text.trim();
+  const addMatch=clean.match(/^(?:tolong\\s+)?(?:tambahkan|tambah|buat|catat)\\s+tugas(?:\\s*[:\\-]\\s*|\\s+)(.+)$/i);
+  if(/^(?:tolong\\s+)?(?:tambahkan|tambah|buat|catat)\\s+tugas[.!?]?$/i.test(clean)){
+    addMessage('Asisten Tugas','Tugas apa yang ingin ditambahkan? Tulis: Tambahkan tugas: nama tugas.','bot');
+    return true;
+  }
+  if(addMatch){
+    let title=addMatch[1].trim().replace(/[.!?]+$/,'');
+    if(!title){addMessage('Asisten Tugas','Tuliskan judul tugasnya terlebih dahulu.','bot');return true;}
+    if(/\\b(besok)\\b/i.test(title) && !/\\(Besok\\)$/i.test(title)) title += ' (Besok)';
+    if(/\\b(hari ini)\\b/i.test(title) && !/\\(Hari ini\\)$/i.test(title)) title += ' (Hari ini)';
+    const card=document.createElement('div'); card.className='suggestion'; card.style.display='block';
+    const label=document.createElement('p'); label.textContent='Konfirmasi: simpan tugas berikut?';
+    const detail=document.createElement('strong'); detail.textContent=title;
+    const yes=document.createElement('button'); yes.textContent='Ya, simpan';
+    const no=document.createElement('button'); no.className='secondary'; no.textContent='Batal';
+    yes.onclick=async()=>{
+      yes.disabled=true; no.disabled=true;
+      try{
+        const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});
+        const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan tugas');
+        card.remove(); await loadTasks(); addMessage('Asisten Tugas','Tugas berhasil disimpan.','bot');
+      }catch(err){addMessage('Sistem',err.message,'bot');yes.disabled=false;no.disabled=false;}
+    };
+    no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penambahan tugas dibatalkan.','bot');};
+    card.append(label,detail,document.createElement('br'),yes,no); chat.appendChild(card); chat.scrollTop=chat.scrollHeight;
+    return true;
+  }
+  if(/^(?:lihat|tampilkan|daftar|apa)\\s+(?:daftar\\s+)?tugas|^tugas saya$|^tugas belum selesai$/i.test(clean)){
+    try{
+      const res=await fetch('/tasks'); const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal membaca tugas');
+      const list=data.tasks.filter(t=>/belum selesai/i.test(clean)?!t.done:true);
+      if(!list.length){addMessage('Asisten Tugas','Tidak ada tugas yang cocok.','bot');return true;}
+      addMessage('Asisten Tugas',list.map((t,i)=>(i+1)+'. '+t.title+(t.done?' — selesai':' — belum selesai')).join('\\n'),'bot');
+    }catch(err){addMessage('Sistem',err.message,'bot');}
+    return true;
+  }
+  const doneMatch=clean.match(/^(?:tandai|ubah)\\s+tugas\\s+(.+?)\\s+(?:sebagai\\s+)?selesai[.!]?$/i);
+  if(doneMatch){
+    const data=await (await fetch('/tasks')).json();
+    const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(doneMatch[1].toLowerCase()));
+    if(index<0){addMessage('Asisten Tugas','Tugas tersebut tidak ditemukan. Minta daftar tugas untuk melihat judulnya.','bot');return true;}
+    const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:true})});
+    if(res.ok){await loadTasks();addMessage('Asisten Tugas','Tugas ditandai selesai.','bot');}
+    else addMessage('Sistem','Gagal memperbarui tugas.','bot');
+    return true;
+  }
+  const deleteMatch=clean.match(/^hapus\\s+tugas\\s+(.+)$/i);
+  if(deleteMatch){
+    const data=await (await fetch('/tasks')).json();
+    const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(deleteMatch[1].toLowerCase()));
+    if(index<0){addMessage('Asisten Tugas','Tugas tersebut tidak ditemukan.','bot');return true;}
+    const title=data.tasks[index].title;
+    const card=document.createElement('div');card.className='suggestion';card.style.display='block';
+    const label=document.createElement('p');label.textContent='Yakin ingin menghapus tugas ini?';
+    const detail=document.createElement('strong');detail.textContent=title;
+    const yes=document.createElement('button');yes.textContent='Ya, hapus';
+    const no=document.createElement('button');no.className='secondary';no.textContent='Batal';
+    yes.onclick=async()=>{
+      yes.disabled=true;no.disabled=true;
+      const res=await fetch('/tasks/'+index,{method:'DELETE'});
+      if(res.ok){card.remove();await loadTasks();addMessage('Asisten Tugas','Tugas berhasil dihapus.','bot');}
+      else{addMessage('Sistem','Gagal menghapus tugas.','bot');yes.disabled=false;no.disabled=false;}
+    };
+    no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penghapusan dibatalkan.','bot');};
+    card.append(label,detail,document.createElement('br'),yes,no);chat.appendChild(card);chat.scrollTop=chat.scrollHeight;
+    return true;
+  }
+  return false;
+}
 async function sendMessage(){
   const input=document.getElementById('message');
   const button=document.getElementById('send');
@@ -198,6 +269,7 @@ async function sendMessage(){
   input.value=''; button.disabled=true;
   addMessage('Kamu',text,'user');
   try{
+    if(await handleTaskCommand(text)) return;
     const res=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
     const data=await res.json();
     if(!res.ok) throw new Error(data.error||'Permintaan gagal');
