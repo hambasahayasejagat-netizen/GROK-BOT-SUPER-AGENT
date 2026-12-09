@@ -6,3 +6,5 @@ memory.tmp
 .venv/
 venv/
 .pytest_cache/
+profile_facts.json
+profile_facts.tmp
