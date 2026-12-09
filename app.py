@@ -30,6 +30,7 @@ PAGE = """
     h1{font-size:24px}
     #chat{background:#1b2230;border-radius:14px;padding:14px;min-height:260px;white-space:pre-wrap}
     .msg{padding:10px 12px;margin:8px 0;border-radius:10px;line-height:1.5;overflow-wrap:anywhere}
+    .suggestion{background:#34304a;border:1px solid #8b7bd1;padding:12px;border-radius:10px;margin:10px 0}
     .user{background:#263b59}.bot{background:#252d3b}
     textarea{box-sizing:border-box;width:100%;margin-top:12px;padding:12px;border-radius:10px;border:1px solid #46536a;background:#171d29;color:white;font:inherit}
     button{margin-top:8px;margin-right:6px;padding:12px 18px;border:0;border-radius:10px;background:#6d8cff;color:#071020;font-weight:700}
@@ -50,6 +51,7 @@ PAGE = """
     <div id="facts"></div>
   </section>
   <div id="chat" aria-live="polite"></div>
+  <div id="memorySuggestion" class="suggestion" hidden></div>
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
   <button id="send" onclick="sendMessage()">Kirim</button>
   <button class="secondary" id="clear" onclick="clearMemory()">Hapus Memori</button>
@@ -111,6 +113,24 @@ async function loadMemory(){
     if(!data.messages||data.messages.length===0) addMessage('Sistem','Memori masih kosong. Percakapan berikutnya akan disimpan di perangkat ini.','bot');
   }catch(err){addMessage('Sistem',err.message,'bot');}
 }
+function showMemorySuggestion(fact){
+  const box=document.getElementById('memorySuggestion'); box.replaceChildren(); box.hidden=false;
+  const title=document.createElement('strong'); title.textContent='Saran Memori Otomatis';
+  const detail=document.createElement('p'); detail.textContent='Apakah informasi ini ingin kamu simpan ke Memori Jangka Panjang?';
+  const content=document.createElement('p'); content.textContent=fact;
+  const save=document.createElement('button'); save.textContent='Simpan';
+  save.onclick=async()=>{
+    save.disabled=true;
+    try{
+      const res=await fetch('/facts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fact})});
+      const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan');
+      await loadFacts(); box.hidden=true; addMessage('Sistem','Informasi disimpan ke Memori Jangka Panjang.','bot');
+    }catch(err){addMessage('Sistem',err.message,'bot');save.disabled=false;}
+  };
+  const dismiss=document.createElement('button'); dismiss.className='secondary'; dismiss.textContent='Jangan Simpan';
+  dismiss.onclick=()=>{box.hidden=true;};
+  box.append(title,detail,content,save,dismiss);
+}
 async function sendMessage(){
   const input=document.getElementById('message');
   const button=document.getElementById('send');
@@ -122,6 +142,7 @@ async function sendMessage(){
     const data=await res.json();
     if(!res.ok) throw new Error(data.error||'Permintaan gagal');
     addMessage('Bot',data.reply,'bot');
+    if(data.memory_suggestion) showMemorySuggestion(data.memory_suggestion);
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
 }
@@ -189,6 +210,26 @@ def save_facts(facts):
         temp_file = FACTS_FILE.with_suffix(".tmp")
         temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
         temp_file.replace(FACTS_FILE)
+
+
+def detect_memory_candidate(message):
+    """Suggest only clearly stated, potentially durable first-person facts; never save automatically."""
+    lowered = message.lower()
+    sensitive_terms = (
+        "password", "kata sandi", "api key", "token", "otp", "rekening",
+        "kartu kredit", "pin ", "diagnosis", "penyakit", "obat", "alamat rumah",
+    )
+    if any(term in lowered for term in sensitive_terms):
+        return None
+    durable_starts = (
+        "nama proyek saya", "proyek saya", "saya sedang mengembangkan",
+        "saya ingin membangun", "saya suka", "saya lebih suka",
+        "saya menggunakan", "tujuan saya", "ingat bahwa",
+    )
+    if not any(lowered.startswith(prefix) for prefix in durable_starts):
+        return None
+    candidate = " ".join(message.split())[:240]
+    return candidate if len(candidate) >= 12 else None
 
 
 def save_memory(messages):
@@ -291,7 +332,7 @@ def chat():
         reply = data["choices"][0]["message"]["content"]
         conversation.append({"role": "assistant", "content": reply})
         save_memory(conversation)
-        return jsonify({"reply": reply})
+        return jsonify({"reply": reply, "memory_suggestion": detect_memory_candidate(user_message)})
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
