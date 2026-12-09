@@ -8,3 +8,5 @@ venv/
 .pytest_cache/
 profile_facts.json
 profile_facts.tmp
+tasks.json
+tasks.tmp
