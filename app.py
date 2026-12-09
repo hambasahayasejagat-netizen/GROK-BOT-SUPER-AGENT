@@ -9,6 +9,14 @@ from flask import Flask, jsonify, render_template_string, request
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
 
+
+@app.after_request
+def disable_page_cache(response):
+    """Pastikan browser mengambil HTML terbaru setelah pembaruan aplikasi."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 MEMORY_FILE = Path(__file__).with_name("memory.json")
@@ -114,7 +122,9 @@ async function loadMemory(){
   }catch(err){addMessage('Sistem',err.message,'bot');}
 }
 function showMemorySuggestion(fact){
-  const box=document.getElementById('memorySuggestion'); box.replaceChildren(); box.hidden=false;
+  const box=document.getElementById('memorySuggestion');
+  if(!box){addMessage('Saran Memori Otomatis','Simpan informasi ini ke Memori Jangka Panjang? '+fact,'bot');return;}
+  box.replaceChildren(); box.hidden=false; box.removeAttribute('hidden'); box.style.display='block';
   const title=document.createElement('strong'); title.textContent='Saran Memori Otomatis';
   const detail=document.createElement('p'); detail.textContent='Apakah informasi ini ingin kamu simpan ke Memori Jangka Panjang?';
   const content=document.createElement('p'); content.textContent=fact;
@@ -128,7 +138,7 @@ function showMemorySuggestion(fact){
     }catch(err){addMessage('Sistem',err.message,'bot');save.disabled=false;}
   };
   const dismiss=document.createElement('button'); dismiss.className='secondary'; dismiss.textContent='Jangan Simpan';
-  dismiss.onclick=()=>{box.hidden=true;};
+  dismiss.onclick=()=>{box.hidden=true; box.style.display='none';};
   box.append(title,detail,content,save,dismiss);
 }
 async function sendMessage(){
