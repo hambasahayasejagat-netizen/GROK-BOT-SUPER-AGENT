@@ -27,7 +27,7 @@ MEMORY_LOCK = threading.Lock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
 
-PAGE = """
+PAGE = r"""
 <!doctype html>
 <html lang="id">
 <head>
