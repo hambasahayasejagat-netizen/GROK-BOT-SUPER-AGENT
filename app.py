@@ -193,16 +193,16 @@ function showMemorySuggestion(fact){
 }
 async function handleTaskCommand(text){
   const clean=text.trim();
-  const addMatch=clean.match(/^(?:tolong\\s+)?(?:tambahkan|tambah|buat|catat)\\s+tugas(?:\\s*[:\\-]\\s*|\\s+)(.+)$/i);
-  if(/^(?:tolong\\s+)?(?:tambahkan|tambah|buat|catat)\\s+tugas[.!?]?$/i.test(clean)){
+  const addMatch=clean.match(/^(?:tolong\s+)?(?:tambahkan|tambah|buat|catat)\s+tugas(?:\s*[:\-]\s*|\s+)(.+)$/i);
+  if(/^(?:tolong\s+)?(?:tambahkan|tambah|buat|catat)\s+tugas[.!?]?$/i.test(clean)){
     addMessage('Asisten Tugas','Tugas apa yang ingin ditambahkan? Tulis: Tambahkan tugas: nama tugas.','bot');
     return true;
   }
   if(addMatch){
     let title=addMatch[1].trim().replace(/[.!?]+$/,'');
     if(!title){addMessage('Asisten Tugas','Tuliskan judul tugasnya terlebih dahulu.','bot');return true;}
-    if(/\\b(besok)\\b/i.test(title) && !/\\(Besok\\)$/i.test(title)) title += ' (Besok)';
-    if(/\\b(hari ini)\\b/i.test(title) && !/\\(Hari ini\\)$/i.test(title)) title += ' (Hari ini)';
+    if(/\b(besok)\b/i.test(title) && !/\(Besok\)$/i.test(title)) title += ' (Besok)';
+    if(/\b(hari ini)\b/i.test(title) && !/\(Hari ini\)$/i.test(title)) title += ' (Hari ini)';
     const card=document.createElement('div'); card.className='suggestion'; card.style.display='block';
     const label=document.createElement('p'); label.textContent='Konfirmasi: simpan tugas berikut?';
     const detail=document.createElement('strong'); detail.textContent=title;
@@ -220,16 +220,16 @@ async function handleTaskCommand(text){
     card.append(label,detail,document.createElement('br'),yes,no); chat.appendChild(card); chat.scrollTop=chat.scrollHeight;
     return true;
   }
-  if(/^(?:lihat|tampilkan|daftar|apa)\\s+(?:daftar\\s+)?tugas|^tugas saya$|^tugas belum selesai$/i.test(clean)){
+  if(/^(?:lihat|tampilkan|daftar|apa)\s+(?:daftar\s+)?tugas|^tugas saya$|^tugas belum selesai$/i.test(clean)){
     try{
       const res=await fetch('/tasks'); const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal membaca tugas');
       const list=data.tasks.filter(t=>/belum selesai/i.test(clean)?!t.done:true);
       if(!list.length){addMessage('Asisten Tugas','Tidak ada tugas yang cocok.','bot');return true;}
-      addMessage('Asisten Tugas',list.map((t,i)=>(i+1)+'. '+t.title+(t.done?' — selesai':' — belum selesai')).join('\\n'),'bot');
+      addMessage('Asisten Tugas',list.map((t,i)=>(i+1)+'. '+t.title+(t.done?' — selesai':' — belum selesai')).join('\n'),'bot');
     }catch(err){addMessage('Sistem',err.message,'bot');}
     return true;
   }
-  const doneMatch=clean.match(/^(?:tandai|ubah)\\s+tugas\\s+(.+?)\\s+(?:sebagai\\s+)?selesai[.!]?$/i);
+  const doneMatch=clean.match(/^(?:tandai|ubah)\s+tugas\s+(.+?)\s+(?:sebagai\s+)?selesai[.!]?$/i);
   if(doneMatch){
     const data=await (await fetch('/tasks')).json();
     const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(doneMatch[1].toLowerCase()));
@@ -239,7 +239,7 @@ async function handleTaskCommand(text){
     else addMessage('Sistem','Gagal memperbarui tugas.','bot');
     return true;
   }
-  const deleteMatch=clean.match(/^hapus\\s+tugas\\s+(.+)$/i);
+  const deleteMatch=clean.match(/^hapus\s+tugas\s+(.+)$/i);
   if(deleteMatch){
     const data=await (await fetch('/tasks')).json();
     const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(deleteMatch[1].toLowerCase()));
