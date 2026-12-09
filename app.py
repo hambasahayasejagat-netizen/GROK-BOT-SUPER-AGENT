@@ -22,6 +22,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 MEMORY_FILE = Path(__file__).with_name("memory.json")
 FACTS_FILE = Path(__file__).with_name("profile_facts.json")
+TASKS_FILE = Path(__file__).with_name("tasks.json")
 MEMORY_LOCK = threading.Lock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
@@ -58,6 +59,13 @@ PAGE = """
     <button id="saveFact" onclick="saveFact()">Simpan Catatan</button>
     <button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>
     <div id="facts"></div>
+  </section>
+  <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
+    <h3>Manajemen Tugas</h3>
+    <small>Catat pekerjaan, tandai selesai, atau hapus tugas. Tugas tersimpan lokal di perangkat ini.</small>
+    <textarea id="taskInput" rows="2" placeholder="Contoh: Uji fitur memori bot"></textarea>
+    <button id="addTaskButton" onclick="addTask()">Tambah Tugas</button>
+    <div id="tasks"></div>
   </section>
   <div id="chat" aria-live="polite"></div>
   <div id="memorySuggestion" class="suggestion" hidden></div>
@@ -109,6 +117,47 @@ async function clearFacts(){
   const res=await fetch('/facts',{method:'DELETE'}); const data=await res.json();
   if(!res.ok){addMessage('Sistem',data.error||'Gagal menghapus catatan.','bot');return;}
   await loadFacts(); addMessage('Sistem','Semua catatan jangka panjang dihapus.','bot');
+}
+async function loadTasks(){
+  const area=document.getElementById('tasks');
+  try{
+    const res=await fetch('/tasks'); const data=await res.json();
+    if(!res.ok) throw new Error(data.error||'Gagal memuat tugas');
+    area.replaceChildren();
+    if(!data.tasks.length){area.textContent='Belum ada tugas.';return;}
+    data.tasks.forEach((task,index)=>{
+      const item=document.createElement('div'); item.className='msg bot';
+      const label=document.createElement('span'); label.textContent=(task.done?'✓ ':'○ ')+task.title;
+      if(task.done) label.style.textDecoration='line-through';
+      const toggle=document.createElement('button'); toggle.className='secondary'; toggle.textContent=task.done?'Batal Selesai':'Selesai';
+      toggle.onclick=()=>toggleTask(index,!task.done);
+      const del=document.createElement('button'); del.className='secondary'; del.textContent='Hapus';
+      del.onclick=()=>deleteTask(index);
+      item.append(label,toggle,del); area.appendChild(item);
+    });
+  }catch(err){area.textContent=err.message;}
+}
+async function addTask(){
+  const input=document.getElementById('taskInput'); const title=input.value.trim();
+  if(!title){addMessage('Sistem','Tulis tugas terlebih dahulu.','bot');return;}
+  const button=document.getElementById('addTaskButton'); button.disabled=true;
+  try{
+    const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});
+    const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menambah tugas');
+    input.value=''; await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');}
+  finally{button.disabled=false;}
+}
+async function toggleTask(index,done){
+  const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done})});
+  const data=await res.json(); if(!res.ok){addMessage('Sistem',data.error||'Gagal memperbarui tugas.','bot');return;}
+  await loadTasks();
+}
+async function deleteTask(index){
+  if(!confirm('Hapus tugas ini?')) return;
+  const res=await fetch('/tasks/'+index,{method:'DELETE'}); const data=await res.json();
+  if(!res.ok){addMessage('Sistem',data.error||'Gagal menghapus tugas.','bot');return;}
+  await loadTasks();
 }
 async function loadMemory(){
   try{
@@ -174,6 +223,7 @@ document.getElementById('message').addEventListener('keydown',e=>{
 });
 loadMemory();
 loadFacts();
+loadTasks();
 </script>
 </body></html>
 """
@@ -221,6 +271,29 @@ def save_facts(facts):
         temp_file = FACTS_FILE.with_suffix(".tmp")
         temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
         temp_file.replace(FACTS_FILE)
+
+
+def load_tasks():
+    with MEMORY_LOCK:
+        try:
+            data = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [
+                    {"title": item["title"][:240], "done": bool(item.get("done", False))}
+                    for item in data
+                    if isinstance(item, dict) and isinstance(item.get("title"), str)
+                ][:200]
+        except (FileNotFoundError, json.JSONDecodeError, OSError, KeyError):
+            pass
+        return []
+
+
+def save_tasks(tasks):
+    safe = tasks[:200]
+    with MEMORY_LOCK:
+        temp_file = TASKS_FILE.with_suffix(".tmp")
+        temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp_file.replace(TASKS_FILE)
 
 
 def select_relevant_facts(message, facts, limit=8):
@@ -302,6 +375,50 @@ def history():
 def clear_history():
     save_memory([])
     return jsonify({"status": "cleared"})
+
+
+@app.get("/tasks")
+def tasks():
+    return jsonify({"tasks": load_tasks()})
+
+
+@app.post("/tasks")
+def add_task():
+    payload = request.get_json(silent=True) or {}
+    title = payload.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({"error": "Judul tugas belum diisi."}), 400
+    title = title.strip()[:240]
+    tasks = load_tasks()
+    if len(tasks) >= 200:
+        return jsonify({"error": "Maksimal 200 tugas. Hapus tugas lama terlebih dahulu."}), 400
+    tasks.append({"title": title, "done": False})
+    save_tasks(tasks)
+    return jsonify({"status": "saved", "tasks": load_tasks()})
+
+
+@app.patch("/tasks/<int:index>")
+def update_task(index):
+    payload = request.get_json(silent=True) or {}
+    done = payload.get("done")
+    if not isinstance(done, bool):
+        return jsonify({"error": "Status tugas harus true atau false."}), 400
+    tasks = load_tasks()
+    if index < 0 or index >= len(tasks):
+        return jsonify({"error": "Tugas tidak ditemukan."}), 404
+    tasks[index]["done"] = done
+    save_tasks(tasks)
+    return jsonify({"status": "updated", "tasks": load_tasks()})
+
+
+@app.delete("/tasks/<int:index>")
+def delete_task(index):
+    tasks = load_tasks()
+    if index < 0 or index >= len(tasks):
+        return jsonify({"error": "Tugas tidak ditemukan."}), 404
+    tasks.pop(index)
+    save_tasks(tasks)
+    return jsonify({"status": "deleted"})
 
 
 @app.get("/facts")
