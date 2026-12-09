@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 .env
+memory.json
+memory.tmp
 .venv/
 venv/
 .pytest_cache/
