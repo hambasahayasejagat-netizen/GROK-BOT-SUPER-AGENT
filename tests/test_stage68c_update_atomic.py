@@ -56,6 +56,13 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge_update.apply_update("agent_core.py", self.encoded, self.expected)
 
+    def test_oversized_existing_target_is_rejected_before_backup(self):
+        self.target.write_bytes(b"x" * (bridge_update.MAX_SIZE + 1))
+        with self.assertRaises(ValueError):
+            bridge_update.apply_update("agent_core.py", self.encoded, self.expected)
+        self.assertEqual(self.target.stat().st_size, bridge_update.MAX_SIZE + 1)
+        self.assertEqual(list(self.root.glob("agent_core.py.bak.*")), [])
+
     def test_old_hash_mismatch_does_not_change_target_or_create_backup(self):
         with self.assertRaises(RuntimeError):
             bridge_update.apply_update("agent_core.py", self.encoded, "0" * 64)
