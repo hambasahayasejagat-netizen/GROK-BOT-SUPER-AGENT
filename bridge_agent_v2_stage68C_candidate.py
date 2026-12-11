@@ -296,10 +296,12 @@ def classify_result(action, result):
 
     lines = result.splitlines()
 
-    if any(line.startswith("DITOLAK:") for line in lines):
+    # Only the protocol header can carry control markers. Payloads such as
+    # file contents or git output are untrusted and may contain these strings.
+    if len(lines) > 1 and lines[1].startswith("DITOLAK:"):
         return "REJECTED"
 
-    id_lines = [line for line in lines if line.startswith("ID: ")]
+    id_lines = [line for line in lines[:1] if line.startswith("ID: ")]
     if len(id_lines) != 1 or not id_lines[0][4:].strip():
         return "NEEDS_REVIEW"
 
