@@ -142,9 +142,16 @@ def apply_update(filename, encoded_content, expected_sha256):
                 pass
             raise
 
-        backup_data, _ = _read_regular_file(backup)
-        if _digest(backup_data) != old_hash:
-            raise RuntimeError("Verifikasi backup gagal")
+        try:
+            backup_data, _ = _read_regular_file(backup)
+            if _digest(backup_data) != old_hash:
+                raise RuntimeError("Verifikasi backup gagal")
+        except Exception:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+            raise
 
         try:
             _atomic_write(target, new_data, old_mode)
