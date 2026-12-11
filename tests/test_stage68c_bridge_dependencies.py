@@ -64,6 +64,37 @@ class BridgeDependencyTests(unittest.TestCase):
         mode = stat.S_IMODE((self.root / bridge_approval.STORE).stat().st_mode)
         self.assertEqual(mode, 0o600)
 
+    def test_approval_store_rejects_symlink(self):
+        outside = self.root.parent / (self.root.name + "-outside-approvals")
+        outside.write_text('{"approvals": {}}', encoding="utf-8")
+        try:
+            (self.root / bridge_approval.STORE).symlink_to(outside)
+            with self.assertRaises(OSError):
+                bridge_approval.grant(
+                    "task-symlink-store", "agent_core.py", "a" * 64, "b" * 64
+                )
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_approval_lock_rejects_symlink(self):
+        outside = self.root.parent / (self.root.name + "-outside-lock")
+        outside.write_text("", encoding="utf-8")
+        try:
+            (self.root / bridge_approval.LOCK).symlink_to(outside)
+            with self.assertRaises(OSError):
+                bridge_approval.grant(
+                    "task-symlink-lock", "agent_core.py", "c" * 64, "d" * 64
+                )
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_approval_store_rejects_oversized_file(self):
+        (self.root / bridge_approval.STORE).write_bytes(b" " * 256_001)
+        with self.assertRaises(RuntimeError):
+            bridge_approval.grant(
+                "task-large-store", "agent_core.py", "e" * 64, "f" * 64
+            )
+
     def test_update_checks_old_hash_and_creates_verified_backup(self):
         target = self.root / "agent_core.py"
         original = b"VALUE = 1\n"
