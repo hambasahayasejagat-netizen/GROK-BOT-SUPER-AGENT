@@ -21,6 +21,11 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 1
 INTERVAL = 30
 
+def _reject_json_constant(value):
+    """Reject JavaScript-style NaN and Infinity values (not valid JSON)."""
+    raise ValueError(f"Konstanta JSON tidak valid: {value}")
+
+
 def _reject_duplicate_json_keys(pairs):
     """Reject ambiguous JSON objects containing repeated property names."""
     result = {}
@@ -566,6 +571,7 @@ def monitor():
                     parsed = json.loads(
                         body[len("GROK-CMD:"):].strip(),
                         object_pairs_hook=_reject_duplicate_json_keys,
+                        parse_constant=_reject_json_constant,
                     )
                     if isinstance(parsed, dict):
                         payload = parsed
