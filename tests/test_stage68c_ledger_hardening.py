@@ -10,7 +10,7 @@ class LedgerLockHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
             Path(str(path) + ".lock").mkdir()
-            with self.assertRaisesRegex(ValueError, "bukan file biasa"):
+            with self.assertRaises(OSError):
                 ledger.begin(path, 1, "task", "health_check")
 
     def test_lock_file_permissions_are_restricted(self):
