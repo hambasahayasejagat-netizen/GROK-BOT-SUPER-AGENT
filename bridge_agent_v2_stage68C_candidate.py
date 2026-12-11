@@ -167,6 +167,9 @@ def handle(payload, ledger_context=None):
             return f"ID: {task_id}\\nDITOLAK: file target tidak valid"
 
         old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        if old_hash != expected:
+            return f"ID: {task_id}\\nDITOLAK: SHA-256 file lama tidak cocok"
+
         bridge_task_ledger.prepare_update(
             ledger_context["ledger_path"],
             ledger_context["comment_id"],
