@@ -103,14 +103,13 @@ def apply_update(filename, encoded_content, expected_sha256):
         if _digest(backup.read_bytes()) != old_hash:
             raise RuntimeError("Verifikasi backup gagal")
 
-        replaced = False
         try:
             _atomic_write(target, new_data, old_mode)
-            replaced = True
             if _digest(target.read_bytes()) != _digest(new_data):
                 raise RuntimeError("Verifikasi hasil pembaruan gagal")
         except Exception:
-            if replaced:
+            # Detect a replace that succeeded before a later fsync/verification error.
+            if target.exists() and _digest(target.read_bytes()) != old_hash:
                 _atomic_write(target, old_data, old_mode)
                 if _digest(target.read_bytes()) != old_hash:
                     raise RuntimeError("Rollback gagal; perlu pemeriksaan manual")
