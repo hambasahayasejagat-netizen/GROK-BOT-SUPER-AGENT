@@ -31,7 +31,7 @@ class LocalApprovalTests(unittest.TestCase):
         self.temp.cleanup()
 
     def phrase(self, task="task-local", filename="agent_core.py"):
-        return f"APPROVE {task} {filename} {self.old_hash[:12]} {self.new_hash[:12]}"
+        return f"APPROVE {task} {filename} {self.old_hash} {self.new_hash}"
 
     def test_wrong_confirmation_creates_no_approval(self):
         with self.assertRaises(ValueError):
