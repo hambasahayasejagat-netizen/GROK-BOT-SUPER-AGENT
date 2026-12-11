@@ -149,7 +149,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.handle_contexts.append(ledger_context)
         if payload.get("action") == "apply_update":
             return f"ID: {payload['id']}\nHASIL: {{\"status\": \"success\"}}"
-        return f"ID: {payload['id']}\\nSTATUS: Bridge V2 aktif"
+        return f"ID: {payload['id']}\nSTATUS: Bridge V2 aktif"
 
     def run_monitor(self):
         try:
