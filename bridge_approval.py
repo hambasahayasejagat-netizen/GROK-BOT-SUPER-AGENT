@@ -1,6 +1,7 @@
 """Single-use local approvals with process locking and a short TTL."""
 import fcntl
 import json
+import math
 import os
 import re
 import stat
@@ -69,7 +70,22 @@ def _load(path):
             if total > 256_000:
                 raise RuntimeError("Penyimpanan persetujuan terlalu besar")
             chunks.append(chunk)
-        data = json.loads(b"".join(chunks).decode("utf-8"))
+        def reject_duplicate_keys(pairs):
+            parsed = {}
+            for key, value in pairs:
+                if key in parsed:
+                    raise ValueError("Kunci JSON persetujuan duplikat")
+                parsed[key] = value
+            return parsed
+
+        def reject_nonfinite(value):
+            raise ValueError("Angka non-finite tidak valid")
+
+        data = json.loads(
+            b"".join(chunks).decode("utf-8"),
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=reject_nonfinite,
+        )
     except (OSError, ValueError, UnicodeError) as exc:
         raise RuntimeError("Penyimpanan persetujuan rusak; gagal tertutup") from exc
     finally:
@@ -87,6 +103,10 @@ def _load(path):
             or not _valid(key, item.get("filename"), item.get("old_hash"), item.get("new_hash"))
             or type(item.get("created_at")) not in (int, float)
             or type(item.get("expires_at")) not in (int, float)
+            or not math.isfinite(item.get("created_at"))
+            or not math.isfinite(item.get("expires_at"))
+            or item["expires_at"] <= item["created_at"]
+            or item["expires_at"] - item["created_at"] > TTL_SECONDS
         ):
             raise RuntimeError("Record persetujuan tidak valid")
     return approvals
