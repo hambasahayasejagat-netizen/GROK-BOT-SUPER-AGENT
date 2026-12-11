@@ -98,7 +98,7 @@ class LocalApprovalTests(unittest.TestCase):
             def isatty(self):
                 return True
 
-        with patch("sys.stdin", TTYInput(phrase)), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
+        with patch("sys.stdin", TTYInput("")), patch("builtins.input", return_value=phrase.rstrip("\\n")), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
             result = bridge_local_approve.main([
                 "--task-id", "task-local",
                 "--filename", "agent_core.py",
