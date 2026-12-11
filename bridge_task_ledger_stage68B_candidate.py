@@ -83,6 +83,7 @@ def _load(path):
 
     if (
         not isinstance(data, dict)
+        or type(data.get("version")) is not int
         or data.get("version") != 1
         or not isinstance(data.get("records"), dict)
     ):
@@ -101,11 +102,13 @@ def _load(path):
             raise ValueError("Record ledger tidak valid")
 
         status = rec.get("status")
-        if status not in FINAL_STATUSES | {"RUNNING"}:
+        if not isinstance(status, str) or status not in FINAL_STATUSES | {"RUNNING"}:
             raise ValueError("Status tugas ledger tidak dikenal")
         report_status = rec.get("report_status")
-        if report_status not in {"PENDING", "SENT"}:
+        if not isinstance(report_status, str) or report_status not in {"PENDING", "SENT"}:
             raise ValueError("Status laporan ledger tidak dikenal")
+        if status == "RUNNING" and report_status != "PENDING":
+            raise ValueError("Record RUNNING tidak konsisten")
         result = rec.get("result")
         if status == "RUNNING":
             if result is not None or report_status != "PENDING":
@@ -114,10 +117,14 @@ def _load(path):
             raise ValueError("Hasil akhir ledger tidak valid")
 
         import math
+        timestamps = []
         for timestamp in ("created_at", "updated_at"):
             value = rec.get(timestamp)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError("Timestamp ledger tidak valid")
+            timestamps.append(value)
+        if timestamps[1] < timestamps[0]:
+            raise ValueError("Urutan timestamp ledger tidak valid")
 
         update = rec.get("update")
         if update is not None:
