@@ -533,7 +533,9 @@ def monitor():
                             r"[A-Za-z0-9_-]{1,100}", raw_id
                         ):
                             task_id = raw_id
-                        if isinstance(raw_action, str):
+                        if isinstance(raw_action, str) and re.fullmatch(
+                            r"[a-z_]{1,64}", raw_action
+                        ):
                             action = raw_action
                 except Exception:
                     payload = None
