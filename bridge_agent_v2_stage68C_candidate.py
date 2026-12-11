@@ -177,12 +177,12 @@ def get_comments():
             url, headers=HEADERS, params=params, timeout=20,
             allow_redirects=False, stream=True,
         )
-        if 300 <= response.status_code < 400:
-            raise RuntimeError("Pengalihan HTTP GitHub tidak diizinkan")
-        response.raise_for_status()
         page_chunks = []
         page_size = 0
         try:
+            if 300 <= response.status_code < 400:
+                raise RuntimeError("Pengalihan HTTP GitHub tidak diizinkan")
+            response.raise_for_status()
             for chunk in response.iter_content(chunk_size=65536):
                 if not chunk:
                     continue
@@ -192,6 +192,7 @@ def get_comments():
                 if total_bytes + page_size > max_total_bytes:
                     raise RuntimeError("Total data komentar GitHub melebihi batas")
                 page_chunks.append(chunk)
+            next_url = response.links.get("next", {}).get("url")
         finally:
             response.close()
         total_bytes += page_size
@@ -215,7 +216,6 @@ def get_comments():
             if len(result) > max_comments:
                 raise RuntimeError("Jumlah komentar GitHub melebihi batas")
 
-        next_url = response.links.get("next", {}).get("url")
         if next_url is not None and not _is_trusted_pagination_url(next_url):
             raise RuntimeError("URL pagination GitHub tidak tepercaya")
         url = next_url
