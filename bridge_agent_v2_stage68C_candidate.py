@@ -245,14 +245,12 @@ def handle(payload, ledger_context=None):
             return f"ID: {task_id}\nDITOLAK: konteks ledger pembaruan tidak tersedia"
 
         target = ROOT / filename
-        if (
-            target.is_symlink()
-            or target.resolve().parent != ROOT
-            or not target.is_file()
-        ):
-            return f"ID: {task_id}\nDITOLAK: file target tidak valid"
+        try:
+            old_data, _ = bridge_update._read_regular_file(target)
+        except (OSError, ValueError):
+            return f"ID: {task_id}\nDITOLAK: file target tidak valid atau terlalu besar"
 
-        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        old_hash = hashlib.sha256(old_data).hexdigest()
         if old_hash != expected:
             return f"ID: {task_id}\nDITOLAK: SHA-256 file lama tidak cocok"
 
