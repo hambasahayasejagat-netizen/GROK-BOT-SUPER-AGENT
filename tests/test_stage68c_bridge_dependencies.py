@@ -110,6 +110,7 @@ class BridgeDependencyTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), replacement)
         backup = self.root / result["backup"]
         self.assertEqual(backup.read_bytes(), original)
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
 
     def test_update_rejects_stale_hash_and_invalid_base64(self):
@@ -194,6 +195,33 @@ class BridgeDependencyTests(unittest.TestCase):
                 )
         self.assertEqual(target.read_bytes(), original)
         self.assertEqual(len(calls), 2)
+
+    def test_backup_is_durable_before_live_replace_starts(self):
+        target = self.root / "agent_core.py"
+        original = b"VALUE = 1\\n"
+        replacement = b"VALUE = 2\\n"
+        target.write_bytes(original)
+        real_fsync = bridge_update.os.fsync
+        fsync_calls = []
+        def tracked_fsync(fd):
+            fsync_calls.append(fd)
+            return real_fsync(fd)
+        def inspect_then_fail(path, data, mode):
+            backups = list(self.root.glob("agent_core.py.bak.*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_bytes(), original)
+            self.assertEqual(stat.S_IMODE(backups[0].stat().st_mode), 0o600)
+            self.assertGreaterEqual(len(fsync_calls), 2)
+            raise OSError("simulated stop before replacement")
+        with patch.object(bridge_update.os, "fsync", side_effect=tracked_fsync):
+            with patch.object(bridge_update, "_atomic_write", side_effect=inspect_then_fail):
+                with self.assertRaisesRegex(OSError, "simulated stop"):
+                    bridge_update.apply_update(
+                        "agent_core.py",
+                        base64.b64encode(replacement).decode("ascii"),
+                        hashlib.sha256(original).hexdigest(),
+                    )
+        self.assertEqual(target.read_bytes(), original)
 
 if __name__ == "__main__":
     unittest.main()
