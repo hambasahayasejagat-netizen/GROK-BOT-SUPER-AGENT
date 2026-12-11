@@ -129,5 +129,35 @@ class LedgerLockHardeningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.set_phase(path, 1, "task", [])
 
+
+    def test_unhashable_update_phase_is_rejected_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "apply_update")
+            ledger.prepare_update(path, 1, "task", "app.py", "a" * 64, "b" * 64)
+            data = ledger._load(path)
+            data["records"]["1"]["phase"] = []
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Tahap pembaruan"):
+                ledger.get(path, 1)
+
+    def test_ledger_rejects_oversized_task_and_action_identifiers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            data = ledger._empty()
+            data["records"]["1"] = {
+                "comment_id": "1", "task_id": "x" * 101, "action": "health_check",
+                "status": "RUNNING", "result": None, "report_status": "PENDING",
+                "created_at": 1, "updated_at": 1,
+            }
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Record ledger"):
+                ledger.get(path, 1)
+            data["records"]["1"]["task_id"] = "task"
+            data["records"]["1"]["action"] = "x" * 65
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Record ledger"):
+                ledger.get(path, 1)
+
 if __name__ == "__main__":
     unittest.main()
