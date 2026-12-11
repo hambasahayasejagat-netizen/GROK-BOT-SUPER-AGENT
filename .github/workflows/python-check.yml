@@ -14,7 +14,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m py_compile app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py
+        run: python -m py_compile app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py
       - name: Test Stage68C report recovery
         run: python -m unittest discover -s tests -p 'test_stage68c_*.py'
