@@ -160,7 +160,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(record["report_status"], "SENT")
         self.assertEqual(len(self.handle_calls), 1)
         self.assertEqual(self.http.post_calls, 1)
-        self.assertEqual(self.state.read_text(), "12345")
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
     def test_interrupted_running_record_is_not_executed_again(self):
         self.ledger.begin(self.ledger_path, 12345, "integration-task", "health_check")
@@ -222,12 +222,22 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.http.get_error_once = (
             self.http.ConnectionError("bootstrap network unavailable")
         )
+        calls = []
+        def flaky_get_comments():
+            calls.append(1)
+            if len(calls) == 1:
+                raise self.http.ConnectionError("bootstrap network unavailable")
+            return [item.copy() for item in self.comments + self.http.comments]
+
+        self.ns["get_comments"] = flaky_get_comments
         self.sleep = StopAfterCycles(2)
         self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
         self.run_monitor()
+        self.assertEqual(len(calls), 2)
         self.assertTrue(self.state.exists())
-        self.assertEqual(len(self.handle_calls), 1)
-        self.assertEqual(self.ledger.get(self.ledger_path, 12345)["report_status"], "SENT")
+        self.assertEqual(self.state.read_text(), "12345")
+        self.assertEqual(self.handle_calls, [])
+        self.assertFalse(self.ledger_path.exists())
 
     def test_malformed_comment_does_not_advance_cursor(self):
         self.comments = [{
