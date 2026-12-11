@@ -310,8 +310,10 @@ def set_phase(path, comment_id, task_id, phase):
         if rec["status"] != "RUNNING" or not isinstance(rec.get("update"), dict):
             raise ValueError("Metadata pembaruan belum disiapkan")
         current = rec.get("phase", "PREPARED")
-        if current not in allowed or allowed[phase] < allowed[current]:
-            raise ValueError("Tahap tidak boleh mundur")
+        if current not in allowed:
+            raise ValueError("Tahap saat ini tidak valid")
+        if allowed[phase] < allowed[current] or allowed[phase] > allowed[current] + 1:
+            raise ValueError("Tahap harus maju satu langkah secara berurutan")
         rec["phase"] = phase
         rec["updated_at"] = time.time()
         _save(path, data)
