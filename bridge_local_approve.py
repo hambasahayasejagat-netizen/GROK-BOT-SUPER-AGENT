@@ -40,6 +40,31 @@ def _read_candidate(path):
         os.close(fd)
 
 
+def _read_target(path):
+    """Read the current allowlisted target without following symlinks or blocking on special files."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("File target harus berupa file biasa")
+        if info.st_size > bridge_update.MAX_SIZE:
+            raise ValueError("File target melebihi batas ukuran")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, bridge_update.MAX_SIZE + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > bridge_update.MAX_SIZE:
+                raise ValueError("File target melebihi batas ukuran")
+            chunks.append(chunk)
+        return b"".join(chunks), info
+    finally:
+        os.close(fd)
+
+
 def prepare_approval(task_id, filename, replacement_path, confirmation):
     """Grant only after direct local confirmation of the exact replacement hash."""
     if not isinstance(task_id, str) or not _TASK_RE.fullmatch(task_id):
@@ -58,13 +83,13 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     # Serialize approval against cooperating updates using the same per-file lock.
     lock_path = root / f".{filename}.bridge-update.lock"
     with bridge_update._file_lock(lock_path):
-        if target.is_symlink() or target.resolve().parent != root or not target.is_file():
+        if target.parent != root:
             raise ValueError("File target lokal tidak valid")
-        target_info = target.stat(follow_symlinks=False)
+        old_data, target_info = _read_target(target)
         if (candidate_info.st_dev, candidate_info.st_ino) == (target_info.st_dev, target_info.st_ino):
             raise ValueError("File pengganti harus berbeda dari file target")
 
-        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        old_hash = hashlib.sha256(old_data).hexdigest()
         new_hash = hashlib.sha256(new_data).hexdigest()
         if old_hash == new_hash:
             raise ValueError("File pengganti identik dengan file saat ini")
@@ -91,14 +116,15 @@ def main(argv=None):
         target = root / args.filename
         if args.filename not in bridge_update.ALLOWED_FILES:
             raise ValueError("Nama file tidak diizinkan")
-        if target.is_symlink() or target.resolve().parent != root or not target.is_file():
+        if target.parent != root:
             raise ValueError("File target lokal tidak valid")
 
+        old_data, _ = _read_target(target)
         _, data, _ = _read_candidate(args.replacement)
         text = data.decode("utf-8")
         if args.filename.endswith(".py"):
             compile(text, args.filename, "exec")
-        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        old_hash = hashlib.sha256(old_data).hexdigest()
         new_hash = hashlib.sha256(data).hexdigest()
         if old_hash == new_hash:
             raise ValueError("File pengganti identik dengan file saat ini")
