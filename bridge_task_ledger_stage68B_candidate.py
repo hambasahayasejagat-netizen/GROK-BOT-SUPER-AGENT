@@ -1,0 +1,317 @@
+import contextlib
+import fcntl
+import json
+import os
+import stat
+import tempfile
+import time
+from pathlib import Path
+
+MAX_LEDGER_BYTES = 2_000_000
+MAX_RECORDS = 5000
+MAX_RESULT_CHARS = 60000
+FINAL_STATUSES = {"SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"}
+
+
+@contextlib.contextmanager
+def _locked(path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(path.name + ".lock")
+    flags = os.O_CREAT | os.O_RDWR
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(lock_path, flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def _empty():
+    return {"version": 1, "records": {}}
+
+
+def _load(path):
+    path = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        return _empty()
+
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Ledger bukan file biasa")
+        if info.st_size > MAX_LEDGER_BYTES:
+            raise ValueError("Ledger terlalu besar")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_LEDGER_BYTES:
+                raise ValueError("Ledger terlalu besar")
+            chunks.append(chunk)
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    finally:
+        os.close(fd)
+
+    if (
+        not isinstance(data, dict)
+        or data.get("version") != 1
+        or not isinstance(data.get("records"), dict)
+    ):
+        raise ValueError("Struktur ledger tidak valid")
+
+    if len(data["records"]) > MAX_RECORDS:
+        raise ValueError("Jumlah record ledger melewati batas")
+
+    for key, rec in data["records"].items():
+        if (
+            not isinstance(key, str)
+            or not isinstance(rec, dict)
+            or rec.get("comment_id") != key
+            or not isinstance(rec.get("task_id"), str)
+            or not isinstance(rec.get("action"), str)
+        ):
+            raise ValueError("Record ledger tidak valid")
+
+    return data
+
+
+def _save(path, data):
+    path = Path(path)
+    raw = json.dumps(
+        data, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")
+
+    if len(raw) > MAX_LEDGER_BYTES:
+        raise ValueError("Ukuran ledger melewati batas")
+
+    fd, temp_name = tempfile.mkstemp(
+        prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
+    )
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+        os.chmod(path, 0o600)
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def begin(path, comment_id, task_id, action):
+    key = str(comment_id)
+    if not key.isdigit() or int(key) <= 0:
+        raise ValueError("ID komentar tidak valid")
+    if not isinstance(task_id, str) or not task_id:
+        raise ValueError("ID tugas tidak valid")
+    if not isinstance(action, str) or not action:
+        raise ValueError("Action tidak valid")
+
+    with _locked(path):
+        data = _load(path)
+        old = data["records"].get(key)
+
+        if old is not None:
+            if old["task_id"] != task_id or old["action"] != action:
+                raise ValueError("ID komentar sudah terikat ke tugas lain")
+            return {"created": False, "record": old.copy()}
+
+        if len(data["records"]) >= MAX_RECORDS:
+            raise ValueError("Ledger penuh; perlu retensi terencana")
+
+        now = time.time()
+        rec = {
+            "comment_id": key,
+            "task_id": task_id,
+            "action": action,
+            "status": "RUNNING",
+            "result": None,
+            "report_status": "PENDING",
+            "created_at": now,
+            "updated_at": now,
+        }
+        data["records"][key] = rec
+        _save(path, data)
+        return {"created": True, "record": rec.copy()}
+
+
+def complete(path, comment_id, task_id, status, result):
+    key = str(comment_id)
+    if status not in FINAL_STATUSES:
+        raise ValueError("Status akhir tidak valid")
+    if not isinstance(result, str) or len(result) > MAX_RESULT_CHARS:
+        raise ValueError("Hasil tidak valid atau terlalu besar")
+
+    with _locked(path):
+        data = _load(path)
+        rec = data["records"].get(key)
+        if rec is None or rec["task_id"] != task_id:
+            raise ValueError("Record tugas tidak ditemukan atau tidak cocok")
+        if rec["status"] != "RUNNING":
+            raise ValueError("Tugas bukan dalam status RUNNING")
+
+        rec["status"] = status
+        rec["result"] = result
+        rec["report_status"] = "PENDING"
+        rec["updated_at"] = time.time()
+        _save(path, data)
+        return rec.copy()
+
+
+def mark_reported(path, comment_id, task_id):
+    key = str(comment_id)
+    with _locked(path):
+        data = _load(path)
+        rec = data["records"].get(key)
+        if rec is None or rec["task_id"] != task_id:
+            raise ValueError("Record tugas tidak ditemukan atau tidak cocok")
+        if rec["status"] not in FINAL_STATUSES:
+            raise ValueError("Tugas belum memiliki hasil akhir")
+        rec["report_status"] = "SENT"
+        rec["updated_at"] = time.time()
+        _save(path, data)
+        return rec.copy()
+
+
+
+def prepare_update(path, comment_id, task_id, filename, old_sha256, new_sha256):
+    import re
+
+    key = str(comment_id)
+    if not key.isdigit() or int(key) <= 0:
+        raise ValueError("ID komentar tidak valid")
+    if not isinstance(filename, str) or not filename or Path(filename).name != filename:
+        raise ValueError("Nama file tidak valid")
+    for digest in (old_sha256, new_sha256):
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("SHA256 tidak valid")
+    if old_sha256 == new_sha256:
+        raise ValueError("Hash lama dan baru tidak boleh sama")
+
+    with _locked(path):
+        data = _load(path)
+        rec = data["records"].get(key)
+        if rec is None or rec["task_id"] != task_id:
+            raise ValueError("Record tugas tidak ditemukan atau tidak cocok")
+        if rec["status"] != "RUNNING":
+            raise ValueError("Tugas bukan dalam status RUNNING")
+
+        metadata = {
+            "filename": filename,
+            "old_sha256": old_sha256,
+            "new_sha256": new_sha256,
+        }
+        existing = rec.get("update")
+        if existing is not None and existing != metadata:
+            raise ValueError("Metadata pembaruan sudah terikat ke nilai lain")
+
+        rec["update"] = metadata
+        rec.setdefault("phase", "PREPARED")
+        rec["updated_at"] = time.time()
+        _save(path, data)
+        return rec.copy()
+
+
+def set_phase(path, comment_id, task_id, phase):
+    allowed = {
+        "PREPARED": 0,
+        "APPROVAL_CONSUMED": 1,
+        "UPDATE_APPLIED": 2,
+    }
+    if phase not in allowed:
+        raise ValueError("Tahap pembaruan tidak valid")
+
+    key = str(comment_id)
+    with _locked(path):
+        data = _load(path)
+        rec = data["records"].get(key)
+        if rec is None or rec["task_id"] != task_id:
+            raise ValueError("Record tugas tidak ditemukan atau tidak cocok")
+        if rec["status"] != "RUNNING" or not isinstance(rec.get("update"), dict):
+            raise ValueError("Metadata pembaruan belum disiapkan")
+        current = rec.get("phase", "PREPARED")
+        if current not in allowed or allowed[phase] < allowed[current]:
+            raise ValueError("Tahap tidak boleh mundur")
+        rec["phase"] = phase
+        rec["updated_at"] = time.time()
+        _save(path, data)
+        return rec.copy()
+
+
+def mark_needs_review(path, comment_id, task_id, result):
+    return complete(path, comment_id, task_id, "NEEDS_REVIEW", result)
+
+
+
+def list_pending(path):
+    """Fail-closed enumeration of all final records awaiting reports."""
+    with _locked(path):
+        records = _load(path)["records"]
+        pending = []
+
+        for key, rec in records.items():
+            if (
+                not isinstance(key, str)
+                or not key.isdigit()
+                or int(key) <= 0
+                or not isinstance(rec, dict)
+                or rec.get("comment_id") != key
+                or not isinstance(rec.get("task_id"), str)
+                or not rec.get("task_id")
+                or not isinstance(rec.get("action"), str)
+                or not rec.get("action")
+            ):
+                raise ValueError("Record ledger tidak valid")
+
+            status = rec.get("status")
+            report_status = rec.get("report_status")
+            result = rec.get("result")
+
+            if status == "RUNNING":
+                if result is not None or report_status != "PENDING":
+                    raise ValueError("Record RUNNING tidak konsisten")
+                continue
+
+            if status not in FINAL_STATUSES:
+                raise ValueError("Status ledger tidak dikenal")
+
+            if report_status not in {"PENDING", "SENT"}:
+                raise ValueError("Status laporan tidak dikenal")
+
+            if not isinstance(result, str) or len(result) > MAX_RESULT_CHARS:
+                raise ValueError("Hasil akhir ledger tidak valid")
+
+            if report_status == "PENDING":
+                pending.append(rec.copy())
+
+        return sorted(pending, key=lambda item: int(item["comment_id"]))
+
+
+def get(path, comment_id):
+    with _locked(path):
+        rec = _load(path)["records"].get(str(comment_id))
+        return rec.copy() if rec else None
