@@ -211,9 +211,9 @@ def _save(path, data):
 
 def begin(path, comment_id, task_id, action):
     key = _comment_key(comment_id)
-    if not isinstance(task_id, str) or not task_id:
+    if not isinstance(task_id, str) or not task_id or len(task_id) > 100:
         raise ValueError("ID tugas tidak valid")
-    if not isinstance(action, str) or not action:
+    if not isinstance(action, str) or not action or len(action) > 64:
         raise ValueError("Action tidak valid")
 
     with _locked(path):
