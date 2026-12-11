@@ -21,6 +21,16 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 1
 INTERVAL = 30
 
+def _reject_duplicate_json_keys(pairs):
+    """Reject ambiguous JSON objects containing repeated property names."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Properti JSON duplikat: {key}")
+        result[key] = value
+    return result
+
+
 def log(message):
     now = datetime.now().astimezone().strftime("%H:%M:%S")
     print(f"[{now}] {message}", flush=True)
@@ -553,7 +563,10 @@ def monitor():
                 payload = None
 
                 try:
-                    parsed = json.loads(body[len("GROK-CMD:"):].strip())
+                    parsed = json.loads(
+                        body[len("GROK-CMD:"):].strip(),
+                        object_pairs_hook=_reject_duplicate_json_keys,
+                    )
                     if isinstance(parsed, dict):
                         payload = parsed
                         raw_id = parsed.get("id")
