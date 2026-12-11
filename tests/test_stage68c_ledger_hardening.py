@@ -168,5 +168,24 @@ class LedgerLockHardeningTests(unittest.TestCase):
                 ledger.begin(path, 1, "task", "x" * 65)
             self.assertFalse(path.exists())
 
+
+    def test_atomic_save_replace_failure_preserves_previous_ledger(self):
+        import unittest.mock
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "health_check")
+            before = path.read_bytes()
+            data = ledger._load(path)
+            data["records"]["1"]["action"] = "project_status"
+            with unittest.mock.patch.object(
+                ledger.os, "replace", side_effect=OSError("simulated replace failure")
+            ):
+                with self.assertRaisesRegex(OSError, "simulated replace failure"):
+                    ledger._save(path, data)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(Path(directory).glob("ledger.json.*.tmp")), [])
+            self.assertEqual(ledger.get(path, 1)["action"], "health_check")
+
+
 if __name__ == "__main__":
     unittest.main()
