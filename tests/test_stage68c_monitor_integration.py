@@ -362,8 +362,9 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         record = self.ledger.get(self.ledger_path, 12345)
         self.assertEqual(record["status"], "NEEDS_REVIEW")
         self.assertEqual(record["action"], "invalid")
+        self.assertIn("JSON perintah tidak valid", record["result"])
         self.assertEqual(record["report_status"], "SENT")
-        self.assertEqual(len(self.handle_calls), 1)
+        self.assertEqual(self.handle_calls, [])
         self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
 if __name__ == "__main__":
