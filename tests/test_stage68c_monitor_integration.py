@@ -354,5 +354,17 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.state.read_text(encoding="ascii"), "7")
         self.assertEqual(list(self.root.glob(".bridge-cursor-*")), [])
 
+    def test_oversized_untrusted_action_is_rejected_without_stalling_cursor(self):
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": "integration-task", "action": "x" * 1000,
+        })
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "REJECTED")
+        self.assertEqual(record["action"], "invalid")
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(len(self.handle_calls), 1)
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
+
 if __name__ == "__main__":
     unittest.main()
