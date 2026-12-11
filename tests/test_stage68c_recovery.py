@@ -79,20 +79,20 @@ class Stage68CRecoveryTests(unittest.TestCase):
     def test_result_classifier_ignores_control_markers_inside_file_content(self):
         classify = load_function("classify_result", {})
         result = (
-            "ID: task-abc\\nFILE: README.md\\nTOTAL: 29\\n"
-            "BERIKUTNYA: 29\\nISI:\\nDITOLAK: not a command\\nID: injected"
+            "ID: task-abc\nFILE: README.md\nTOTAL: 29\n"
+            "BERIKUTNYA: 29\nISI:\nDITOLAK: not a command\nID: injected"
         )
         self.assertEqual(classify("read_file", result), "SUCCEEDED")
 
     def test_result_classifier_ignores_rejection_marker_inside_git_output(self):
         classify = load_function("classify_result", {})
-        result = "ID: task-abc\\nEXIT: 0\\nDITOLAK: filename from git status"
+        result = "ID: task-abc\nEXIT: 0\nDITOLAK: filename from git status"
         self.assertEqual(classify("project_status", result), "SUCCEEDED")
 
     def test_result_classifier_recognizes_protocol_rejection_header(self):
         classify = load_function("classify_result", {})
         self.assertEqual(
-            classify("read_file", "ID: task-abc\\nDITOLAK: file tidak diizinkan"),
+            classify("read_file", "ID: task-abc\nDITOLAK: file tidak diizinkan"),
             "REJECTED",
         )
 
