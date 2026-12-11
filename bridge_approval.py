@@ -130,7 +130,6 @@ def _save(path, approvals):
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
-        os.chmod(path, 0o600)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
