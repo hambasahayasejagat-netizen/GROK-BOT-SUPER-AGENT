@@ -360,7 +360,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         })
         self.run_monitor()
         record = self.ledger.get(self.ledger_path, 12345)
-        self.assertEqual(record["status"], "REJECTED")
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
         self.assertEqual(record["action"], "invalid")
         self.assertEqual(record["report_status"], "SENT")
         self.assertEqual(len(self.handle_calls), 1)
