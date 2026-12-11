@@ -1,0 +1,159 @@
+import ast
+import hashlib
+import unittest
+from pathlib import Path
+
+AGENT = Path(__file__).resolve().parents[1] / "bridge_agent_v2_stage68C_candidate.py"
+TREE = ast.parse(AGENT.read_text(encoding="utf-8"))
+
+
+def load_function(name, namespace):
+    node = next(
+        item for item in TREE.body
+        if isinstance(item, ast.FunctionDef) and item.name == name
+    )
+    module = ast.Module(body=[node], type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, str(AGENT), "exec"), namespace)
+    return namespace[name]
+
+
+class FakeLedger:
+    def __init__(self, records):
+        self.records = [record.copy() for record in records]
+
+    def list_pending(self, path):
+        return [
+            record.copy() for record in self.records
+            if record.get("report_status") == "PENDING"
+        ]
+
+    def mark_reported(self, path, comment_id, task_id):
+        for record in self.records:
+            if record["comment_id"] == str(comment_id) and record["task_id"] == task_id:
+                record["report_status"] = "SENT"
+                return record.copy()
+        raise RuntimeError("record missing")
+
+    def get(self, path, comment_id):
+        for record in self.records:
+            if record["comment_id"] == str(comment_id):
+                return record.copy()
+        return None
+
+
+def make_record():
+    return {
+        "comment_id": "12345",
+        "task_id": "task-abc",
+        "action": "health_check",
+        "status": "SUCCEEDED",
+        "result": "ID: task-abc\\nSTATUS: OK",
+        "report_status": "PENDING",
+    }
+
+
+def harness(records, comments, report_impl=None):
+    namespace = {
+        "get_comments": lambda: comments,
+        "hashlib": hashlib,
+        "RuntimeError": RuntimeError,
+    }
+    namespace["find_existing_report"] = load_function("find_existing_report", namespace)
+    ledger = FakeLedger(records)
+    namespace["bridge_task_ledger"] = ledger
+    calls = []
+
+    def fake_report(message, marker, source_id, task_id):
+        calls.append((message, marker, source_id, task_id))
+        if report_impl:
+            report_impl(message, marker, source_id, task_id)
+
+    namespace["report"] = fake_report
+    reconcile = load_function("reconcile_pending_reports", namespace)
+    return reconcile, ledger, calls
+
+
+class Stage68CRecoveryTests(unittest.TestCase):
+    def test_pending_record_is_reported_and_marked_sent(self):
+        record = make_record()
+        reconcile, ledger, calls = harness([record], [])
+        reconcile("ledger.json")
+        expected_marker = hashlib.sha256(
+            b"bridge-v2:12345:task-abc"
+        ).hexdigest()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], "GROK-REPORT: BRIDGE-V2\\n" + record["result"])
+        self.assertEqual(calls[0][1], expected_marker)
+        self.assertEqual(ledger.records[0]["report_status"], "SENT")
+
+    def test_existing_exact_marker_is_not_posted_again(self):
+        record = make_record()
+        marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
+        comments = [{
+            "body": (
+                f"GROK-DELIVERY-ID: {marker}\\n"
+                "SOURCE_COMMENT_ID: 12345\\n"
+                "TASK_ID: task-abc"
+            )
+        }]
+        reconcile, ledger, calls = harness([record], comments)
+        reconcile("ledger.json")
+        self.assertEqual(calls, [])
+        self.assertEqual(ledger.records[0]["report_status"], "SENT")
+
+    def test_marker_collision_with_wrong_source_fails_closed(self):
+        record = make_record()
+        marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
+        comments = [{
+            "body": (
+                f"GROK-DELIVERY-ID: {marker}\\n"
+                "SOURCE_COMMENT_ID: 99999\\n"
+                "TASK_ID: task-abc"
+            )
+        }]
+        reconcile, ledger, calls = harness([record], comments)
+        with self.assertRaises(RuntimeError):
+            reconcile("ledger.json")
+        self.assertEqual(calls, [])
+        self.assertEqual(ledger.records[0]["report_status"], "PENDING")
+
+    def test_duplicate_exact_markers_fail_closed(self):
+        record = make_record()
+        marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
+        item = {
+            "body": (
+                f"GROK-DELIVERY-ID: {marker}\\n"
+                "SOURCE_COMMENT_ID: 12345\\n"
+                "TASK_ID: task-abc"
+            )
+        }
+        reconcile, ledger, calls = harness([record], [item, item.copy()])
+        with self.assertRaises(RuntimeError):
+            reconcile("ledger.json")
+        self.assertEqual(calls, [])
+        self.assertEqual(ledger.records[0]["report_status"], "PENDING")
+
+    def test_post_failure_does_not_mark_record_sent(self):
+        record = make_record()
+
+        def fail_post(*args):
+            raise RuntimeError("simulated POST failure")
+
+        reconcile, ledger, calls = harness([record], [], fail_post)
+        with self.assertRaises(RuntimeError):
+            reconcile("ledger.json")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(ledger.records[0]["report_status"], "PENDING")
+
+    def test_malformed_comment_data_fails_closed(self):
+        record = make_record()
+        reconcile, ledger, calls = harness([record], [None])
+        with self.assertRaises(RuntimeError):
+            reconcile("ledger.json")
+        self.assertEqual(calls, [])
+        self.assertEqual(ledger.records[0]["report_status"], "PENDING")
+
+
+if __name__ == "__main__":
+    unittest.main()
