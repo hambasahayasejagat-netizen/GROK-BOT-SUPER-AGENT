@@ -82,9 +82,13 @@ class Stage68CRecoveryTests(unittest.TestCase):
             reject([("id", "first"), ("id", "second")])
 
     def test_nested_duplicate_json_properties_are_rejected(self):
+        import json
         reject = load_function("_reject_duplicate_json_keys", {})
         with self.assertRaisesRegex(ValueError, "duplikat"):
-            reject([("outer", {"action": "health_check", "action": "read_file"})])
+            json.loads(
+                '{"outer":{"action":"health_check","action":"read_file"}}',
+                object_pairs_hook=reject,
+            )
 
     def test_unique_json_properties_are_preserved(self):
         reject = load_function("_reject_duplicate_json_keys", {})
