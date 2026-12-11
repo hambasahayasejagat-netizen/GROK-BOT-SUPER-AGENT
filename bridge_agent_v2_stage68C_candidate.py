@@ -67,7 +67,7 @@ def report(message, delivery_marker, source_id, task_id):
     r.raise_for_status()
     log(f"Laporan berhasil dikirim ke GitHub (HTTP {r.status_code})")
 
-def handle(payload):
+def handle(payload, ledger_context=None):
     if not isinstance(payload, dict):
         return "DITOLAK: format perintah tidak valid"
 
@@ -150,6 +150,32 @@ def handle(payload):
             return f"ID: {task_id}\nDITOLAK: konten terlalu besar"
 
         new_hash = hashlib.sha256(content).hexdigest()
+
+        if (
+            not isinstance(ledger_context, dict)
+            or not isinstance(ledger_context.get("ledger_path"), Path)
+            or type(ledger_context.get("comment_id")) is not int
+        ):
+            return f"ID: {task_id}\\nDITOLAK: konteks ledger pembaruan tidak tersedia"
+
+        target = ROOT / filename
+        if (
+            target.is_symlink()
+            or target.resolve().parent != ROOT
+            or not target.is_file()
+        ):
+            return f"ID: {task_id}\\nDITOLAK: file target tidak valid"
+
+        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        bridge_task_ledger.prepare_update(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            filename,
+            old_hash,
+            new_hash,
+        )
+
         approved = bridge_approval.consume(
             task_id, filename, expected, new_hash
         )
@@ -157,7 +183,19 @@ def handle(payload):
         if not approved:
             return f"ID: {task_id}\nDITOLAK: persetujuan lokal tidak ada atau sudah digunakan"
 
+        bridge_task_ledger.set_phase(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            "APPROVAL_CONSUMED",
+        )
         result = bridge_update.apply_update(filename, encoded, expected)
+        bridge_task_ledger.set_phase(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            "UPDATE_APPLIED",
+        )
         return f"ID: {task_id}\nHASIL: {json.dumps(result)}"
 
     return f"ID: {task_id}\nDITOLAK: tindakan tidak dikenal"
@@ -448,11 +486,22 @@ def monitor():
                 # Eksekusi hanya untuk record baru yang masih RUNNING.
                 if record["status"] == "RUNNING":
                     if not started["created"]:
+                        prior_update = record.get("update")
+                        update_detail = ""
+                        if action == "apply_update" and isinstance(prior_update, dict):
+                            update_detail = (
+                                "\\nUPDATE_RECOVERY: periksa manual file "
+                                f"{prior_update.get('filename')} "
+                                f"OLD_SHA256={prior_update.get('old_sha256')} "
+                                f"NEW_SHA256={prior_update.get('new_sha256')} "
+                                f"PHASE={record.get('phase', 'PREPARED')}"
+                            )
                         result = (
                             f"ID: {task_id}\n"
                             "STATUS: NEEDS_REVIEW\n"
                             "DETAIL: Eksekusi sebelumnya terputus; "
                             "tidak dijalankan ulang otomatis."
+                            + update_detail
                         )
                         bridge_task_ledger.mark_needs_review(
                             ledger_path, cid, task_id, result
@@ -465,7 +514,13 @@ def monitor():
                                     "DITOLAK: JSON perintah tidak valid"
                                 )
                             else:
-                                result = handle(payload)
+                                if action == "apply_update":
+                                    result = handle(payload, {
+                                        "ledger_path": ledger_path,
+                                        "comment_id": cid,
+                                    })
+                                else:
+                                    result = handle(payload)
 
                             status = classify_result(action, result)
                             bridge_task_ledger.complete(
