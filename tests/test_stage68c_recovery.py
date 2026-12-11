@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import json
 import unittest
 from pathlib import Path
 
@@ -76,16 +77,22 @@ def harness(records, comments, report_impl=None):
 
 
 class FakeCommentResponse:
-    def __init__(self, body, next_url=None, status_code=200):
+    def __init__(self, body, next_url=None, status_code=200, raw=None):
         self.body = body
         self.status_code = status_code
         self.links = {"next": {"url": next_url}} if next_url else {}
+        self.raw = raw if raw is not None else json.dumps(body).encode("utf-8")
+        self.closed = False
 
     def raise_for_status(self):
         return None
 
-    def json(self):
-        return self.body
+    def iter_content(self, chunk_size=65536):
+        for start in range(0, len(self.raw), chunk_size):
+            yield self.raw[start:start + chunk_size]
+
+    def close(self):
+        self.closed = True
 
 
 class FakeCommentRequests:
@@ -113,6 +120,20 @@ class Stage68CRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Pengalihan HTTP"):
             get_comments()
         self.assertEqual(http.calls, 1)
+
+    def test_comment_fetch_rejects_oversized_http_page_before_json_parse(self):
+        response = FakeCommentResponse(
+            [], raw=b"x" * 8_000_001,
+        )
+        http = FakeCommentRequests([response])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError, "json": json,
+        })
+        with self.assertRaisesRegex(RuntimeError, "respons halaman"):
+            get_comments()
+        self.assertTrue(response.closed)
 
     def test_comment_fetch_rejects_non_list_api_response(self):
         import requests
