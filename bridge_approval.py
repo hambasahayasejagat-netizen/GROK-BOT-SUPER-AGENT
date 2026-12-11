@@ -15,8 +15,8 @@ STORE = ".bridge_approvals.json"
 LOCK = ".bridge_approvals.lock"
 TTL_SECONDS = 300
 MAX_ENTRIES = 500
-_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\\Z")
-_HASH_RE = re.compile(r"[0-9a-f]{64}\\Z")
+_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\Z)
+_HASH_RE = re.compile(r"[0-9a-f]{64}\Z)
 
 
 @contextmanager
