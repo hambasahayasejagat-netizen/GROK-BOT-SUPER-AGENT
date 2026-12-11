@@ -17,6 +17,22 @@ class ApprovalStoreHardeningTests(unittest.TestCase):
     def test_duplicate_json_keys_are_rejected(self):
         self._load_raw('{"approvals":{},"approvals":{}}')
 
+    def test_loading_existing_store_repairs_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "approvals.json"
+            item = {
+                "filename": "README.md",
+                "old_hash": "a" * 64,
+                "new_hash": "b" * 64,
+                "created_at": 100,
+                "expires_at": 200,
+            }
+            path.write_text(json.dumps({"approvals": {"task": item}}), encoding="utf-8")
+            path.chmod(0o644)
+            loaded = bridge_approval._load(path)
+            self.assertIn("task", loaded)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
     def test_non_finite_expiry_is_rejected(self):
         raw = '{"approvals":{"task":{"filename":"README.md","old_hash":"' + 'a' * 64 + '","new_hash":"' + 'b' * 64 + '","created_at":1,"expires_at":NaN}}}'
         self._load_raw(raw)
