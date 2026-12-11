@@ -56,8 +56,11 @@ def _load(path):
         return {}
     try:
         info = os.fstat(fd)
-        if not __import__("stat").S_ISREG(info.st_mode):
+        if not stat.S_ISREG(info.st_mode):
             raise RuntimeError("Penyimpanan persetujuan bukan file biasa")
+        # Existing stores may predate the private-mode writer; repair permissions
+        # on the already-open descriptor to avoid a path-swap race.
+        os.fchmod(fd, 0o600)
         if info.st_size > 256_000:
             raise RuntimeError("Penyimpanan persetujuan terlalu besar")
         chunks = []
