@@ -45,7 +45,7 @@ class BridgeInputValidationTests(unittest.TestCase):
     def test_read_file_uses_bounded_descriptor(self):
         (self.root / "app.py").write_text("print('safe')", encoding="utf-8")
         result = self.handle({"id": "t1", "action": "read_file", "filename": "app.py"})
-        self.assertIn("ISI:\\nprint('safe')", result)
+        self.assertIn("ISI:\nprint('safe')", result)
 
     def test_python_syntax_uses_bounded_descriptor(self):
         (self.root / "app.py").write_text("value = 42", encoding="utf-8")
