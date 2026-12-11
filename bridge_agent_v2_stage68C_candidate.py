@@ -189,9 +189,12 @@ def get_comments():
                 page_size += len(chunk)
                 if page_size > max_page_bytes:
                     raise RuntimeError("Respons halaman komentar melebihi batas ukuran")
+                if total_bytes + page_size > max_total_bytes:
+                    raise RuntimeError("Total data komentar GitHub melebihi batas")
                 page_chunks.append(chunk)
         finally:
             response.close()
+        total_bytes += page_size
         try:
             page = json.loads(b"".join(page_chunks).decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
@@ -208,9 +211,6 @@ def get_comments():
             body_size = len(body.encode("utf-8"))
             if body_size > max_body_bytes:
                 raise RuntimeError("Komentar GitHub melebihi batas ukuran")
-            total_bytes += body_size
-            if total_bytes > max_total_bytes:
-                raise RuntimeError("Total data komentar GitHub melebihi batas")
             result.append(comment)
             if len(result) > max_comments:
                 raise RuntimeError("Jumlah komentar GitHub melebihi batas")
