@@ -142,7 +142,8 @@ def apply_update(filename, encoded_content, expected_sha256):
                 pass
             raise
 
-        if _digest(backup.read_bytes()) != old_hash:
+        backup_data, _ = _read_regular_file(backup)
+        if _digest(backup_data) != old_hash:
             raise RuntimeError("Verifikasi backup gagal")
 
         try:
