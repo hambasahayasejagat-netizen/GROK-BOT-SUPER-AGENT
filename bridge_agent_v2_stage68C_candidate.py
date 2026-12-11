@@ -1,4 +1,6 @@
 import os
+import stat
+import tempfile
 import time
 from datetime import datetime
 import json
@@ -25,6 +27,56 @@ def log(message):
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "bridge_last_comment.txt"
+
+def _read_cursor(path):
+    """Read a canonical, nonnegative GitHub comment cursor without following symlinks."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 32:
+            raise RuntimeError("File cursor bukan file biasa atau ukurannya tidak valid")
+        chunks = []
+        remaining = 33
+        while remaining:
+            chunk = os.read(fd, min(remaining, 33))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        raw = b"".join(chunks)
+    finally:
+        os.close(fd)
+    try:
+        value = raw.decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Encoding cursor tidak valid") from exc
+    if not re.fullmatch(r"0|[1-9][0-9]{0,19}", value):
+        raise RuntimeError("Nilai cursor tidak valid")
+    return int(value)
+
+
+def _save_cursor(path, comment_id):
+    """Atomically persist the cursor and its directory entry."""
+    if type(comment_id) is not int or comment_id < 0:
+        raise ValueError("ID cursor tidak valid")
+    path = Path(path)
+    fd, temporary = tempfile.mkstemp(prefix=".bridge-cursor-", dir=str(path.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(str(comment_id).encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 ALLOWED_FILES = {
     "app.py", "agent_api.py", "agent_core.py",
     "bridge_agent.py", "bridge_agent_v2.py", "README.md"
@@ -401,13 +453,13 @@ def monitor():
             reconcile_pending_reports(ledger_path)
 
             if STATE.exists():
-                last_id = int(STATE.read_text().strip())
+                last_id = _read_cursor(STATE)
             else:
                 initial_comments = get_comments()
                 if not isinstance(initial_comments, list):
                     raise RuntimeError("Daftar komentar awal tidak valid")
                 last_id = max((c["id"] for c in initial_comments), default=0)
-                STATE.write_text(str(last_id))
+                _save_cursor(STATE, last_id)
             break
         except requests.RequestException as exc:
             response = getattr(exc, "response", None)
@@ -459,7 +511,7 @@ def monitor():
 
                 if not is_command:
                     last_id = cid
-                    STATE.write_text(str(last_id))
+                    _save_cursor(STATE, last_id)
                     continue
 
                 task_id = f"invalid-comment-{cid}"
