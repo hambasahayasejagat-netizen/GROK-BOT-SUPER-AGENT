@@ -121,5 +121,29 @@ class BridgeDependencyTests(unittest.TestCase):
         self.assertEqual(sorted(results), ["stale", "success"])
 
 
+    def test_update_rolls_back_if_post_replace_verification_fails(self):
+        target = self.root / "agent_core.py"
+        original = b"VALUE = 1\\n"
+        replacement = b"VALUE = 2\\n"
+        target.write_bytes(original)
+        real_atomic_write = bridge_update._atomic_write
+        calls = []
+
+        def replace_then_fail(path, data, mode):
+            real_atomic_write(path, data, mode)
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("simulated durability error after replace")
+
+        with patch.object(bridge_update, "_atomic_write", side_effect=replace_then_fail):
+            with self.assertRaises(OSError):
+                bridge_update.apply_update(
+                    "agent_core.py",
+                    base64.b64encode(replacement).decode("ascii"),
+                    hashlib.sha256(original).hexdigest(),
+                )
+        self.assertEqual(target.read_bytes(), original)
+        self.assertEqual(len(calls), 2)
+
 if __name__ == "__main__":
     unittest.main()
