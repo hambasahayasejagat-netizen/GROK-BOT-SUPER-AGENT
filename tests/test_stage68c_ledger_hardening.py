@@ -187,5 +187,19 @@ class LedgerLockHardeningTests(unittest.TestCase):
             self.assertEqual(ledger.get(path, 1)["action"], "health_check")
 
 
+    def test_atomic_save_does_not_chmod_replaced_path(self):
+        import os
+        import stat
+        import unittest.mock
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            with unittest.mock.patch.object(
+                ledger.os, "chmod",
+                side_effect=AssertionError("path-based chmod must not run"),
+            ):
+                ledger._save(path, ledger._empty())
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+
+
 if __name__ == "__main__":
     unittest.main()
