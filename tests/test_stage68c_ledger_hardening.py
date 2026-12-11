@@ -76,5 +76,32 @@ class LedgerLockHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Metadata pembaruan"):
                 ledger.get(path, 1)
 
+    def test_boolean_schema_version_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            path.write_text('{"version":true,"records":{}}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Struktur ledger"):
+                ledger.get(path, 1)
+
+    def test_unhashable_status_is_rejected_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "health_check")
+            data = ledger._load(path)
+            data["records"]["1"]["status"] = []
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Status tugas"):
+                ledger.get(path, 1)
+
+    def test_timestamp_order_is_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "health_check")
+            data = ledger._load(path)
+            data["records"]["1"]["updated_at"] = data["records"]["1"]["created_at"] - 1
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Urutan timestamp"):
+                ledger.get(path, 1)
+
 if __name__ == "__main__":
     unittest.main()
