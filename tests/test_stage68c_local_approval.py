@@ -91,6 +91,24 @@ class LocalApprovalTests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertFalse((self.root / bridge_approval.STORE).exists())
 
+    def test_cli_accepts_exact_full_hash_phrase_from_tty(self):
+        phrase = self.phrase() + "\\n"
+
+        class TTYInput(io.StringIO):
+            def isatty(self):
+                return True
+
+        with patch("sys.stdin", TTYInput(phrase)), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
+            result = bridge_local_approve.main([
+                "--task-id", "task-local",
+                "--filename", "agent_core.py",
+                "--replacement", str(self.replacement),
+            ])
+        self.assertEqual(result, 0)
+        self.assertTrue(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()
