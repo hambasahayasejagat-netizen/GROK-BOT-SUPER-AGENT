@@ -15,4 +15,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check Python syntax
-        run: python -m py_compile app.py
+        run: python -m py_compile app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py
