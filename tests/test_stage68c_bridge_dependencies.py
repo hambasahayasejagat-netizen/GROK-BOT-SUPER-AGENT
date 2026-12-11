@@ -123,8 +123,8 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_update_rejects_symlinked_target_without_touching_referent(self):
         outside = self.root.parent / (self.root.name + "-outside-target")
-        original = b"VALUE = 1\\n"
-        replacement = b"VALUE = 2\\n"
+        original = b"VALUE = 1\n"
+        replacement = b"VALUE = 2\n"
         outside.write_bytes(original)
         target = self.root / "agent_core.py"
         try:
@@ -145,8 +145,8 @@ class BridgeDependencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge_update.apply_update(
                 "agent_core.py",
-                base64.b64encode(b"VALUE = 2\\n").decode("ascii"),
-                hashlib.sha256(b"VALUE = 1\\n").hexdigest(),
+                base64.b64encode(b"VALUE = 2\n").decode("ascii"),
+                hashlib.sha256(b"VALUE = 1\n").hexdigest(),
             )
         self.assertTrue(target.is_dir())
 
