@@ -119,6 +119,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
             "user": {"login": "hambasahayasejagat-netizen"},
         }]
         self.handle_calls = []
+        self.handle_contexts = []
 
         self.ns = {
             "ROOT": self.root,
@@ -143,9 +144,12 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def handle(self, payload):
+    def handle(self, payload, ledger_context=None):
         self.handle_calls.append(payload)
-        return f"ID: {payload['id']}\nSTATUS: Bridge V2 aktif"
+        self.handle_contexts.append(ledger_context)
+        if payload.get("action") == "apply_update":
+            return f"ID: {payload['id']}\\nHASIL: {{\"status\": \"success\"}}"
+        return f"ID: {payload['id']}\\nSTATUS: Bridge V2 aktif"
 
     def run_monitor(self):
         try:
@@ -249,6 +253,16 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.handle_calls, [])
         self.assertFalse(self.ledger_path.exists())
 
+    def test_apply_update_receives_ledger_context(self):
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": "integration-update", "action": "apply_update",
+        })
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(self.handle_contexts, [{
+            "ledger_path": self.ledger_path, "comment_id": 12345,
+        }])
     def test_real_ledger_serializes_concurrent_duplicate_begin(self):
         results = []
         barrier = threading.Barrier(3)
