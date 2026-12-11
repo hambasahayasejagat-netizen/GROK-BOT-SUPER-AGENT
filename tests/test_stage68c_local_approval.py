@@ -33,6 +33,23 @@ class LocalApprovalTests(unittest.TestCase):
     def phrase(self, task="task-local", filename="agent_core.py"):
         return f"APPROVE {task} {filename} {self.old_hash} {self.new_hash}"
 
+    def test_candidate_symlink_is_rejected_without_reading_referent(self):
+        link = self.root / "replacement-link.py"
+        link.symlink_to(self.replacement)
+        with self.assertRaises(OSError):
+            bridge_local_approve._read_candidate(link)
+        with self.assertRaises(OSError):
+            bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", link, self.phrase()
+            )
+        self.assertFalse((self.root / bridge_approval.STORE).exists())
+
+    def test_candidate_directory_is_rejected(self):
+        directory = self.root / "candidate-directory"
+        directory.mkdir()
+        with self.assertRaises(ValueError):
+            bridge_local_approve._read_candidate(directory)
+
     def test_wrong_confirmation_creates_no_approval(self):
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
