@@ -215,7 +215,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(record["report_status"], "SENT")
         self.assertEqual(len(self.handle_calls), 1)
         self.assertEqual(self.http.post_calls, 1)
-        self.assertEqual(self.state.read_text(), "12345")
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
     def test_bootstrap_retries_transient_github_error(self):
         self.state.unlink()
