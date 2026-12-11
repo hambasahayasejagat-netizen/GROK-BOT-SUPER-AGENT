@@ -93,13 +93,50 @@ def _load(path):
 
     for key, rec in data["records"].items():
         if (
-            not isinstance(key, str)
-            or not isinstance(rec, dict)
-            or rec.get("comment_id") != key
-            or not isinstance(rec.get("task_id"), str)
-            or not isinstance(rec.get("action"), str)
+            not isinstance(key, str) or not key.isdigit() or int(key) <= 0
+            or not isinstance(rec, dict) or rec.get("comment_id") != key
+            or not isinstance(rec.get("task_id"), str) or not rec.get("task_id")
+            or not isinstance(rec.get("action"), str) or not rec.get("action")
         ):
             raise ValueError("Record ledger tidak valid")
+
+        status = rec.get("status")
+        if status not in FINAL_STATUSES | {"RUNNING"}:
+            raise ValueError("Status tugas ledger tidak dikenal")
+        report_status = rec.get("report_status")
+        if report_status not in {"PENDING", "SENT"}:
+            raise ValueError("Status laporan ledger tidak dikenal")
+        result = rec.get("result")
+        if status == "RUNNING":
+            if result is not None or report_status != "PENDING":
+                raise ValueError("Record RUNNING tidak konsisten")
+        elif not isinstance(result, str) or len(result) > MAX_RESULT_CHARS:
+            raise ValueError("Hasil akhir ledger tidak valid")
+
+        import math
+        for timestamp in ("created_at", "updated_at"):
+            value = rec.get(timestamp)
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError("Timestamp ledger tidak valid")
+
+        update = rec.get("update")
+        if update is not None:
+            import re
+            if (
+                not isinstance(update, dict)
+                or set(update) != {"filename", "old_sha256", "new_sha256"}
+                or not isinstance(update.get("filename"), str)
+                or not update["filename"]
+                or Path(update["filename"]).name != update["filename"]
+                or not re.fullmatch(r"[0-9a-f]{64}", str(update.get("old_sha256", "")))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(update.get("new_sha256", "")))
+                or update["old_sha256"] == update["new_sha256"]
+            ):
+                raise ValueError("Metadata pembaruan ledger tidak valid")
+            if rec.get("phase", "PREPARED") not in {"PREPARED", "APPROVAL_CONSUMED", "UPDATE_APPLIED"}:
+                raise ValueError("Tahap pembaruan ledger tidak valid")
+        elif "phase" in rec:
+            raise ValueError("Tahap pembaruan tanpa metadata tidak valid")
 
     return data
 
