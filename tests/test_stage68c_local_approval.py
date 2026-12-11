@@ -58,6 +58,31 @@ class LocalApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge_local_approve._read_candidate(directory)
 
+    def test_target_symlink_is_rejected_without_reading_referent(self):
+        import os
+        saved = self.root / "saved-target.py"
+        self.target.rename(saved)
+        self.target.symlink_to(saved)
+        with self.assertRaises(OSError):
+            bridge_local_approve._read_target(self.target)
+        with self.assertRaises(OSError):
+            bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", self.replacement, self.phrase()
+            )
+        self.assertEqual(saved.read_text(encoding="utf-8"), "VALUE = 1\\n")
+
+    @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "FIFO tidak didukung")
+    def test_target_fifo_is_rejected_without_blocking(self):
+        import os
+        self.target.unlink()
+        os.mkfifo(self.target)
+        with self.assertRaises(ValueError):
+            bridge_local_approve._read_target(self.target)
+        with self.assertRaises(ValueError):
+            bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", self.replacement, self.phrase()
+            )
+
     def test_wrong_confirmation_creates_no_approval(self):
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
