@@ -22,13 +22,19 @@ _HASH_RE = re.compile(r"[0-9a-f]{64}\Z")
 @contextmanager
 def _locked_store():
     root = Path(ROOT).resolve()
-    fd = os.open(root / LOCK, os.O_CREAT | os.O_RDWR, 0o600)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(root / LOCK, flags, 0o600)
     try:
+        if not __import__("stat").S_ISREG(os.fstat(fd).st_mode):
+            raise RuntimeError("File kunci persetujuan bukan file biasa")
+        os.fchmod(fd, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield root / STORE
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        os.close(fd)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def _valid(task_id, filename, old_hash, new_hash):
@@ -41,12 +47,32 @@ def _valid(task_id, filename, old_hash, new_hash):
 
 
 def _load(path):
-    if not path.exists():
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        info = os.fstat(fd)
+        if not __import__("stat").S_ISREG(info.st_mode):
+            raise RuntimeError("Penyimpanan persetujuan bukan file biasa")
+        if info.st_size > 256_000:
+            raise RuntimeError("Penyimpanan persetujuan terlalu besar")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 256_000:
+                raise RuntimeError("Penyimpanan persetujuan terlalu besar")
+            chunks.append(chunk)
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    except (OSError, ValueError, UnicodeError) as exc:
         raise RuntimeError("Penyimpanan persetujuan rusak; gagal tertutup") from exc
+    finally:
+        os.close(fd)
     if not isinstance(data, dict) or set(data) != {"approvals"}:
         raise RuntimeError("Struktur penyimpanan persetujuan tidak valid")
     approvals = data["approvals"]
