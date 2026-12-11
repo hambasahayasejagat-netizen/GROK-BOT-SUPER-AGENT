@@ -150,7 +150,7 @@ def handle(payload, ledger_context=None):
 
     if action == "read_file":
         name = payload.get("filename")
-        if name not in ALLOWED_FILES:
+        if not isinstance(name, str) or name not in ALLOWED_FILES:
             return f"ID: {task_id}\nDITOLAK: file tidak diizinkan"
         p = (ROOT / name).resolve()
         if p.parent != ROOT or not p.is_file():
