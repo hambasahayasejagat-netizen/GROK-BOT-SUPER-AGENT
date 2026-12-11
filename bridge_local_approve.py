@@ -1,7 +1,9 @@
 """Device-local, interactive approval helper for one exact Bridge update."""
 import argparse
 import hashlib
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -10,6 +12,32 @@ import bridge_update
 
 
 _TASK_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
+
+
+def _read_candidate(path):
+    """Read a bounded regular candidate without following a final-component symlink."""
+    candidate = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(candidate, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("File pengganti harus berupa file biasa")
+        if info.st_size > bridge_update.MAX_SIZE:
+            raise ValueError("File pengganti melebihi batas ukuran")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, bridge_update.MAX_SIZE + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > bridge_update.MAX_SIZE:
+                raise ValueError("File pengganti melebihi batas ukuran")
+            chunks.append(chunk)
+        return candidate.resolve(strict=True), b"".join(chunks), info
+    finally:
+        os.close(fd)
 
 
 def prepare_approval(task_id, filename, replacement_path, confirmation):
@@ -22,13 +50,7 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     root = Path(bridge_update.ROOT).resolve()
     target = root / filename
 
-    candidate = Path(replacement_path)
-    if candidate.is_symlink() or not candidate.is_file():
-        raise ValueError("File pengganti harus berupa file biasa, bukan symlink")
-    candidate = candidate.resolve(strict=True)
-    new_data = candidate.read_bytes()
-    if len(new_data) > bridge_update.MAX_SIZE:
-        raise ValueError("File pengganti melebihi batas ukuran")
+    candidate, new_data, candidate_info = _read_candidate(replacement_path)
     new_text = new_data.decode("utf-8")
     if filename.endswith(".py"):
         compile(new_text, filename, "exec")
@@ -38,7 +60,8 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     with bridge_update._file_lock(lock_path):
         if target.is_symlink() or target.resolve().parent != root or not target.is_file():
             raise ValueError("File target lokal tidak valid")
-        if candidate == target.resolve():
+        target_info = target.stat(follow_symlinks=False)
+        if (candidate_info.st_dev, candidate_info.st_ino) == (target_info.st_dev, target_info.st_ino):
             raise ValueError("File pengganti harus berbeda dari file target")
 
         old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -71,12 +94,7 @@ def main(argv=None):
         if target.is_symlink() or target.resolve().parent != root or not target.is_file():
             raise ValueError("File target lokal tidak valid")
 
-        candidate = Path(args.replacement)
-        if candidate.is_symlink() or not candidate.is_file():
-            raise ValueError("File pengganti harus berupa file biasa, bukan symlink")
-        data = candidate.read_bytes()
-        if len(data) > bridge_update.MAX_SIZE:
-            raise ValueError("File pengganti melebihi batas ukuran")
+        _, data, _ = _read_candidate(args.replacement)
         text = data.decode("utf-8")
         if args.filename.endswith(".py"):
             compile(text, args.filename, "exec")
