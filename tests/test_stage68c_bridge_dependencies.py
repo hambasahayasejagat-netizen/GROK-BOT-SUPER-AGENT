@@ -198,7 +198,7 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_backup_is_durable_before_live_replace_starts(self):
         target = self.root / "agent_core.py"
-        original = b"VALUE = 1\\n"
+        original = b"VALUE = 1\n"
         replacement = b"VALUE = 2\\n"
         target.write_bytes(original)
         real_fsync = bridge_update.os.fsync
