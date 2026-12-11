@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import bridge_approval
@@ -13,6 +14,13 @@ class ApprovalStoreHardeningTests(unittest.TestCase):
             path.write_text(raw, encoding="utf-8")
             with self.assertRaises(RuntimeError):
                 bridge_approval._load(path)
+
+    def test_save_sets_private_mode_before_replace_without_path_chmod(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "approvals.json"
+            with mock.patch("bridge_approval.os.chmod", side_effect=AssertionError("unsafe path chmod")):
+                bridge_approval._save(path, {})
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_duplicate_json_keys_are_rejected(self):
         self._load_raw('{"approvals":{},"approvals":{}}')
