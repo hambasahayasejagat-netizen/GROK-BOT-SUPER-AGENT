@@ -170,7 +170,7 @@ def handle(payload, ledger_context=None):
 
     if action == "python_syntax":
         name = payload.get("filename")
-        if name not in ALLOWED_FILES or not name.endswith(".py"):
+        if not isinstance(name, str) or name not in ALLOWED_FILES or not name.endswith(".py"):
             return f"ID: {task_id}\nDITOLAK: file Python tidak diizinkan"
         p = (ROOT / name).resolve()
         if p.parent != ROOT or not p.is_file():
