@@ -1,0 +1,522 @@
+import os
+import time
+from datetime import datetime
+import json
+import re
+import py_compile
+import subprocess
+import requests
+from pathlib import Path
+from dotenv import dotenv_values
+import bridge_update
+import bridge_approval
+import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
+import base64
+import hashlib
+
+BASE = "https://api.github.com"
+REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
+ISSUE = 1
+INTERVAL = 30
+
+def log(message):
+    now = datetime.now().astimezone().strftime("%H:%M:%S")
+    print(f"[{now}] {message}", flush=True)
+
+ROOT = Path(__file__).resolve().parent
+STATE = ROOT / "bridge_last_comment.txt"
+ALLOWED_FILES = {
+    "app.py", "agent_api.py", "agent_core.py",
+    "bridge_agent.py", "bridge_agent_v2.py", "README.md"
+}
+
+token = dotenv_values(ROOT / ".env").get("GITHUB_TOKEN")
+if not token:
+    raise RuntimeError("GITHUB_TOKEN tidak ditemukan")
+
+HEADERS = {
+    "Authorization": f"Bearer {token}",
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28"
+}
+
+def get_comments():
+    url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
+    params = {"per_page": 100}
+    result = []
+    while url:
+        r = requests.get(url, headers=HEADERS, params=params, timeout=20)
+        r.raise_for_status()
+        result.extend(r.json())
+        url = r.links.get("next", {}).get("url")
+        params = None
+    return sorted(result, key=lambda x: x["id"])
+
+def report(message, delivery_marker, source_id, task_id):
+    url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
+    body = (
+        f"GROK-DELIVERY-ID: {delivery_marker}\n"
+        f"SOURCE_COMMENT_ID: {source_id}\n"
+        f"TASK_ID: {task_id}\n"
+        + message
+    )
+    r = requests.post(
+        url, headers=HEADERS,
+        json={"body": body[:60000]}, timeout=20
+    )
+    r.raise_for_status()
+    log(f"Laporan berhasil dikirim ke GitHub (HTTP {r.status_code})")
+
+def handle(payload):
+    if not isinstance(payload, dict):
+        return "DITOLAK: format perintah tidak valid"
+
+    task_id = payload.get("id")
+    if not isinstance(task_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]{1,100}", task_id
+    ):
+        return "DITOLAK: ID tugas tidak valid"
+
+    action = payload.get("action")
+    if not isinstance(action, str):
+        return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
+
+    if action == "health_check":
+        return f"ID: {task_id}\nSTATUS: Bridge V2 aktif"
+
+    if action == "project_status":
+        r = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--short", "--branch"],
+            capture_output=True, text=True, timeout=15
+        )
+        return f"ID: {task_id}\nEXIT: {r.returncode}\n{r.stdout}\n{r.stderr}"
+
+    if action == "read_file":
+        name = payload.get("filename")
+        if name not in ALLOWED_FILES:
+            return f"ID: {task_id}\nDITOLAK: file tidak diizinkan"
+        p = (ROOT / name).resolve()
+        if p.parent != ROOT or not p.is_file():
+            return f"ID: {task_id}\nFILE: tidak ditemukan"
+        if p.stat().st_size > 200000:
+            return f"ID: {task_id}\nDITOLAK: file terlalu besar"
+        content = p.read_text(encoding="utf-8")
+        offset = payload.get("offset", 0)
+        if type(offset) is not int or not 0 <= offset <= len(content):
+            return f"ID: {task_id}\nDITOLAK: offset tidak valid"
+        excerpt = content[offset:offset + 8000]
+        return (
+            f"ID: {task_id}\nFILE: {name}\n"
+            f"TOTAL: {len(content)}\nBERIKUTNYA: {offset + len(excerpt)}\n"
+            f"ISI:\n{excerpt}"
+        )
+
+    if action == "python_syntax":
+        name = payload.get("filename")
+        if name not in ALLOWED_FILES or not name.endswith(".py"):
+            return f"ID: {task_id}\nDITOLAK: file Python tidak diizinkan"
+        p = (ROOT / name).resolve()
+        if p.parent != ROOT or not p.is_file():
+            return f"ID: {task_id}\nFILE: tidak ditemukan"
+        source = p.read_text(encoding="utf-8")
+        compile(source, name, "exec")
+        return f"ID: {task_id}\nPYTHON_SYNTAX: PASS\nFILE: {name}"
+
+    if action == "apply_update":
+        filename = payload.get("filename")
+        encoded = payload.get("content_base64")
+        expected = payload.get("expected_sha256")
+
+        if not isinstance(filename, str) or filename not in bridge_update.ALLOWED_FILES:
+            return f"ID: {task_id}\nDITOLAK: file tidak diizinkan"
+
+        if not isinstance(encoded, str):
+            return f"ID: {task_id}\nDITOLAK: konten tidak valid"
+
+        if not isinstance(expected, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", expected
+        ):
+            return f"ID: {task_id}\nDITOLAK: SHA-256 tidak valid"
+
+        if len(encoded) > 266668:
+            return f"ID: {task_id}\nDITOLAK: konten terlalu besar"
+
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except Exception:
+            return f"ID: {task_id}\nDITOLAK: Base64 tidak valid"
+
+        if len(content) > bridge_update.MAX_SIZE:
+            return f"ID: {task_id}\nDITOLAK: konten terlalu besar"
+
+        new_hash = hashlib.sha256(content).hexdigest()
+        approved = bridge_approval.consume(
+            task_id, filename, expected, new_hash
+        )
+
+        if not approved:
+            return f"ID: {task_id}\nDITOLAK: persetujuan lokal tidak ada atau sudah digunakan"
+
+        result = bridge_update.apply_update(filename, encoded, expected)
+        return f"ID: {task_id}\nHASIL: {json.dumps(result)}"
+
+    return f"ID: {task_id}\nDITOLAK: tindakan tidak dikenal"
+
+
+
+
+def classify_result(action, result):
+    if not isinstance(result, str):
+        return "NEEDS_REVIEW"
+
+    lines = result.splitlines()
+
+    if any(line.startswith("DITOLAK:") for line in lines):
+        return "REJECTED"
+
+    id_lines = [line for line in lines if line.startswith("ID: ")]
+    if len(id_lines) != 1 or not id_lines[0][4:].strip():
+        return "NEEDS_REVIEW"
+
+    if action == "health_check":
+        status_lines = [
+            line for line in lines
+            if line.startswith("STATUS:")
+        ]
+        if (
+            len(status_lines) == 1
+            and status_lines[0] == "STATUS: Bridge V2 aktif"
+        ):
+            return "SUCCEEDED"
+        return "NEEDS_REVIEW"
+
+    if action == "read_file":
+        if "FILE: tidak ditemukan" in lines:
+            return "NEEDS_REVIEW"
+
+        file_lines = [x for x in lines if x.startswith("FILE: ")]
+        total_lines = [x for x in lines if x.startswith("TOTAL: ")]
+        next_lines = [x for x in lines if x.startswith("BERIKUTNYA: ")]
+        isi_indices = [i for i, x in enumerate(lines) if x == "ISI:"]
+
+        if not (
+            len(file_lines) == 1
+            and file_lines[0][6:].strip()
+            and len(total_lines) == 1
+            and len(next_lines) == 1
+            and len(isi_indices) == 1
+        ):
+            return "NEEDS_REVIEW"
+
+        try:
+            total = int(total_lines[0][7:].strip())
+            next_offset = int(next_lines[0][12:].strip())
+        except ValueError:
+            return "NEEDS_REVIEW"
+
+        if total < 0 or next_offset < 0 or next_offset > total:
+            return "NEEDS_REVIEW"
+
+        if isi_indices[0] < max(
+            lines.index(file_lines[0]),
+            lines.index(total_lines[0]),
+            lines.index(next_lines[0])
+        ):
+            return "NEEDS_REVIEW"
+
+        return "SUCCEEDED"
+
+    if action == "python_syntax":
+        markers = [
+            line for line in lines
+            if line.startswith("PYTHON_SYNTAX:")
+        ]
+        file_lines = [line for line in lines if line.startswith("FILE: ")]
+
+        if (
+            len(markers) == 1
+            and markers[0] == "PYTHON_SYNTAX: PASS"
+            and len(file_lines) == 1
+            and bool(file_lines[0][6:].strip())
+        ):
+            return "SUCCEEDED"
+        return "NEEDS_REVIEW"
+
+    if action == "project_status":
+        exits = [line for line in lines if line.startswith("EXIT: ")]
+        if len(exits) != 1:
+            return "NEEDS_REVIEW"
+        try:
+            code = int(exits[0][6:].strip())
+        except ValueError:
+            return "NEEDS_REVIEW"
+        return "SUCCEEDED" if code == 0 else "NEEDS_REVIEW"
+
+    if action == "apply_update":
+        results = [line for line in lines if line.startswith("HASIL: ")]
+        if len(results) != 1:
+            return "NEEDS_REVIEW"
+        try:
+            import json
+            data = json.loads(results[0][7:])
+        except (ValueError, TypeError):
+            return "NEEDS_REVIEW"
+        return (
+            "SUCCEEDED"
+            if isinstance(data, dict) and data.get("status") == "success"
+            else "NEEDS_REVIEW"
+        )
+
+    return "NEEDS_REVIEW"
+
+
+
+
+
+def find_existing_report(delivery_marker, source_id, task_id):
+    comments = get_comments()
+    if not isinstance(comments, list):
+        raise RuntimeError("Hasil pencarian komentar tidak valid")
+
+    marker_line = f"GROK-DELIVERY-ID: {delivery_marker}"
+    source_line = f"SOURCE_COMMENT_ID: {source_id}"
+    task_line = f"TASK_ID: {task_id}"
+    matches = []
+
+    for comment in comments:
+        if not isinstance(comment, dict):
+            raise RuntimeError("Data komentar tidak valid")
+        body = comment.get("body")
+        if not isinstance(body, str):
+            raise RuntimeError("Isi komentar tidak valid")
+        lines = body.splitlines()
+        if marker_line in lines:
+            if source_line not in lines or task_line not in lines:
+                raise RuntimeError("Konflik identitas delivery marker")
+            matches.append(comment)
+
+    if len(matches) > 1:
+        raise RuntimeError("Marker laporan ditemukan lebih dari sekali")
+    return matches[0] if matches else None
+
+
+def reconcile_pending_reports(ledger_path):
+    """Recover final pending reports independently of the polling cursor."""
+    pending = bridge_task_ledger.list_pending(ledger_path)
+
+    if not isinstance(pending, list):
+        raise RuntimeError("Daftar laporan tertunda tidak valid")
+
+    for rec in pending:
+        if not isinstance(rec, dict):
+            raise RuntimeError("Record laporan tertunda tidak valid")
+
+        cid = rec.get("comment_id")
+        task_id = rec.get("task_id")
+        result = rec.get("result")
+
+        if (
+            not isinstance(cid, str) or not cid.isdigit()
+            or not isinstance(task_id, str) or not task_id
+            or not isinstance(result, str)
+            or rec.get("status") not in (
+                "SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"
+            )
+            or rec.get("report_status") != "PENDING"
+        ):
+            raise RuntimeError("Isi record laporan tertunda tidak valid")
+
+        marker = hashlib.sha256(
+            f"bridge-v2:{cid}:{task_id}".encode("utf-8")
+        ).hexdigest()
+
+        existing = find_existing_report(marker, cid, task_id)
+
+        if existing is None:
+            report(
+                "GROK-REPORT: BRIDGE-V2\n" + result,
+                marker, cid, task_id
+            )
+
+        bridge_task_ledger.mark_reported(
+            ledger_path, int(cid), task_id
+        )
+
+        confirmed = bridge_task_ledger.get(ledger_path, int(cid))
+        if (
+            not isinstance(confirmed, dict)
+            or confirmed.get("report_status") != "SENT"
+        ):
+            raise RuntimeError("Status laporan belum terkonfirmasi")
+
+
+def monitor():
+    ledger_path = ROOT / "bridge_task_ledger.json"
+
+    reconcile_pending_reports(ledger_path)
+
+    if STATE.exists():
+        last_id = int(STATE.read_text().strip())
+    else:
+        initial_comments = get_comments()
+        if not isinstance(initial_comments, list):
+            raise RuntimeError("Daftar komentar awal tidak valid")
+        last_id = max((c["id"] for c in initial_comments), default=0)
+        STATE.write_text(str(last_id))
+
+    log("=== GROK BRIDGE V2 STAGE67 CANDIDATE ===")
+    log(f"Polling GitHub setiap {INTERVAL} detik")
+
+    while True:
+        try:
+            reconcile_pending_reports(ledger_path)
+            comments = get_comments()
+            if not isinstance(comments, list):
+                raise RuntimeError("Daftar komentar tidak valid")
+
+            for c in comments:
+                if not isinstance(c, dict) or type(c.get("id")) is not int:
+                    raise RuntimeError("Struktur komentar tidak valid")
+
+                cid = c["id"]
+                if cid <= last_id:
+                    continue
+
+                body = c.get("body")
+                if not isinstance(body, str):
+                    raise RuntimeError("Isi komentar tidak valid")
+
+                author_data = c.get("user")
+                if not isinstance(author_data, dict):
+                    raise RuntimeError("Data penulis komentar tidak valid")
+                author = author_data.get("login")
+
+                is_command = (
+                    body.startswith("GROK-CMD:")
+                    and author == "hambasahayasejagat-netizen"
+                )
+
+                if not is_command:
+                    last_id = cid
+                    STATE.write_text(str(last_id))
+                    continue
+
+                task_id = f"invalid-comment-{cid}"
+                action = "invalid"
+                payload = None
+
+                try:
+                    parsed = json.loads(body[len("GROK-CMD:"):].strip())
+                    if isinstance(parsed, dict):
+                        payload = parsed
+                        raw_id = parsed.get("id")
+                        raw_action = parsed.get("action")
+                        if isinstance(raw_id, str) and re.fullmatch(
+                            r"[A-Za-z0-9_-]{1,100}", raw_id
+                        ):
+                            task_id = raw_id
+                        if isinstance(raw_action, str):
+                            action = raw_action
+                except Exception:
+                    payload = None
+
+                started = bridge_task_ledger.begin(
+                    ledger_path, cid, task_id, action
+                )
+                record = started["record"]
+
+                # Eksekusi hanya untuk record baru yang masih RUNNING.
+                if record["status"] == "RUNNING":
+                    if not started["created"]:
+                        result = (
+                            f"ID: {task_id}\n"
+                            "STATUS: NEEDS_REVIEW\n"
+                            "DETAIL: Eksekusi sebelumnya terputus; "
+                            "tidak dijalankan ulang otomatis."
+                        )
+                        bridge_task_ledger.mark_needs_review(
+                            ledger_path, cid, task_id, result
+                        )
+                    else:
+                        try:
+                            if payload is None:
+                                result = (
+                                    f"ID: {task_id}\n"
+                                    "DITOLAK: JSON perintah tidak valid"
+                                )
+                            else:
+                                result = handle(payload)
+
+                            status = classify_result(action, result)
+                            bridge_task_ledger.complete(
+                                ledger_path, cid, task_id, status, result
+                            )
+                        except Exception as exc:
+                            result = (
+                                f"ID: {task_id}\n"
+                                "STATUS: NEEDS_REVIEW\n"
+                                f"DETAIL: {type(exc).__name__}: {exc}"
+                            )
+                            bridge_task_ledger.mark_needs_review(
+                                ledger_path, cid, task_id, result
+                            )
+
+                # Rekonsiliasi berjalan terpisah dari status eksekusi.
+                record = bridge_task_ledger.get(ledger_path, cid)
+                if not isinstance(record, dict):
+                    raise RuntimeError("Record ledger tidak ditemukan")
+
+                if record.get("status") not in (
+                    "SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"
+                ):
+                    raise RuntimeError("Status tugas belum final")
+
+                report_status = record.get("report_status")
+                if report_status == "PENDING":
+                    delivery_marker = hashlib.sha256(
+                        f"bridge-v2:{cid}:{task_id}".encode("utf-8")
+                    ).hexdigest()
+
+                    existing = find_existing_report(
+                        delivery_marker, cid, task_id
+                    )
+
+                    if existing is None:
+                        report(
+                            "GROK-REPORT: BRIDGE-V2\n" + record["result"],
+                            delivery_marker, cid, task_id
+                        )
+
+                    bridge_task_ledger.mark_reported(
+                        ledger_path, cid, task_id
+                    )
+
+                    record = bridge_task_ledger.get(ledger_path, cid)
+                    if not isinstance(record, dict) or (
+                        record.get("report_status") != "SENT"
+                    ):
+                        raise RuntimeError(
+                            "Status pengiriman belum terkonfirmasi"
+                        )
+
+                elif report_status != "SENT":
+                    raise RuntimeError("Status laporan ledger tidak dikenal")
+
+                # Cursor hanya maju setelah laporan terkonfirmasi SENT.
+                last_id = cid
+                STATE.write_text(str(last_id))
+
+            log("Pemeriksaan komentar selesai")
+
+        except requests.RequestException as exc:
+            log(f"Gangguan jaringan: {type(exc).__name__}")
+        except Exception as exc:
+            log(f"Kesalahan monitor: {type(exc).__name__}")
+
+        time.sleep(INTERVAL)
+
+if __name__ == "__main__":
+    try:
+        monitor()
+    except KeyboardInterrupt:
+        log("Bridge V2 dihentikan dengan aman.")
