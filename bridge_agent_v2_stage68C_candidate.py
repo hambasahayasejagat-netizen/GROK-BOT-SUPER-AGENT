@@ -28,6 +28,31 @@ def log(message):
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "bridge_last_comment.txt"
 
+
+def _read_bounded_regular_file(path, max_bytes=200000):
+    """Read a regular file through a no-follow descriptor with a hard byte limit."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Target bukan file biasa")
+        if info.st_size > max_bytes:
+            raise ValueError("File terlalu besar")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, max_bytes + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("File terlalu besar")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
 def _read_cursor(path):
     """Read a canonical, nonnegative GitHub comment cursor without following symlinks."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -152,12 +177,13 @@ def handle(payload, ledger_context=None):
         name = payload.get("filename")
         if not isinstance(name, str) or name not in ALLOWED_FILES:
             return f"ID: {task_id}\nDITOLAK: file tidak diizinkan"
-        p = (ROOT / name).resolve()
-        if p.parent != ROOT or not p.is_file():
-            return f"ID: {task_id}\nFILE: tidak ditemukan"
-        if p.stat().st_size > 200000:
-            return f"ID: {task_id}\nDITOLAK: file terlalu besar"
-        content = p.read_text(encoding="utf-8")
+        try:
+            raw = _read_bounded_regular_file(ROOT / name)
+        except FileNotFoundError:
+            return f"ID: {task_id}\\nFILE: tidak ditemukan"
+        except ValueError:
+            return f"ID: {task_id}\\nDITOLAK: target file tidak valid atau terlalu besar"
+        content = raw.decode("utf-8")
         offset = payload.get("offset", 0)
         if type(offset) is not int or not 0 <= offset <= len(content):
             return f"ID: {task_id}\nDITOLAK: offset tidak valid"
@@ -172,10 +198,13 @@ def handle(payload, ledger_context=None):
         name = payload.get("filename")
         if not isinstance(name, str) or name not in ALLOWED_FILES or not name.endswith(".py"):
             return f"ID: {task_id}\nDITOLAK: file Python tidak diizinkan"
-        p = (ROOT / name).resolve()
-        if p.parent != ROOT or not p.is_file():
-            return f"ID: {task_id}\nFILE: tidak ditemukan"
-        source = p.read_text(encoding="utf-8")
+        try:
+            raw = _read_bounded_regular_file(ROOT / name)
+        except FileNotFoundError:
+            return f"ID: {task_id}\\nFILE: tidak ditemukan"
+        except ValueError:
+            return f"ID: {task_id}\\nDITOLAK: target file tidak valid atau terlalu besar"
+        source = raw.decode("utf-8")
         compile(source, name, "exec")
         return f"ID: {task_id}\nPYTHON_SYNTAX: PASS\nFILE: {name}"
 
