@@ -17,7 +17,7 @@ def _comment_key(comment_id):
     if type(comment_id) is int:
         if comment_id <= 0:
             raise ValueError("ID komentar tidak valid")
-        key = _comment_key(comment_id)
+        key = str(comment_id)
     elif isinstance(comment_id, str):
         key = comment_id
     else:
@@ -263,7 +263,7 @@ def complete(path, comment_id, task_id, status, result):
 
 
 def mark_reported(path, comment_id, task_id):
-    key = str(comment_id)
+    key = _comment_key(comment_id)
     with _locked(path):
         data = _load(path)
         rec = data["records"].get(key)
@@ -281,9 +281,7 @@ def mark_reported(path, comment_id, task_id):
 def prepare_update(path, comment_id, task_id, filename, old_sha256, new_sha256):
     import re
 
-    key = str(comment_id)
-    if not key.isdigit() or int(key) <= 0:
-        raise ValueError("ID komentar tidak valid")
+    key = _comment_key(comment_id)
     if not isinstance(filename, str) or not filename or Path(filename).name != filename:
         raise ValueError("Nama file tidak valid")
     for digest in (old_sha256, new_sha256):
@@ -325,7 +323,7 @@ def set_phase(path, comment_id, task_id, phase):
     if not isinstance(phase, str) or phase not in allowed:
         raise ValueError("Tahap pembaruan tidak valid")
 
-    key = str(comment_id)
+    key = _comment_key(comment_id)
     with _locked(path):
         data = _load(path)
         rec = data["records"].get(key)
