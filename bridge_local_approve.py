@@ -43,7 +43,7 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     if old_hash == new_hash:
         raise ValueError("File pengganti identik dengan file saat ini")
 
-    expected_confirmation = f"APPROVE {task_id} {filename} {old_hash[:12]} {new_hash[:12]}"
+    expected_confirmation = f"APPROVE {task_id} {filename} {old_hash} {new_hash}"
     if confirmation != expected_confirmation:
         raise ValueError("Konfirmasi lokal tidak cocok; persetujuan tidak dibuat")
 
