@@ -537,6 +537,14 @@ def monitor():
                             r"[a-z_]{1,64}", raw_action
                         ):
                             action = raw_action
+                        if not (
+                            isinstance(raw_id, str)
+                            and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", raw_id)
+                            and isinstance(raw_action, str)
+                            and re.fullmatch(r"[a-z_]{1,64}", raw_action)
+                        ):
+                            # Reject malformed identifiers before calling any handler.
+                            payload = None
                 except Exception:
                     payload = None
 
