@@ -1,0 +1,263 @@
+import ast
+import hashlib
+import importlib.util
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+AGENT_PATH = ROOT_DIR / "bridge_agent_v2_stage68C_candidate.py"
+LEDGER_PATH = ROOT_DIR / "bridge_task_ledger_stage68B_candidate.py"
+SOURCE = AGENT_PATH.read_text(encoding="utf-8")
+TREE = ast.parse(SOURCE)
+
+
+def load_ledger():
+    spec = importlib.util.spec_from_file_location("stage68c_real_ledger", LEDGER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_functions(namespace):
+    names = {
+        "classify_result", "find_existing_report",
+        "reconcile_pending_reports", "report", "monitor",
+    }
+    nodes = [
+        node for node in TREE.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    module = ast.Module(body=nodes, type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, str(AGENT_PATH), "exec"), namespace)
+
+
+class FakeResponse:
+    def __init__(self, body=None, error=None):
+        self.body = body
+        self.error = error
+        self.status_code = 201
+        self.links = {}
+
+    def raise_for_status(self):
+        if self.error:
+            raise self.error
+
+    def json(self):
+        return self.body
+
+
+class FakeRequests:
+    class RequestException(Exception):
+        pass
+
+    class ConnectionError(RequestException):
+        pass
+
+    class Timeout(RequestException):
+        pass
+
+    def __init__(self):
+        self.comments = []
+        self.post_calls = 0
+        self.post_behavior = None
+        self.get_error_once = None
+
+    def get(self, *args, **kwargs):
+        if self.get_error_once is not None:
+            error, self.get_error_once = self.get_error_once, None
+            raise error
+        return FakeResponse([item.copy() for item in self.comments])
+
+    def post(self, *args, **kwargs):
+        self.post_calls += 1
+        body = kwargs["json"]["body"]
+        if self.post_behavior:
+            return self.post_behavior(body)
+        self.comments.append({
+            "id": 90000 + self.post_calls,
+            "body": body,
+            "user": {"login": "bot"},
+        })
+        return FakeResponse({})
+
+
+class StopAfterCycles:
+    def __init__(self, cycles, state_path=None, observe=None):
+        self.cycles = cycles
+        self.count = 0
+        self.state_path = state_path
+        self.observe = observe
+
+    def sleep(self, seconds):
+        self.count += 1
+        if self.observe:
+            self.observe(self.count)
+        if self.count >= self.cycles:
+            raise KeyboardInterrupt
+
+
+class Stage68CMonitorIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.state = self.root / "bridge_last_comment.txt"
+        self.ledger_path = self.root / "bridge_task_ledger.json"
+        self.state.write_text("0", encoding="utf-8")
+        self.ledger = load_ledger()
+        self.http = FakeRequests()
+        self.sleep = StopAfterCycles(1)
+        self.comments = [{
+            "id": 12345,
+            "body": "GROK-CMD: " + json.dumps({
+                "id": "integration-task",
+                "action": "health_check",
+            }),
+            "user": {"login": "hambasahayasejagat-netizen"},
+        }]
+        self.handle_calls = []
+
+        self.ns = {
+            "ROOT": self.root,
+            "STATE": self.state,
+            "INTERVAL": 0,
+            "ISSUE": 1,
+            "BASE": "https://api.github.com",
+            "REPO": "owner/repo",
+            "HEADERS": {},
+            "bridge_task_ledger": self.ledger,
+            "requests": self.http,
+            "time": type("Time", (), {"sleep": self.sleep.sleep}),
+            "hashlib": hashlib,
+            "json": json,
+            "re": __import__("re"),
+            "log": lambda message: None,
+            "get_comments": lambda: [item.copy() for item in self.comments + self.http.comments],
+            "handle": self.handle,
+        }
+        load_functions(self.ns)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def handle(self, payload):
+        self.handle_calls.append(payload)
+        return f"ID: {payload['id']}\nSTATUS: Bridge V2 aktif"
+
+    def run_monitor(self):
+        try:
+            self.ns["monitor"]()
+        except KeyboardInterrupt:
+            pass
+
+    def test_real_ledger_and_monitor_report_once(self):
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(len(self.handle_calls), 1)
+        self.assertEqual(self.http.post_calls, 1)
+        self.assertEqual(self.state.read_text(), "12345")
+
+    def test_interrupted_running_record_is_not_executed_again(self):
+        self.ledger.begin(self.ledger_path, 12345, "integration-task", "health_check")
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(self.handle_calls, [])
+        self.assertEqual(self.http.post_calls, 1)
+
+    def test_report_failure_then_retry_does_not_reexecute_task(self):
+        first_state = []
+
+        def behavior(body):
+            if self.http.post_calls == 1:
+                first_state.append(self.state.read_text())
+                raise self.http.ConnectionError("temporary network loss")
+            self.http.comments.append({
+                "id": 90002, "body": body, "user": {"login": "bot"}
+            })
+            return FakeResponse({})
+
+        self.http.post_behavior = behavior
+        self.sleep = StopAfterCycles(2)
+        self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(first_state, ["0"])
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(len(self.handle_calls), 1)
+        self.assertEqual(self.http.post_calls, 2)
+        self.assertEqual(self.state.read_text(), "12345")
+
+    def test_post_accepted_response_lost_is_reconciled_without_duplicate(self):
+        first_state = []
+
+        def behavior(body):
+            if self.http.post_calls == 1:
+                self.http.comments.append({
+                    "id": 90001, "body": body, "user": {"login": "bot"}
+                })
+                first_state.append(self.state.read_text())
+                raise self.http.ConnectionError("response lost after acceptance")
+            self.fail("exact delivery marker should prevent second POST")
+
+        self.http.post_behavior = behavior
+        self.sleep = StopAfterCycles(2)
+        self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(first_state, ["0"])
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(len(self.handle_calls), 1)
+        self.assertEqual(self.http.post_calls, 1)
+        self.assertEqual(self.state.read_text(), "12345")
+
+    def test_bootstrap_retries_transient_github_error(self):
+        self.state.unlink()
+        self.http.get_error_once = (
+            self.http.ConnectionError("bootstrap network unavailable")
+        )
+        self.sleep = StopAfterCycles(2)
+        self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
+        self.run_monitor()
+        self.assertTrue(self.state.exists())
+        self.assertEqual(len(self.handle_calls), 1)
+        self.assertEqual(self.ledger.get(self.ledger_path, 12345)["report_status"], "SENT")
+
+    def test_malformed_comment_does_not_advance_cursor(self):
+        self.comments = [{
+            "id": 12345, "body": None,
+            "user": {"login": "hambasahayasejagat-netizen"},
+        }]
+        self.run_monitor()
+        self.assertEqual(self.state.read_text(), "0")
+        self.assertEqual(self.handle_calls, [])
+        self.assertFalse(self.ledger_path.exists())
+
+    def test_real_ledger_serializes_concurrent_duplicate_begin(self):
+        results = []
+        barrier = threading.Barrier(3)
+
+        def begin():
+            barrier.wait()
+            results.append(self.ledger.begin(
+                self.ledger_path, 777, "parallel-task", "health_check"
+            )["created"])
+
+        threads = [threading.Thread(target=begin) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(results), [False, True])
+        self.assertEqual(self.ledger.get(self.ledger_path, 777)["status"], "RUNNING")
+
+
+if __name__ == "__main__":
+    unittest.main()
