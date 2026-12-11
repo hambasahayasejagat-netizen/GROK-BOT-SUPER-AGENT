@@ -93,12 +93,19 @@ def apply_update(filename, encoded_content, expected_sha256):
             raise RuntimeError("SHA-256 file lama tidak cocok")
 
         backup = root / f"{filename}.bak.{uuid.uuid4().hex}"
-        backup_fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, old_mode)
+        backup_fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         try:
+            os.fchmod(backup_fd, 0o600)
             with os.fdopen(backup_fd, "wb") as stream:
                 stream.write(old_data)
                 stream.flush()
                 os.fsync(stream.fileno())
+            # Persist the backup directory entry before replacing the live file.
+            directory_fd = os.open(root, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         except Exception:
             try:
                 backup.unlink()
