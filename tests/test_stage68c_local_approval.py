@@ -1,0 +1,96 @@
+import hashlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import bridge_approval
+import bridge_local_approve
+import bridge_update
+
+
+class LocalApprovalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.old_update_root = bridge_update.ROOT
+        self.old_approval_root = bridge_approval.ROOT
+        bridge_update.ROOT = self.root
+        bridge_approval.ROOT = self.root
+        self.target = self.root / "agent_core.py"
+        self.replacement = self.root / "replacement.py"
+        self.target.write_text("VALUE = 1\\n", encoding="utf-8")
+        self.replacement.write_text("VALUE = 2\\n", encoding="utf-8")
+        self.old_hash = hashlib.sha256(self.target.read_bytes()).hexdigest()
+        self.new_hash = hashlib.sha256(self.replacement.read_bytes()).hexdigest()
+
+    def tearDown(self):
+        bridge_update.ROOT = self.old_update_root
+        bridge_approval.ROOT = self.old_approval_root
+        self.temp.cleanup()
+
+    def phrase(self, task="task-local", filename="agent_core.py"):
+        return f"APPROVE {task} {filename} {self.old_hash[:12]} {self.new_hash[:12]}"
+
+    def test_wrong_confirmation_creates_no_approval(self):
+        with self.assertRaises(ValueError):
+            bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", self.replacement, "yes"
+            )
+        self.assertFalse(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        ))
+
+    def test_exact_local_confirmation_grants_one_exact_single_use_approval(self):
+        result = bridge_local_approve.prepare_approval(
+            "task-local", "agent_core.py", self.replacement, self.phrase()
+        )
+        self.assertEqual(result["old_sha256"], self.old_hash)
+        self.assertEqual(result["new_sha256"], self.new_hash)
+        self.assertTrue(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        ))
+        self.assertFalse(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        ))
+
+    def test_approval_cannot_be_consumed_for_another_task_or_file_or_hash(self):
+        bridge_local_approve.prepare_approval(
+            "task-local", "agent_core.py", self.replacement, self.phrase()
+        )
+        self.assertFalse(bridge_approval.consume(
+            "other-task", "agent_core.py", self.old_hash, self.new_hash
+        ))
+        self.assertFalse(bridge_approval.consume(
+            "task-local", "README.md", self.old_hash, self.new_hash
+        ))
+        self.assertFalse(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, "f" * 64
+        ))
+        self.assertTrue(bridge_approval.consume(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        ))
+
+    def test_confirmation_binds_old_and_new_hashes_at_prompt_time(self):
+        phrase = self.phrase()
+        self.target.write_text("VALUE = 9\\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", self.replacement, phrase
+            )
+        self.assertFalse((self.root / bridge_approval.STORE).exists())
+
+    def test_cli_refuses_non_interactive_stdin(self):
+        with patch("sys.stdin", io.StringIO("")), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
+            result = bridge_local_approve.main([
+                "--task-id", "task-local",
+                "--filename", "agent_core.py",
+                "--replacement", str(self.replacement),
+            ])
+        self.assertEqual(result, 2)
+        self.assertFalse((self.root / bridge_approval.STORE).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
