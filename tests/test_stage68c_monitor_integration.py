@@ -323,6 +323,13 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.ns["_save_cursor"](self.state, 12345)
         self.assertEqual(self.ns["_read_cursor"](self.state), 12345)
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o600)
+        self.state.chmod(0o644)
+        self.assertEqual(self.ns["_read_cursor"](self.state), 12345)
+        self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o600)
+
+    def test_cursor_rejects_oversized_ids(self):
+        with self.assertRaises(ValueError):
+            self.ns["_save_cursor"](self.state, 10 ** 20)
 
     def test_cursor_rejects_malformed_values_without_resetting(self):
         for raw in (b"", b"01", b"-1", b"1\\n", b"x" * 33):
