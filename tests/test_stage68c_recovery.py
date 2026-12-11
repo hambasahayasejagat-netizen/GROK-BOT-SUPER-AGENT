@@ -173,6 +173,9 @@ class Stage68CRecoveryTests(unittest.TestCase):
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
             "RuntimeError": RuntimeError,
+            "_is_trusted_pagination_url": load_function(
+                "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
+            ),
         })
         with self.assertRaisesRegex(RuntimeError, "Jumlah halaman"):
             get_comments()
