@@ -135,6 +135,25 @@ class Stage68CRecoveryTests(unittest.TestCase):
             get_comments()
         self.assertTrue(response.closed)
 
+    def test_comment_fetch_caps_aggregate_raw_page_bytes(self):
+        padding = b" " * 5_500_000
+        http = FakeCommentRequests([
+            FakeCommentResponse([], "https://api.github.com/repos/owner/repo/issues/1/comments?page=2",
+                                raw=b"[]" + padding),
+            FakeCommentResponse([], raw=b"[]" + padding),
+        ])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError, "json": json,
+            "_is_trusted_pagination_url": load_function(
+                "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
+            ),
+        })
+        with self.assertRaisesRegex(RuntimeError, "Total data komentar"):
+            get_comments()
+        self.assertEqual(http.calls, 2)
+
     def test_comment_fetch_rejects_non_list_api_response(self):
         import requests
         http = FakeCommentRequests([FakeCommentResponse({"unexpected": "object"})])
