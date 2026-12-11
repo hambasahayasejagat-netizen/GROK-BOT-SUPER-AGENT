@@ -15,7 +15,7 @@ def load_handle():
     )
     module = ast.Module(body=[node], type_ignores=[])
     ast.fix_missing_locations(module)
-    namespace = {"ALLOWED_FILES": {"app.py", "README.md"}}
+    namespace = {"ALLOWED_FILES": {"app.py", "README.md"}, "re": __import__("re")}
     exec(compile(module, str(SOURCE), "exec"), namespace)
     return namespace["handle"]
 
