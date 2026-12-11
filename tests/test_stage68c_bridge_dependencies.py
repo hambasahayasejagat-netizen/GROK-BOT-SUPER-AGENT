@@ -66,8 +66,8 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_update_checks_old_hash_and_creates_verified_backup(self):
         target = self.root / "agent_core.py"
-        original = b"VALUE = 1\\n"
-        replacement = b"VALUE = 2\\n"
+        original = b"VALUE = 1\n"
+        replacement = b"VALUE = 2\n"
         target.write_bytes(original)
         target.chmod(0o640)
         result = bridge_update.apply_update(
@@ -83,7 +83,7 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_update_rejects_stale_hash_and_invalid_base64(self):
         target = self.root / "agent_core.py"
-        target.write_text("VALUE = 1\\n", encoding="utf-8")
+        target.write_text("VALUE = 1\n", encoding="utf-8")
         with self.assertRaises(RuntimeError):
             bridge_update.apply_update("agent_core.py", base64.b64encode(b"VALUE = 2").decode(), "0" * 64)
         with self.assertRaises(ValueError):
@@ -91,7 +91,7 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_concurrent_updates_with_same_old_hash_only_apply_once(self):
         target = self.root / "agent_core.py"
-        original = b"VALUE = 1\\n"
+        original = b"VALUE = 1\n"
         target.write_bytes(original)
         old_hash = hashlib.sha256(original).hexdigest()
         barrier = threading.Barrier(3)
@@ -110,8 +110,8 @@ class BridgeDependencyTests(unittest.TestCase):
                 results.append("stale")
 
         workers = [
-            threading.Thread(target=worker, args=(b"VALUE = 2\\n",)),
-            threading.Thread(target=worker, args=(b"VALUE = 3\\n",)),
+            threading.Thread(target=worker, args=(b"VALUE = 2\n",)),
+            threading.Thread(target=worker, args=(b"VALUE = 3\n",)),
         ]
         for worker_thread in workers:
             worker_thread.start()
@@ -123,8 +123,8 @@ class BridgeDependencyTests(unittest.TestCase):
 
     def test_update_rolls_back_if_post_replace_verification_fails(self):
         target = self.root / "agent_core.py"
-        original = b"VALUE = 1\\n"
-        replacement = b"VALUE = 2\\n"
+        original = b"VALUE = 1\n"
+        replacement = b"VALUE = 2\n"
         target.write_bytes(original)
         real_atomic_write = bridge_update._atomic_write
         calls = []
