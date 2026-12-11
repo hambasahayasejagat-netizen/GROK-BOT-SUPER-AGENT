@@ -175,6 +175,33 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.handle_calls, [])
         self.assertEqual(self.http.post_calls, 1)
 
+    def test_interrupted_update_after_replace_is_manual_review_only(self):
+        self.ledger.begin(
+            self.ledger_path, 12345, "integration-update", "apply_update"
+        )
+        old_hash = "a" * 64
+        new_hash = "b" * 64
+        self.ledger.prepare_update(
+            self.ledger_path, 12345, "integration-update",
+            "agent_core.py", old_hash, new_hash,
+        )
+        self.ledger.set_phase(
+            self.ledger_path, 12345, "integration-update", "APPROVAL_CONSUMED"
+        )
+        self.ledger.set_phase(
+            self.ledger_path, 12345, "integration-update", "UPDATE_APPLIED"
+        )
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": "integration-update", "action": "apply_update",
+        })
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertIn("agent_core.py", record["result"])
+        self.assertIn(old_hash, record["result"])
+        self.assertIn(new_hash, record["result"])
+        self.assertIn("UPDATE_APPLIED", record["result"])
+        self.assertEqual(self.handle_calls, [])
     def test_report_failure_then_retry_does_not_reexecute_task(self):
         first_state = []
 
