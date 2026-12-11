@@ -2,6 +2,8 @@ import ast
 import hashlib
 import importlib.util
 import json
+import os
+import stat
 import tempfile
 import threading
 import unittest
@@ -25,6 +27,7 @@ def load_functions(namespace):
     names = {
         "classify_result", "find_existing_report",
         "reconcile_pending_reports", "report", "monitor",
+        "_read_cursor", "_save_cursor",
     }
     nodes = [
         node for node in TREE.body
@@ -134,6 +137,10 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
             "time": type("Time", (), {"sleep": self.sleep.sleep}),
             "hashlib": hashlib,
             "json": json,
+            "os": os,
+            "stat": stat,
+            "tempfile": tempfile,
+            "Path": Path,
             "re": __import__("re"),
             "log": lambda message: None,
             "get_comments": lambda: [item.copy() for item in self.comments + self.http.comments],
@@ -309,6 +316,35 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(sorted(results), [False, True])
         self.assertEqual(self.ledger.get(self.ledger_path, 777)["status"], "RUNNING")
 
+
+
+    def test_cursor_round_trip_is_private_and_canonical(self):
+        self.ns["_save_cursor"](self.state, 12345)
+        self.assertEqual(self.ns["_read_cursor"](self.state), 12345)
+        self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o600)
+
+    def test_cursor_rejects_malformed_values_without_resetting(self):
+        for raw in (b"", b"01", b"-1", b"1\\n", b"x" * 33):
+            self.state.write_bytes(raw)
+            with self.subTest(raw=raw):
+                with self.assertRaises(RuntimeError):
+                    self.ns["_read_cursor"](self.state)
+
+    def test_cursor_rejects_symlink(self):
+        outside = self.root / "outside-cursor"
+        outside.write_text("12345", encoding="ascii")
+        self.state.unlink()
+        self.state.symlink_to(outside)
+        with self.assertRaises(OSError):
+            self.ns["_read_cursor"](self.state)
+
+    def test_cursor_replace_failure_preserves_previous_value(self):
+        self.state.write_text("7", encoding="ascii")
+        with patch("os.replace", side_effect=OSError("simulated replace failure")):
+            with self.assertRaisesRegex(OSError, "simulated replace failure"):
+                self.ns["_save_cursor"](self.state, 8)
+        self.assertEqual(self.state.read_text(encoding="ascii"), "7")
+        self.assertEqual(list(self.root.glob(".bridge-cursor-*")), [])
 
 if __name__ == "__main__":
     unittest.main()
