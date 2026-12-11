@@ -34,8 +34,9 @@ def _read_cursor(path):
     fd = os.open(path, flags)
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 32:
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 20:
             raise RuntimeError("File cursor bukan file biasa atau ukurannya tidak valid")
+        os.fchmod(fd, 0o600)
         chunks = []
         remaining = 33
         while remaining:
@@ -58,7 +59,11 @@ def _read_cursor(path):
 
 def _save_cursor(path, comment_id):
     """Atomically persist the cursor and its directory entry."""
-    if type(comment_id) is not int or comment_id < 0:
+    if (
+        type(comment_id) is not int
+        or comment_id < 0
+        or len(str(comment_id)) > 20
+    ):
         raise ValueError("ID cursor tidak valid")
     path = Path(path)
     fd, temporary = tempfile.mkstemp(prefix=".bridge-cursor-", dir=str(path.parent))
@@ -452,7 +457,7 @@ def monitor():
         try:
             reconcile_pending_reports(ledger_path)
 
-            if STATE.exists():
+            if STATE.exists() or STATE.is_symlink():
                 last_id = _read_cursor(STATE)
             else:
                 initial_comments = get_comments()
