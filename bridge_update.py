@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ALLOWED_FILES = {"README.md", "agent_api.py", "agent_core.py"}
 MAX_SIZE = 200_000
-_HASH_RE = re.compile(r"[0-9a-f]{64}\\Z")
+_HASH_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 @contextmanager
