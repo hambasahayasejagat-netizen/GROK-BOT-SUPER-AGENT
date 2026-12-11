@@ -9,6 +9,7 @@ import py_compile
 import subprocess
 import requests
 from pathlib import Path
+from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_update
 import bridge_approval
@@ -137,6 +138,24 @@ HEADERS = {
     "X-GitHub-Api-Version": "2022-11-28"
 }
 
+def _is_trusted_pagination_url(value):
+    """Accept only HTTPS pagination URLs hosted by the GitHub API."""
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme == "https"
+            and parsed.hostname == "api.github.com"
+            and parsed.port in (None, 443)
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
+
+
 def get_comments():
     """Fetch bounded, structurally validated issue comments."""
     url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
@@ -175,7 +194,10 @@ def get_comments():
             if len(result) > max_comments:
                 raise RuntimeError("Jumlah komentar GitHub melebihi batas")
 
-        url = response.links.get("next", {}).get("url")
+        next_url = response.links.get("next", {}).get("url")
+        if next_url is not None and not _is_trusted_pagination_url(next_url):
+            raise RuntimeError("URL pagination GitHub tidak tepercaya")
+        url = next_url
         params = None
 
     return sorted(result, key=lambda x: x["id"])
