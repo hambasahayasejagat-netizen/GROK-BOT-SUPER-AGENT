@@ -76,8 +76,9 @@ def harness(records, comments, report_impl=None):
 
 
 class FakeCommentResponse:
-    def __init__(self, body, next_url=None):
+    def __init__(self, body, next_url=None, status_code=200):
         self.body = body
+        self.status_code = status_code
         self.links = {"next": {"url": next_url}} if next_url else {}
 
     def raise_for_status(self):
@@ -100,6 +101,19 @@ class FakeCommentRequests:
 
 
 class Stage68CRecoveryTests(unittest.TestCase):
+    def test_comment_fetch_does_not_follow_http_redirects(self):
+        http = FakeCommentRequests([
+            FakeCommentResponse([], status_code=302),
+        ])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError,
+        })
+        with self.assertRaisesRegex(RuntimeError, "Pengalihan HTTP"):
+            get_comments()
+        self.assertEqual(http.calls, 1)
+
     def test_comment_fetch_rejects_non_list_api_response(self):
         import requests
         http = FakeCommentRequests([FakeCommentResponse({"unexpected": "object"})])
