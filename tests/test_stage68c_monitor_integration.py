@@ -26,7 +26,7 @@ def load_ledger():
 
 def load_functions(namespace):
     names = {
-        "classify_result", "find_existing_report", "_reject_duplicate_json_keys",
+        "classify_result", "find_existing_report", "_reject_duplicate_json_keys", "_reject_json_constant",
         "reconcile_pending_reports", "report", "monitor",
         "_read_cursor", "_save_cursor",
     }
