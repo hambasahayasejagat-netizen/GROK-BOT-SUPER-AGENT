@@ -113,7 +113,7 @@ def _load(path):
 
     for key, rec in data["records"].items():
         if (
-            not isinstance(key, str) or _comment_key(key) != key
+            not isinstance(key, str) or not key.isascii() or not key.isdecimal() or not key or key[0] not in "123456789" or len(key) > 20
             or not isinstance(rec, dict) or rec.get("comment_id") != key
             or not isinstance(rec.get("task_id"), str) or not rec.get("task_id")
             or not isinstance(rec.get("action"), str) or not rec.get("action")
@@ -356,7 +356,11 @@ def list_pending(path):
         for key, rec in records.items():
             if (
                 not isinstance(key, str)
-                or _comment_key(key) != key
+                or not key.isascii()
+                or not key.isdecimal()
+                or not key
+                or key[0] not in "123456789"
+                or len(key) > 20
                 or not isinstance(rec, dict)
                 or rec.get("comment_id") != key
                 or not isinstance(rec.get("task_id"), str)
