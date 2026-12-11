@@ -1,5 +1,6 @@
 """Validated, atomic file updates for the local Bridge agent."""
 import base64
+import errno
 import fcntl
 import hashlib
 import os
@@ -40,7 +41,12 @@ def _digest(data):
 def _read_regular_file(path):
     """Read a bounded regular file without following a final-component symlink."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(path, flags)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise ValueError("Target file tidak boleh berupa symlink") from exc
+        raise
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
