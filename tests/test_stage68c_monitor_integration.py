@@ -7,6 +7,7 @@ import stat
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
