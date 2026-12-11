@@ -180,9 +180,9 @@ def handle(payload, ledger_context=None):
         try:
             raw = _read_bounded_regular_file(ROOT / name)
         except FileNotFoundError:
-            return f"ID: {task_id}\\nFILE: tidak ditemukan"
+            return f"ID: {task_id}\nFILE: tidak ditemukan"
         except ValueError:
-            return f"ID: {task_id}\\nDITOLAK: target file tidak valid atau terlalu besar"
+            return f"ID: {task_id}\nDITOLAK: target file tidak valid atau terlalu besar"
         content = raw.decode("utf-8")
         offset = payload.get("offset", 0)
         if type(offset) is not int or not 0 <= offset <= len(content):
@@ -201,9 +201,9 @@ def handle(payload, ledger_context=None):
         try:
             raw = _read_bounded_regular_file(ROOT / name)
         except FileNotFoundError:
-            return f"ID: {task_id}\\nFILE: tidak ditemukan"
+            return f"ID: {task_id}\nFILE: tidak ditemukan"
         except ValueError:
-            return f"ID: {task_id}\\nDITOLAK: target file tidak valid atau terlalu besar"
+            return f"ID: {task_id}\nDITOLAK: target file tidak valid atau terlalu besar"
         source = raw.decode("utf-8")
         compile(source, name, "exec")
         return f"ID: {task_id}\nPYTHON_SYNTAX: PASS\nFILE: {name}"
