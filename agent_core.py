@@ -1,0 +1,110 @@
+"""
+GROK BOT SUPER AGENT - Agent Core
+Pusat klasifikasi kemampuan dan pemeriksaan izin.
+Modul ini tidak mengeksekusi tindakan perangkat.
+"""
+
+POLICIES = {
+    "chat.respond": "allowed",
+    "memory.read": "allowed",
+    "memory.propose": "approval",
+    "memory.write": "approval",
+    "memory.delete": "approval",
+    "task.list": "allowed",
+    "task.create": "approval",
+    "task.update": "approval",
+    "task.delete": "approval",
+    "game.observe": "allowed",
+    "game.analyze": "allowed",
+    "android.control": "approval",
+    "wager.place": "blocked",
+    "transaction.execute": "blocked",
+    "shell.execute": "blocked",
+    "credentials.read": "blocked",
+}
+
+REASONS = {
+    "allowed": "Kemampuan ini diizinkan.",
+    "approval": "Memerlukan persetujuan eksplisit pengguna.",
+    "blocked": "Tindakan ini dibatasi oleh kebijakan keamanan.",
+}
+
+
+def evaluate_action(action, approved=False):
+    policy = POLICIES.get(action, "blocked")
+
+    if policy == "allowed":
+        permitted = True
+        status = "allowed"
+    elif policy == "approval" and approved is True:
+        permitted = True
+        status = "approved"
+    elif policy == "approval":
+        permitted = False
+        status = "approval_required"
+    else:
+        permitted = False
+        status = "blocked"
+
+    return {
+        "action": action,
+        "policy": policy,
+        "status": status,
+        "permitted": permitted,
+        "reason": REASONS[policy],
+    }
+
+
+def classify_request(message):
+    """Klasifikasi sederhana; tidak menjalankan perintah."""
+    text = str(message).strip().lower()
+
+    if any(word in text for word in (
+        "bertaruh", "pasang taruhan", "place bet",
+        "wager", "taruhan otomatis"
+    )):
+        action = "wager.place"
+    elif any(word in text for word in (
+        "transfer uang", "bayar otomatis", "transaksi otomatis"
+    )):
+        action = "transaction.execute"
+    elif any(word in text for word in (
+        "jalankan shell", "perintah terminal", "eksekusi shell"
+    )):
+        action = "shell.execute"
+    elif any(word in text for word in (
+        "klik", "ketuk", "tap layar", "tekan tombol"
+    )):
+        action = "android.control"
+    elif any(word in text for word in (
+        "analisis game", "analisa game", "strategi game",
+        "amati game", "observasi game"
+    )):
+        action = "game.analyze"
+    elif any(word in text for word in (
+        "daftar tugas", "lihat tugas", "tugas saya"
+    )):
+        action = "task.list"
+    elif any(word in text for word in (
+        "tambah tugas", "buat tugas", "catat tugas"
+    )):
+        action = "task.create"
+    elif any(word in text for word in (
+        "hapus memori", "hapus catatan"
+    )):
+        action = "memory.delete"
+    else:
+        action = "chat.respond"
+
+    return evaluate_action(action)
+
+
+def create_plan(message):
+    """Menghasilkan rencana aman tanpa mengeksekusi tindakan."""
+    decision = classify_request(message)
+    return {
+        "agent": "GROK BOT SUPER AGENT",
+        "mode": "planning_only",
+        "decision": decision,
+        "execution_started": False,
+    }
