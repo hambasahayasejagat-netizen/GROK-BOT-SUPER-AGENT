@@ -75,7 +75,69 @@ def harness(records, comments, report_impl=None):
     return reconcile, ledger, calls
 
 
+class FakeCommentResponse:
+    def __init__(self, body, next_url=None):
+        self.body = body
+        self.links = {"next": {"url": next_url}} if next_url else {}
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.body
+
+
+class FakeCommentRequests:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = 0
+
+    def get(self, *args, **kwargs):
+        self.calls += 1
+        if not self.responses:
+            raise AssertionError("Unexpected extra page request")
+        return self.responses.pop(0)
+
+
 class Stage68CRecoveryTests(unittest.TestCase):
+    def test_comment_fetch_rejects_non_list_api_response(self):
+        import requests
+        http = FakeCommentRequests([FakeCommentResponse({"unexpected": "object"})])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError,
+        })
+        with self.assertRaisesRegex(RuntimeError, "bukan daftar"):
+            get_comments()
+
+    def test_comment_fetch_rejects_oversized_comment_body(self):
+        http = FakeCommentRequests([FakeCommentResponse([{
+            "id": 1, "body": "x" * 65_537,
+        }])])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError,
+        })
+        with self.assertRaisesRegex(RuntimeError, "melebihi batas ukuran"):
+            get_comments()
+
+    def test_comment_fetch_caps_page_count(self):
+        pages = [
+            FakeCommentResponse([], f"https://api.github.com/page/{index + 1}")
+            for index in range(10)
+        ]
+        http = FakeCommentRequests(pages)
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError,
+        })
+        with self.assertRaisesRegex(RuntimeError, "Jumlah halaman"):
+            get_comments()
+        self.assertEqual(http.calls, 10)
+
     def test_duplicate_json_properties_are_rejected(self):
         reject = load_function("_reject_duplicate_json_keys", {})
         with self.assertRaisesRegex(ValueError, "duplikat"):
