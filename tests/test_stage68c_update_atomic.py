@@ -16,8 +16,8 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         self.old_root = bridge_update.ROOT
         bridge_update.ROOT = self.root
         self.target = self.root / "agent_core.py"
-        self.old_data = b"VALUE = 1\\n"
-        self.new_data = b"VALUE = 2\\n"
+        self.old_data = b"VALUE = 1\n"
+        self.new_data = b"VALUE = 2\n"
         self.target.write_bytes(self.old_data)
         self.expected = hashlib.sha256(self.old_data).hexdigest()
         self.encoded = base64.b64encode(self.new_data).decode("ascii")
