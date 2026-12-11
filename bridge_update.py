@@ -37,6 +37,31 @@ def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _read_regular_file(path):
+    """Read a bounded regular file without following a final-component symlink."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Target file bukan file biasa")
+        if info.st_size > MAX_SIZE:
+            raise ValueError("File lama melebihi batas ukuran")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, MAX_SIZE + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_SIZE:
+                raise ValueError("File lama melebihi batas ukuran")
+            chunks.append(chunk)
+        return b"".join(chunks), stat.S_IMODE(info.st_mode)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write(path, data, mode):
     fd, temporary = tempfile.mkstemp(prefix=".bridge-update-", dir=str(path.parent))
     try:
@@ -83,11 +108,9 @@ def apply_update(filename, encoded_content, expected_sha256):
     target = root / filename
     lock_path = root / f".{filename}.bridge-update.lock"
     with _file_lock(lock_path):
-        if target.is_symlink() or target.resolve().parent != root or not target.is_file():
+        if target.resolve().parent != root:
             raise ValueError("Target file tidak valid")
-        old_stat = target.stat(follow_symlinks=False)
-        old_mode = stat.S_IMODE(old_stat.st_mode)
-        old_data = target.read_bytes()
+        old_data, old_mode = _read_regular_file(target)
         old_hash = _digest(old_data)
         if old_hash != expected_sha256:
             raise RuntimeError("SHA-256 file lama tidak cocok")
@@ -118,13 +141,19 @@ def apply_update(filename, encoded_content, expected_sha256):
 
         try:
             _atomic_write(target, new_data, old_mode)
-            if _digest(target.read_bytes()) != _digest(new_data):
+            written_data, _ = _read_regular_file(target)
+            if _digest(written_data) != _digest(new_data):
                 raise RuntimeError("Verifikasi hasil pembaruan gagal")
         except Exception:
             # Detect a replace that succeeded before a later fsync/verification error.
-            if target.exists() and _digest(target.read_bytes()) != old_hash:
+            try:
+                current_data, _ = _read_regular_file(target)
+            except (OSError, ValueError):
+                current_data = None
+            if current_data != old_data:
                 _atomic_write(target, old_data, old_mode)
-                if _digest(target.read_bytes()) != old_hash:
+                restored_data, _ = _read_regular_file(target)
+                if _digest(restored_data) != old_hash:
                     raise RuntimeError("Rollback gagal; perlu pemeriksaan manual")
             raise
 
