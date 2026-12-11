@@ -5,6 +5,7 @@ from pathlib import Path
 
 AGENT = Path(__file__).resolve().parents[1] / "bridge_agent_v2_stage68C_candidate.py"
 TREE = ast.parse(AGENT.read_text(encoding="utf-8"))
+NL = chr(10)
 
 
 def load_function(name, namespace):
@@ -48,7 +49,7 @@ def make_record():
         "task_id": "task-abc",
         "action": "health_check",
         "status": "SUCCEEDED",
-        "result": "ID: task-abc\\nSTATUS: OK",
+        "result": "ID: task-abc" + NL + "STATUS: OK",
         "report_status": "PENDING",
     }
 
@@ -83,7 +84,10 @@ class Stage68CRecoveryTests(unittest.TestCase):
             b"bridge-v2:12345:task-abc"
         ).hexdigest()
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][0], "GROK-REPORT: BRIDGE-V2\\n" + record["result"])
+        self.assertEqual(
+            calls[0][0],
+            "GROK-REPORT: BRIDGE-V2" + NL + record["result"]
+        )
         self.assertEqual(calls[0][1], expected_marker)
         self.assertEqual(ledger.records[0]["report_status"], "SENT")
 
@@ -91,11 +95,11 @@ class Stage68CRecoveryTests(unittest.TestCase):
         record = make_record()
         marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
         comments = [{
-            "body": (
-                f"GROK-DELIVERY-ID: {marker}\\n"
-                "SOURCE_COMMENT_ID: 12345\\n"
-                "TASK_ID: task-abc"
-            )
+            "body": NL.join([
+                f"GROK-DELIVERY-ID: {marker}",
+                "SOURCE_COMMENT_ID: 12345",
+                "TASK_ID: task-abc",
+            ])
         }]
         reconcile, ledger, calls = harness([record], comments)
         reconcile("ledger.json")
@@ -106,11 +110,11 @@ class Stage68CRecoveryTests(unittest.TestCase):
         record = make_record()
         marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
         comments = [{
-            "body": (
-                f"GROK-DELIVERY-ID: {marker}\\n"
-                "SOURCE_COMMENT_ID: 99999\\n"
-                "TASK_ID: task-abc"
-            )
+            "body": NL.join([
+                f"GROK-DELIVERY-ID: {marker}",
+                "SOURCE_COMMENT_ID: 99999",
+                "TASK_ID: task-abc",
+            ])
         }]
         reconcile, ledger, calls = harness([record], comments)
         with self.assertRaises(RuntimeError):
@@ -122,11 +126,11 @@ class Stage68CRecoveryTests(unittest.TestCase):
         record = make_record()
         marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
         item = {
-            "body": (
-                f"GROK-DELIVERY-ID: {marker}\\n"
-                "SOURCE_COMMENT_ID: 12345\\n"
-                "TASK_ID: task-abc"
-            )
+            "body": NL.join([
+                f"GROK-DELIVERY-ID: {marker}",
+                "SOURCE_COMMENT_ID: 12345",
+                "TASK_ID: task-abc",
+            ])
         }
         reconcile, ledger, calls = harness([record], [item, item.copy()])
         with self.assertRaises(RuntimeError):
