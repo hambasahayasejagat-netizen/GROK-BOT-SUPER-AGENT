@@ -13,6 +13,25 @@ MAX_RESULT_CHARS = 60000
 FINAL_STATUSES = {"SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"}
 
 
+def _comment_key(comment_id):
+    if type(comment_id) is int:
+        if comment_id <= 0:
+            raise ValueError("ID komentar tidak valid")
+        key = _comment_key(comment_id)
+    elif isinstance(comment_id, str):
+        key = comment_id
+    else:
+        raise ValueError("ID komentar tidak valid")
+    if (
+        not key.isascii()
+        or not key.isdecimal()
+        or key[0] not in "123456789"
+        or len(key) > 20
+    ):
+        raise ValueError("ID komentar tidak valid")
+    return key
+
+
 @contextlib.contextmanager
 def _locked(path):
     path = Path(path)
@@ -94,7 +113,7 @@ def _load(path):
 
     for key, rec in data["records"].items():
         if (
-            not isinstance(key, str) or not key.isdigit() or int(key) <= 0
+            not isinstance(key, str) or _comment_key(key) != key
             or not isinstance(rec, dict) or rec.get("comment_id") != key
             or not isinstance(rec.get("task_id"), str) or not rec.get("task_id")
             or not isinstance(rec.get("action"), str) or not rec.get("action")
@@ -186,9 +205,7 @@ def _save(path, data):
 
 
 def begin(path, comment_id, task_id, action):
-    key = str(comment_id)
-    if not key.isdigit() or int(key) <= 0:
-        raise ValueError("ID komentar tidak valid")
+    key = _comment_key(comment_id)
     if not isinstance(task_id, str) or not task_id:
         raise ValueError("ID tugas tidak valid")
     if not isinstance(action, str) or not action:
@@ -223,8 +240,8 @@ def begin(path, comment_id, task_id, action):
 
 
 def complete(path, comment_id, task_id, status, result):
-    key = str(comment_id)
-    if status not in FINAL_STATUSES:
+    key = _comment_key(comment_id)
+    if not isinstance(status, str) or status not in FINAL_STATUSES:
         raise ValueError("Status akhir tidak valid")
     if not isinstance(result, str) or len(result) > MAX_RESULT_CHARS:
         raise ValueError("Hasil tidak valid atau terlalu besar")
@@ -305,7 +322,7 @@ def set_phase(path, comment_id, task_id, phase):
         "APPROVAL_CONSUMED": 1,
         "UPDATE_APPLIED": 2,
     }
-    if phase not in allowed:
+    if not isinstance(phase, str) or phase not in allowed:
         raise ValueError("Tahap pembaruan tidak valid")
 
     key = str(comment_id)
@@ -341,8 +358,7 @@ def list_pending(path):
         for key, rec in records.items():
             if (
                 not isinstance(key, str)
-                or not key.isdigit()
-                or int(key) <= 0
+                or _comment_key(key) != key
                 or not isinstance(rec, dict)
                 or rec.get("comment_id") != key
                 or not isinstance(rec.get("task_id"), str)
@@ -378,5 +394,5 @@ def list_pending(path):
 
 def get(path, comment_id):
     with _locked(path):
-        rec = _load(path)["records"].get(str(comment_id))
+        rec = _load(path)["records"].get(_comment_key(comment_id))
         return rec.copy() if rec else None
