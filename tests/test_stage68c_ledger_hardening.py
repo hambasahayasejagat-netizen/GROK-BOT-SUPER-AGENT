@@ -159,5 +159,14 @@ class LedgerLockHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Record ledger"):
                 ledger.get(path, 1)
 
+    def test_begin_rejects_oversized_task_and_action_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            with self.assertRaisesRegex(ValueError, "ID tugas"):
+                ledger.begin(path, 1, "x" * 101, "health_check")
+            with self.assertRaisesRegex(ValueError, "Action"):
+                ledger.begin(path, 1, "task", "x" * 65)
+            self.assertFalse(path.exists())
+
 if __name__ == "__main__":
     unittest.main()
