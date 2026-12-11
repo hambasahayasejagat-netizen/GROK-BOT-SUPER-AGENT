@@ -116,7 +116,9 @@ def _load(path):
             not isinstance(key, str) or not key.isascii() or not key.isdecimal() or not key or key[0] not in "123456789" or len(key) > 20
             or not isinstance(rec, dict) or rec.get("comment_id") != key
             or not isinstance(rec.get("task_id"), str) or not rec.get("task_id")
+            or len(rec.get("task_id", "")) > 100
             or not isinstance(rec.get("action"), str) or not rec.get("action")
+            or len(rec.get("action", "")) > 64
         ):
             raise ValueError("Record ledger tidak valid")
 
@@ -159,7 +161,10 @@ def _load(path):
                 or update["old_sha256"] == update["new_sha256"]
             ):
                 raise ValueError("Metadata pembaruan ledger tidak valid")
-            if rec.get("phase", "PREPARED") not in {"PREPARED", "APPROVAL_CONSUMED", "UPDATE_APPLIED"}:
+            phase = rec.get("phase", "PREPARED")
+            if not isinstance(phase, str) or phase not in {
+                "PREPARED", "APPROVAL_CONSUMED", "UPDATE_APPLIED"
+            }:
                 raise ValueError("Tahap pembaruan ledger tidak valid")
         elif "phase" in rec:
             raise ValueError("Tahap pembaruan tanpa metadata tidak valid")
@@ -365,8 +370,10 @@ def list_pending(path):
                 or rec.get("comment_id") != key
                 or not isinstance(rec.get("task_id"), str)
                 or not rec.get("task_id")
+                or len(rec.get("task_id", "")) > 100
                 or not isinstance(rec.get("action"), str)
                 or not rec.get("action")
+                or len(rec.get("action", "")) > 64
             ):
                 raise ValueError("Record ledger tidak valid")
 
