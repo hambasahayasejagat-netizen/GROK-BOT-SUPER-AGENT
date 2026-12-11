@@ -156,7 +156,7 @@ def handle(payload, ledger_context=None):
             or not isinstance(ledger_context.get("ledger_path"), Path)
             or type(ledger_context.get("comment_id")) is not int
         ):
-            return f"ID: {task_id}\\nDITOLAK: konteks ledger pembaruan tidak tersedia"
+            return f"ID: {task_id}\nDITOLAK: konteks ledger pembaruan tidak tersedia"
 
         target = ROOT / filename
         if (
@@ -164,11 +164,11 @@ def handle(payload, ledger_context=None):
             or target.resolve().parent != ROOT
             or not target.is_file()
         ):
-            return f"ID: {task_id}\\nDITOLAK: file target tidak valid"
+            return f"ID: {task_id}\nDITOLAK: file target tidak valid"
 
         old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
         if old_hash != expected:
-            return f"ID: {task_id}\\nDITOLAK: SHA-256 file lama tidak cocok"
+            return f"ID: {task_id}\nDITOLAK: SHA-256 file lama tidak cocok"
 
         bridge_task_ledger.prepare_update(
             ledger_context["ledger_path"],
@@ -493,7 +493,7 @@ def monitor():
                         update_detail = ""
                         if action == "apply_update" and isinstance(prior_update, dict):
                             update_detail = (
-                                "\\nUPDATE_RECOVERY: periksa manual file "
+                                "\nUPDATE_RECOVERY: periksa manual file "
                                 f"{prior_update.get('filename')} "
                                 f"OLD_SHA256={prior_update.get('old_sha256')} "
                                 f"NEW_SHA256={prior_update.get('new_sha256')} "
