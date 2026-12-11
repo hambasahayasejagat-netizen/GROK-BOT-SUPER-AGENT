@@ -120,6 +120,25 @@ class BridgeDependencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge_update.apply_update("agent_core.py", "%%%", hashlib.sha256(target.read_bytes()).hexdigest())
 
+    def test_update_rejects_symlinked_lock_file(self):
+        target = self.root / "agent_core.py"
+        original = b"VALUE = 1\\n"
+        target.write_bytes(original)
+        outside = self.root.parent / (self.root.name + "-outside-update-lock")
+        outside.write_text("", encoding="utf-8")
+        lock = self.root / ".agent_core.py.bridge-update.lock"
+        try:
+            lock.symlink_to(outside)
+            with self.assertRaises(OSError):
+                bridge_update.apply_update(
+                    "agent_core.py",
+                    base64.b64encode(b"VALUE = 2\\n").decode("ascii"),
+                    hashlib.sha256(original).hexdigest(),
+                )
+            self.assertEqual(target.read_bytes(), original)
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_concurrent_updates_with_same_old_hash_only_apply_once(self):
         target = self.root / "agent_core.py"
         original = b"VALUE = 1\n"
