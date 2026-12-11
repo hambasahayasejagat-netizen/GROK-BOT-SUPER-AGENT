@@ -84,7 +84,7 @@ def main(argv=None):
 
         if not sys.stdin.isatty():
             raise ValueError("Persetujuan wajib diketik langsung melalui terminal interaktif")
-        phrase = f"APPROVE {args.task_id} {args.filename} {old_hash[:12]} {new_hash[:12]}"
+        phrase = f"APPROVE {args.task_id} {args.filename} {old_hash} {new_hash}"
         print(f"Target      : {args.filename}")
         print(f"Task ID     : {args.task_id}")
         print(f"SHA-256 lama: {old_hash}")
