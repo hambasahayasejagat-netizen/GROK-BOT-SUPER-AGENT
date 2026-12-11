@@ -634,7 +634,7 @@ def monitor():
 
                 # Cursor hanya maju setelah laporan terkonfirmasi SENT.
                 last_id = cid
-                STATE.write_text(str(last_id))
+                _save_cursor(STATE, last_id)
 
             log("Pemeriksaan komentar selesai")
 
