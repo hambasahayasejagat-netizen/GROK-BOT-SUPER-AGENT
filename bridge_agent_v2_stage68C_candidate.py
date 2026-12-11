@@ -353,16 +353,36 @@ def reconcile_pending_reports(ledger_path):
 def monitor():
     ledger_path = ROOT / "bridge_task_ledger.json"
 
-    reconcile_pending_reports(ledger_path)
+    # Recovery and cursor bootstrap retry on transient network/server errors.
+    # Invalid ledger/comment data still fails closed and is not silently skipped.
+    while True:
+        try:
+            reconcile_pending_reports(ledger_path)
 
-    if STATE.exists():
-        last_id = int(STATE.read_text().strip())
-    else:
-        initial_comments = get_comments()
-        if not isinstance(initial_comments, list):
-            raise RuntimeError("Daftar komentar awal tidak valid")
-        last_id = max((c["id"] for c in initial_comments), default=0)
-        STATE.write_text(str(last_id))
+            if STATE.exists():
+                last_id = int(STATE.read_text().strip())
+            else:
+                initial_comments = get_comments()
+                if not isinstance(initial_comments, list):
+                    raise RuntimeError("Daftar komentar awal tidak valid")
+                last_id = max((c["id"] for c in initial_comments), default=0)
+                STATE.write_text(str(last_id))
+            break
+        except requests.RequestException as exc:
+            response = getattr(exc, "response", None)
+            status_code = getattr(response, "status_code", None)
+            transient = (
+                isinstance(exc, (requests.ConnectionError, requests.Timeout))
+                or status_code in (408, 425, 429)
+                or (isinstance(status_code, int) and status_code >= 500)
+            )
+            if not transient:
+                raise
+            log(
+                f"Gangguan sementara saat bootstrap: {type(exc).__name__}; "
+                "akan mencoba lagi."
+            )
+            time.sleep(INTERVAL)
 
     log("=== GROK BRIDGE V2 STAGE67 CANDIDATE ===")
     log(f"Polling GitHub setiap {INTERVAL} detik")
