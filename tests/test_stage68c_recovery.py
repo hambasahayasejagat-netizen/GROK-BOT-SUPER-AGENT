@@ -123,6 +123,46 @@ class Stage68CRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "melebihi batas ukuran"):
             get_comments()
 
+    def test_comment_fetch_rejects_untrusted_pagination_hosts(self):
+        for next_url in (
+            "https://attacker.example/steal",
+            "http://api.github.com/repos/owner/repo/issues/1/comments?page=2",
+            "https://user:pass@api.github.com/repos/owner/repo/issues/1/comments?page=2",
+            "//attacker.example/steal",
+            "https://api.github.com.evil.example/path",
+        ):
+            with self.subTest(next_url=next_url):
+                http = FakeCommentRequests([
+                    FakeCommentResponse([], next_url),
+                ])
+                get_comments = load_function("get_comments", {
+                    "BASE": "https://api.github.com", "REPO": "owner/repo",
+                    "ISSUE": 1, "HEADERS": {}, "requests": http,
+                    "RuntimeError": RuntimeError,
+                    "_is_trusted_pagination_url": load_function(
+                        "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
+                    ),
+                })
+                with self.assertRaisesRegex(RuntimeError, "URL pagination"):
+                    get_comments()
+                self.assertEqual(http.calls, 1)
+
+    def test_comment_fetch_accepts_trusted_github_pagination_url(self):
+        http = FakeCommentRequests([
+            FakeCommentResponse([], "https://api.github.com/repos/owner/repo/issues/1/comments?page=2"),
+            FakeCommentResponse([{"id": 2, "body": "ok"}]),
+        ])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError,
+            "_is_trusted_pagination_url": load_function(
+                "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
+            ),
+        })
+        self.assertEqual(get_comments(), [{"id": 2, "body": "ok"}])
+        self.assertEqual(http.calls, 2)
+
     def test_comment_fetch_caps_page_count(self):
         pages = [
             FakeCommentResponse([], f"https://api.github.com/page/{index + 1}")
