@@ -191,7 +191,6 @@ def _save(path, data):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp_name, path)
-        os.chmod(path, 0o600)
         dir_fd = os.open(path.parent, os.O_RDONLY)
         try:
             os.fsync(dir_fd)
