@@ -44,6 +44,14 @@ class LocalApprovalTests(unittest.TestCase):
             )
         self.assertFalse((self.root / bridge_approval.STORE).exists())
 
+    @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "FIFO tidak didukung")
+    def test_candidate_fifo_is_rejected_without_blocking(self):
+        import os
+        fifo = self.root / "candidate.fifo"
+        os.mkfifo(fifo)
+        with self.assertRaises(ValueError):
+            bridge_local_approve._read_candidate(fifo)
+
     def test_candidate_directory_is_rejected(self):
         directory = self.root / "candidate-directory"
         directory.mkdir()
