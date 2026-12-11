@@ -21,16 +21,11 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
 
     root = Path(bridge_update.ROOT).resolve()
     target = root / filename
-    if target.is_symlink() or target.resolve().parent != root or not target.is_file():
-        raise ValueError("File target lokal tidak valid")
 
     candidate = Path(replacement_path)
     if candidate.is_symlink() or not candidate.is_file():
         raise ValueError("File pengganti harus berupa file biasa, bukan symlink")
     candidate = candidate.resolve(strict=True)
-    if candidate == target.resolve():
-        raise ValueError("File pengganti harus berbeda dari file target")
-
     new_data = candidate.read_bytes()
     if len(new_data) > bridge_update.MAX_SIZE:
         raise ValueError("File pengganti melebihi batas ukuran")
@@ -38,17 +33,25 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     if filename.endswith(".py"):
         compile(new_text, filename, "exec")
 
-    old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
-    new_hash = hashlib.sha256(new_data).hexdigest()
-    if old_hash == new_hash:
-        raise ValueError("File pengganti identik dengan file saat ini")
+    # Serialize approval against cooperating updates using the same per-file lock.
+    lock_path = root / f".{filename}.bridge-update.lock"
+    with bridge_update._file_lock(lock_path):
+        if target.is_symlink() or target.resolve().parent != root or not target.is_file():
+            raise ValueError("File target lokal tidak valid")
+        if candidate == target.resolve():
+            raise ValueError("File pengganti harus berbeda dari file target")
 
-    expected_confirmation = f"APPROVE {task_id} {filename} {old_hash} {new_hash}"
-    if confirmation != expected_confirmation:
-        raise ValueError("Konfirmasi lokal tidak cocok; persetujuan tidak dibuat")
+        old_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        new_hash = hashlib.sha256(new_data).hexdigest()
+        if old_hash == new_hash:
+            raise ValueError("File pengganti identik dengan file saat ini")
 
-    bridge_approval.grant(task_id, filename, old_hash, new_hash)
-    return {"filename": filename, "old_sha256": old_hash, "new_sha256": new_hash}
+        expected_confirmation = f"APPROVE {task_id} {filename} {old_hash} {new_hash}"
+        if confirmation != expected_confirmation:
+            raise ValueError("Konfirmasi lokal tidak cocok; persetujuan tidak dibuat")
+
+        bridge_approval.grant(task_id, filename, old_hash, new_hash)
+        return {"filename": filename, "old_sha256": old_hash, "new_sha256": new_hash}
 
 
 def main(argv=None):
