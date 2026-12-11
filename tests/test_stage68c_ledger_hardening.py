@@ -103,5 +103,31 @@ class LedgerLockHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Urutan timestamp"):
                 ledger.get(path, 1)
 
+
+    def test_ledger_rejects_noncanonical_comment_id_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            path.write_text(
+                '{"version":1,"records":{"01":{"comment_id":"01","task_id":"task",'
+                '"action":"health_check","status":"RUNNING","result":null,'
+                '"report_status":"PENDING","created_at":1,"updated_at":1}}}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Record ledger"):
+                ledger.get(path, 1)
+
+    def test_public_ledger_apis_reject_noncanonical_ids_and_unhashable_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            for invalid_id in ("01", "+1", "١", True, 1.0):
+                with self.subTest(invalid_id=invalid_id):
+                    with self.assertRaises(ValueError):
+                        ledger.begin(path, invalid_id, "task", "health_check")
+            ledger.begin(path, 1, "task", "health_check")
+            with self.assertRaises(ValueError):
+                ledger.complete(path, 1, "task", [], "result")
+            with self.assertRaises(ValueError):
+                ledger.set_phase(path, 1, "task", [])
+
 if __name__ == "__main__":
     unittest.main()
