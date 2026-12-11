@@ -30,7 +30,7 @@ ALLOWED_FILES = {
     "bridge_agent.py", "bridge_agent_v2.py", "README.md"
 }
 
-token = dotenv_values(ROOT / ".env").get("GITHUB_TOKEN")
+token = os.getenv("GITHUB_TOKEN") or dotenv_values(ROOT / ".env").get("GITHUB_TOKEN")
 if not token:
     raise RuntimeError("GITHUB_TOKEN tidak ditemukan")
 
