@@ -164,6 +164,7 @@ def get_comments():
     total_bytes = 0
     max_comments = 1000
     max_total_bytes = 10_000_000
+    max_page_bytes = 8_000_000
     max_body_bytes = 65_536
     pages = 0
 
@@ -174,12 +175,27 @@ def get_comments():
 
         response = requests.get(
             url, headers=HEADERS, params=params, timeout=20,
-            allow_redirects=False,
+            allow_redirects=False, stream=True,
         )
         if 300 <= response.status_code < 400:
             raise RuntimeError("Pengalihan HTTP GitHub tidak diizinkan")
         response.raise_for_status()
-        page = response.json()
+        page_chunks = []
+        page_size = 0
+        try:
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                page_size += len(chunk)
+                if page_size > max_page_bytes:
+                    raise RuntimeError("Respons halaman komentar melebihi batas ukuran")
+                page_chunks.append(chunk)
+        finally:
+            response.close()
+        try:
+            page = json.loads(b"".join(page_chunks).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise RuntimeError("JSON respons komentar GitHub tidak valid") from exc
         if not isinstance(page, list):
             raise RuntimeError("Respons komentar GitHub bukan daftar")
 
