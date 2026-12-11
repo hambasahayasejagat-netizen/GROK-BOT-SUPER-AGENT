@@ -110,9 +110,8 @@ class FakeCommentRequests:
 
 class Stage68CRecoveryTests(unittest.TestCase):
     def test_comment_fetch_does_not_follow_http_redirects(self):
-        http = FakeCommentRequests([
-            FakeCommentResponse([], status_code=302),
-        ])
+        response = FakeCommentResponse([], status_code=302)
+        http = FakeCommentRequests([response])
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
