@@ -17,7 +17,7 @@ _TASK_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 def _read_candidate(path):
     """Read a bounded regular candidate without following a final-component symlink."""
     candidate = Path(path)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(candidate, flags)
     try:
         info = os.fstat(fd)
