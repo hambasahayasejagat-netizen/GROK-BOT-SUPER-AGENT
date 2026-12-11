@@ -43,5 +43,38 @@ class LedgerLockHardeningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rusak"):
             ledger.begin(path, 1, "task", "health_check")
 
+    def test_update_phase_cannot_skip_approval_consumed(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "apply_update")
+            ledger.prepare_update(path, 1, "task", "app.py", "a" * 64, "b" * 64)
+            with self.assertRaisesRegex(ValueError, "satu langkah"):
+                ledger.set_phase(path, 1, "task", "UPDATE_APPLIED")
+
+    def test_corrupt_final_state_is_rejected_on_load(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "health_check")
+            data = ledger._load(path)
+            data["records"]["1"]["status"] = "UNKNOWN"
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Status tugas"):
+                ledger.get(path, 1)
+
+    def test_invalid_update_metadata_is_rejected_on_load(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1, "task", "apply_update")
+            data = ledger._load(path)
+            data["records"]["1"]["update"] = {
+                "filename": "../app.py",
+                "old_sha256": "a" * 64,
+                "new_sha256": "b" * 64,
+            }
+            ledger._save(path, data)
+            with self.assertRaisesRegex(ValueError, "Metadata pembaruan"):
+                ledger.get(path, 1)
+
 if __name__ == "__main__":
     unittest.main()
