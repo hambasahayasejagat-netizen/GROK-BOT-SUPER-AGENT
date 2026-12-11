@@ -4,6 +4,7 @@ import os
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import bridge_update
@@ -33,6 +34,20 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         backup = self.root / result["backup"]
         self.assertEqual(backup.read_bytes(), self.old_data)
         self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+
+    def test_failed_backup_verification_removes_incomplete_backup(self):
+        original = bridge_update._read_regular_file
+
+        def reject_backup(path):
+            if Path(path).name.startswith("agent_core.py.bak."):
+                return b"corrupt", 0o600
+            return original(path)
+
+        with patch.object(bridge_update, "_read_regular_file", side_effect=reject_backup):
+            with self.assertRaises(RuntimeError):
+                bridge_update.apply_update("agent_core.py", self.encoded, self.expected)
+        self.assertEqual(self.target.read_bytes(), self.old_data)
+        self.assertEqual(list(self.root.glob("agent_core.py.bak.*")), [])
 
     def test_symlink_target_is_rejected_without_modifying_referent(self):
         saved = self.root / "saved.py"
