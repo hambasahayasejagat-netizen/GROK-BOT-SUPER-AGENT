@@ -85,7 +85,8 @@ class FakeCommentResponse:
         self.closed = False
 
     def raise_for_status(self):
-        return None
+        if self.status_code >= 400:
+            raise RuntimeError("HTTP failure")
 
     def iter_content(self, chunk_size=65536):
         for start in range(0, len(self.raw), chunk_size):
@@ -120,6 +121,19 @@ class Stage68CRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Pengalihan HTTP"):
             get_comments()
         self.assertEqual(http.calls, 1)
+        self.assertTrue(response.closed)
+
+    def test_comment_fetch_closes_response_on_http_error(self):
+        response = FakeCommentResponse([], status_code=503)
+        http = FakeCommentRequests([response])
+        get_comments = load_function("get_comments", {
+            "BASE": "https://api.github.com", "REPO": "owner/repo",
+            "ISSUE": 1, "HEADERS": {}, "requests": http,
+            "RuntimeError": RuntimeError, "json": json,
+        })
+        with self.assertRaisesRegex(RuntimeError, "HTTP failure"):
+            get_comments()
+        self.assertTrue(response.closed)
 
     def test_comment_fetch_rejects_oversized_http_page_before_json_parse(self):
         response = FakeCommentResponse(
