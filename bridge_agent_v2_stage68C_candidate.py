@@ -138,15 +138,46 @@ HEADERS = {
 }
 
 def get_comments():
+    """Fetch bounded, structurally validated issue comments."""
     url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
     params = {"per_page": 100}
     result = []
+    total_bytes = 0
+    max_comments = 1000
+    max_total_bytes = 10_000_000
+    max_body_bytes = 65_536
+    pages = 0
+
     while url:
-        r = requests.get(url, headers=HEADERS, params=params, timeout=20)
-        r.raise_for_status()
-        result.extend(r.json())
-        url = r.links.get("next", {}).get("url")
+        pages += 1
+        if pages > 10:
+            raise RuntimeError("Jumlah halaman komentar GitHub melebihi batas")
+
+        response = requests.get(url, headers=HEADERS, params=params, timeout=20)
+        response.raise_for_status()
+        page = response.json()
+        if not isinstance(page, list):
+            raise RuntimeError("Respons komentar GitHub bukan daftar")
+
+        for comment in page:
+            if not isinstance(comment, dict) or type(comment.get("id")) is not int:
+                raise RuntimeError("Struktur komentar GitHub tidak valid")
+            body = comment.get("body")
+            if not isinstance(body, str):
+                raise RuntimeError("Isi komentar GitHub tidak valid")
+            body_size = len(body.encode("utf-8"))
+            if body_size > max_body_bytes:
+                raise RuntimeError("Komentar GitHub melebihi batas ukuran")
+            total_bytes += body_size
+            if total_bytes > max_total_bytes:
+                raise RuntimeError("Total data komentar GitHub melebihi batas")
+            result.append(comment)
+            if len(result) > max_comments:
+                raise RuntimeError("Jumlah komentar GitHub melebihi batas")
+
+        url = response.links.get("next", {}).get("url")
         params = None
+
     return sorted(result, key=lambda x: x["id"])
 
 def report(message, delivery_marker, source_id, task_id):
