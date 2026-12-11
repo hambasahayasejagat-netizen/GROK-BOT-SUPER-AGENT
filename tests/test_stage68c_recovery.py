@@ -59,7 +59,7 @@ def harness(records, comments, report_impl=None):
     namespace = {
         "get_comments": lambda: comments,
         "hashlib": hashlib,
-        "RuntimeError": RuntimeError,
+        "RuntimeError": RuntimeError, "json": json,
     }
     namespace["find_existing_report"] = load_function("find_existing_report", namespace)
     ledger = FakeLedger(records)
@@ -115,7 +115,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError,
+            "RuntimeError": RuntimeError, "json": json,
         })
         with self.assertRaisesRegex(RuntimeError, "Pengalihan HTTP"):
             get_comments()
@@ -129,9 +129,9 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError, "json": json,
+            "RuntimeError": RuntimeError, "json": json, "json": json,
         })
-        with self.assertRaisesRegex(RuntimeError, "respons halaman"):
+        with self.assertRaisesRegex(RuntimeError, "(?i)respons halaman"):
             get_comments()
         self.assertTrue(response.closed)
 
@@ -141,7 +141,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError,
+            "RuntimeError": RuntimeError, "json": json,
         })
         with self.assertRaisesRegex(RuntimeError, "bukan daftar"):
             get_comments()
@@ -153,7 +153,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError,
+            "RuntimeError": RuntimeError, "json": json,
         })
         with self.assertRaisesRegex(RuntimeError, "melebihi batas ukuran"):
             get_comments()
@@ -173,7 +173,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
                 get_comments = load_function("get_comments", {
                     "BASE": "https://api.github.com", "REPO": "owner/repo",
                     "ISSUE": 1, "HEADERS": {}, "requests": http,
-                    "RuntimeError": RuntimeError,
+                    "RuntimeError": RuntimeError, "json": json,
                     "_is_trusted_pagination_url": load_function(
                         "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
                     ),
@@ -190,7 +190,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError,
+            "RuntimeError": RuntimeError, "json": json,
             "_is_trusted_pagination_url": load_function(
                 "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
             ),
@@ -207,7 +207,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
         get_comments = load_function("get_comments", {
             "BASE": "https://api.github.com", "REPO": "owner/repo",
             "ISSUE": 1, "HEADERS": {}, "requests": http,
-            "RuntimeError": RuntimeError,
+            "RuntimeError": RuntimeError, "json": json,
             "_is_trusted_pagination_url": load_function(
                 "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
             ),
