@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import re
+import stat
 import tempfile
 import time
 from contextlib import contextmanager
@@ -25,7 +26,7 @@ def _locked_store():
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(root / LOCK, flags, 0o600)
     try:
-        if not __import__("stat").S_ISREG(os.fstat(fd).st_mode):
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise RuntimeError("File kunci persetujuan bukan file biasa")
         os.fchmod(fd, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX)
