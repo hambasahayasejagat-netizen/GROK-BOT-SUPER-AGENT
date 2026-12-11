@@ -121,6 +121,35 @@ class BridgeDependencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge_update.apply_update("agent_core.py", "%%%", hashlib.sha256(target.read_bytes()).hexdigest())
 
+    def test_update_rejects_symlinked_target_without_touching_referent(self):
+        outside = self.root.parent / (self.root.name + "-outside-target")
+        original = b"VALUE = 1\\n"
+        replacement = b"VALUE = 2\\n"
+        outside.write_bytes(original)
+        target = self.root / "agent_core.py"
+        try:
+            target.symlink_to(outside)
+            with self.assertRaises(ValueError):
+                bridge_update.apply_update(
+                    "agent_core.py",
+                    base64.b64encode(replacement).decode("ascii"),
+                    hashlib.sha256(original).hexdigest(),
+                )
+            self.assertEqual(outside.read_bytes(), original)
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_update_rejects_directory_as_target(self):
+        target = self.root / "agent_core.py"
+        target.mkdir()
+        with self.assertRaises(ValueError):
+            bridge_update.apply_update(
+                "agent_core.py",
+                base64.b64encode(b"VALUE = 2\\n").decode("ascii"),
+                hashlib.sha256(b"VALUE = 1\\n").hexdigest(),
+            )
+        self.assertTrue(target.is_dir())
+
     def test_update_rejects_symlinked_lock_file(self):
         target = self.root / "agent_core.py"
         original = b"VALUE = 1\n"
