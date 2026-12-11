@@ -10,3 +10,7 @@ profile_facts.json
 profile_facts.tmp
 tasks.json
 tasks.tmp
+.bridge_approvals.json
+.bridge_approvals.lock
+.*.bridge-update.lock
+*.bak.*
