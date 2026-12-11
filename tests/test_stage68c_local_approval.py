@@ -20,8 +20,8 @@ class LocalApprovalTests(unittest.TestCase):
         bridge_approval.ROOT = self.root
         self.target = self.root / "agent_core.py"
         self.replacement = self.root / "replacement.py"
-        self.target.write_text("VALUE = 1\\n", encoding="utf-8")
-        self.replacement.write_text("VALUE = 2\\n", encoding="utf-8")
+        self.target.write_text("VALUE = 1\n", encoding="utf-8")
+        self.replacement.write_text("VALUE = 2\n", encoding="utf-8")
         self.old_hash = hashlib.sha256(self.target.read_bytes()).hexdigest()
         self.new_hash = hashlib.sha256(self.replacement.read_bytes()).hexdigest()
 
@@ -74,7 +74,7 @@ class LocalApprovalTests(unittest.TestCase):
 
     def test_confirmation_binds_old_and_new_hashes_at_prompt_time(self):
         phrase = self.phrase()
-        self.target.write_text("VALUE = 9\\n", encoding="utf-8")
+        self.target.write_text("VALUE = 9\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
                 "task-local", "agent_core.py", self.replacement, phrase
