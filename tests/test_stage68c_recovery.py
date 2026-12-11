@@ -90,6 +90,14 @@ class Stage68CRecoveryTests(unittest.TestCase):
                 object_pairs_hook=reject,
             )
 
+    def test_nonfinite_json_constants_are_rejected(self):
+        import json
+        reject = load_function("_reject_json_constant", {})
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "tidak valid"):
+                    json.loads(value, parse_constant=reject)
+
     def test_unique_json_properties_are_preserved(self):
         reject = load_function("_reject_duplicate_json_keys", {})
         self.assertEqual(
