@@ -76,6 +76,23 @@ def harness(records, comments, report_impl=None):
 
 
 class Stage68CRecoveryTests(unittest.TestCase):
+    def test_duplicate_json_properties_are_rejected(self):
+        reject = load_function("_reject_duplicate_json_keys", {})
+        with self.assertRaisesRegex(ValueError, "duplikat"):
+            reject([("id", "first"), ("id", "second")])
+
+    def test_nested_duplicate_json_properties_are_rejected(self):
+        reject = load_function("_reject_duplicate_json_keys", {})
+        with self.assertRaisesRegex(ValueError, "duplikat"):
+            reject([("outer", {"action": "health_check", "action": "read_file"})])
+
+    def test_unique_json_properties_are_preserved(self):
+        reject = load_function("_reject_duplicate_json_keys", {})
+        self.assertEqual(
+            reject([("id", "task-1"), ("action", "health_check")]),
+            {"id": "task-1", "action": "health_check"},
+        )
+
     def test_result_classifier_ignores_control_markers_inside_file_content(self):
         classify = load_function("classify_result", {})
         result = (
