@@ -9,7 +9,7 @@ import bridge_approval
 import bridge_update
 
 
-_TASK_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\\Z")
+_TASK_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 
 
 def prepare_approval(task_id, filename, replacement_path, confirmation):
@@ -43,7 +43,7 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     if old_hash == new_hash:
         raise ValueError("File pengganti identik dengan file saat ini")
 
-    expected_confirmation = f"APPROVE {task_id} {filename} {new_hash[:12]}"
+    expected_confirmation = f"APPROVE {task_id} {filename} {old_hash[:12]} {new_hash[:12]}"
     if confirmation != expected_confirmation:
         raise ValueError("Konfirmasi lokal tidak cocok; persetujuan tidak dibuat")
 
@@ -82,7 +82,9 @@ def main(argv=None):
         if old_hash == new_hash:
             raise ValueError("File pengganti identik dengan file saat ini")
 
-        phrase = f"APPROVE {args.task_id} {args.filename} {new_hash[:12]}"
+        if not sys.stdin.isatty():
+            raise ValueError("Persetujuan wajib diketik langsung melalui terminal interaktif")
+        phrase = f"APPROVE {args.task_id} {args.filename} {old_hash[:12]} {new_hash[:12]}"
         print(f"Target      : {args.filename}")
         print(f"Task ID     : {args.task_id}")
         print(f"SHA-256 lama: {old_hash}")
