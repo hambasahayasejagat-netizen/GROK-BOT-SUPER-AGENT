@@ -69,7 +69,7 @@ class LocalApprovalTests(unittest.TestCase):
             bridge_local_approve.prepare_approval(
                 "task-local", "agent_core.py", self.replacement, self.phrase()
             )
-        self.assertEqual(saved.read_text(encoding="utf-8"), "VALUE = 1\\n")
+        self.assertEqual(saved.read_text(encoding="utf-8"), "VALUE = 1\n")
 
     @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "FIFO tidak didukung")
     def test_target_fifo_is_rejected_without_blocking(self):
