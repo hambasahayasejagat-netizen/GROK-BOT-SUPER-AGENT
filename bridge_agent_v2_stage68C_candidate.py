@@ -172,7 +172,12 @@ def get_comments():
         if pages > 10:
             raise RuntimeError("Jumlah halaman komentar GitHub melebihi batas")
 
-        response = requests.get(url, headers=HEADERS, params=params, timeout=20)
+        response = requests.get(
+            url, headers=HEADERS, params=params, timeout=20,
+            allow_redirects=False,
+        )
+        if 300 <= response.status_code < 400:
+            raise RuntimeError("Pengalihan HTTP GitHub tidak diizinkan")
         response.raise_for_status()
         page = response.json()
         if not isinstance(page, list):
@@ -212,8 +217,11 @@ def report(message, delivery_marker, source_id, task_id):
     )
     r = requests.post(
         url, headers=HEADERS,
-        json={"body": body[:60000]}, timeout=20
+        json={"body": body[:60000]}, timeout=20,
+        allow_redirects=False,
     )
+    if 300 <= r.status_code < 400:
+        raise RuntimeError("Pengalihan HTTP laporan GitHub tidak diizinkan")
     r.raise_for_status()
     log(f"Laporan berhasil dikirim ke GitHub (HTTP {r.status_code})")
 
