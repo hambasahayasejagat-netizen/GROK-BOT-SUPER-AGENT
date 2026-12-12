@@ -110,6 +110,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
 
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
+        self.assertEqual(self.login().status_code, 200)
         response = self.client.get("/", base_url="http://127.0.0.1")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
