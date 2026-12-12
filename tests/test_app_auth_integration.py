@@ -532,6 +532,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         self.assertIn("const dashboardAuthEnabled = true;", page)
         self.assertIn("X-CSRF-Token", page)
         self.assertIn("async function logoutDashboard", page)
+        self.assertNotIn("Hapus Semua Catatan", page)
 
 
     def test_concurrent_task_creation_cannot_exceed_capacity(self):
