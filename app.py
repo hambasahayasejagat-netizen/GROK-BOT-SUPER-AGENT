@@ -7,6 +7,10 @@ from pathlib import Path
 
 import requests
 from flask import Flask, jsonify, render_template_string, request
+from dotenv import load_dotenv
+
+# Load private, device-local dashboard credentials; shell environment takes precedence.
+load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), override=False)
 
 from dashboard_auth import install_dashboard_security
 
