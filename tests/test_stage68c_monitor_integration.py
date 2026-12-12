@@ -453,6 +453,13 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     self.ns["_read_cursor"](self.state)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO tidak didukung")
+    def test_cursor_fifo_is_rejected_without_blocking(self):
+        fifo = self.root / "cursor-fifo"
+        os.mkfifo(fifo)
+        with self.assertRaisesRegex(RuntimeError, "bukan file biasa"):
+            self.ns["_read_cursor"](fifo)
+
     def test_cursor_rejects_symlink(self):
         outside = self.root / "outside-cursor"
         outside.write_text("12345", encoding="ascii")
