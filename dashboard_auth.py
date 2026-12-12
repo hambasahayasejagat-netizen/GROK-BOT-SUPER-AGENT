@@ -7,9 +7,9 @@ import hashlib
 import hmac
 import os
 import secrets
-import threading
+import sqlite3
 import time
-from collections import deque
+from pathlib import Path
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -22,8 +22,6 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 AUTH_ENDPOINTS = frozenset({"dashboard_login"})
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
-_LOGIN_FAILURES = {}
-_LOGIN_FAILURES_LOCK = threading.Lock()
 
 
 class DashboardAuthError(ValueError):
@@ -103,34 +101,79 @@ def _valid_verifier(verifier):
         return False
 
 
-def _login_is_limited(client_key):
-    now = time.monotonic()
-    with _LOGIN_FAILURES_LOCK:
-        attempts = _LOGIN_FAILURES.setdefault(client_key, deque())
-        while attempts and now - attempts[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
-            attempts.popleft()
-        return len(attempts) >= LOGIN_FAILURE_LIMIT
+def _rate_limit_database():
+    raw_path = os.getenv("DASHBOARD_AUTH_DB", "").strip()
+    path = Path(raw_path) if raw_path else Path(__file__).resolve().parent / "instance" / "dashboard_auth.sqlite3"
+    parent = path.parent
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(parent, 0o700)
+    except OSError:
+        pass
+    if path.is_symlink():
+        raise DashboardAuthError("Dashboard auth database must not be a symlink.")
+    connection = sqlite3.connect(str(path), timeout=10, isolation_level=None)
+    try:
+        connection.execute("PRAGMA busy_timeout=10000")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS login_rate_limits (
+                client_key TEXT PRIMARY KEY,
+                window_started REAL NOT NULL,
+                attempts INTEGER NOT NULL CHECK (attempts >= 0)
+            )"""
+        )
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return connection
+    except Exception:
+        connection.close()
+        raise
 
 
-def _record_login_failure(client_key):
-    now = time.monotonic()
-    with _LOGIN_FAILURES_LOCK:
-        attempts = _LOGIN_FAILURES.setdefault(client_key, deque())
-        while attempts and now - attempts[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
-            attempts.popleft()
-        attempts.append(now)
-        if len(_LOGIN_FAILURES) > 128:
-            for key in list(_LOGIN_FAILURES):
-                values = _LOGIN_FAILURES[key]
-                while values and now - values[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
-                    values.popleft()
-                if not values:
-                    _LOGIN_FAILURES.pop(key, None)
+def _reserve_login_attempt(client_key):
+    """Atomically reserve one of five attempts in a persistent 15-minute window."""
+    now = time.time()
+    connection = _rate_limit_database()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT window_started, attempts FROM login_rate_limits WHERE client_key = ?",
+            (client_key,),
+        ).fetchone()
+        if row is None or now - row[0] >= LOGIN_FAILURE_WINDOW_SECONDS or now < row[0]:
+            connection.execute(
+                """INSERT INTO login_rate_limits(client_key, window_started, attempts)
+                   VALUES (?, ?, 1)
+                   ON CONFLICT(client_key) DO UPDATE SET
+                     window_started=excluded.window_started, attempts=1""",
+                (client_key, now),
+            )
+            allowed = True
+        elif row[1] >= LOGIN_FAILURE_LIMIT:
+            allowed = False
+        else:
+            connection.execute(
+                "UPDATE login_rate_limits SET attempts = attempts + 1 WHERE client_key = ?",
+                (client_key,),
+            )
+            allowed = True
+        connection.commit()
+        return allowed
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def _clear_login_failures(client_key):
-    with _LOGIN_FAILURES_LOCK:
-        _LOGIN_FAILURES.pop(client_key, None)
+    connection = _rate_limit_database()
+    try:
+        connection.execute("DELETE FROM login_rate_limits WHERE client_key = ?", (client_key,))
+    finally:
+        connection.close()
 
 
 def install_dashboard_security(app):
@@ -178,10 +221,9 @@ document.getElementById('login').addEventListener('submit',async e=>{
         if not isinstance(payload, dict):
             payload = {}
         client_key = request.remote_addr or "loopback"
-        if _login_is_limited(client_key):
+        if not _reserve_login_attempt(client_key):
             return jsonify({"error": "Terlalu banyak percobaan login. Coba lagi setelah 15 menit."}), 429, {"Retry-After": str(LOGIN_FAILURE_WINDOW_SECONDS)}
         if not verify_password(payload.get("password"), password_hash):
-            _record_login_failure(client_key)
             return jsonify({"error": "Kata sandi tidak cocok."}), 401
         _clear_login_failures(client_key)
         session.clear()
