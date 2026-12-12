@@ -105,6 +105,17 @@ class LocalApprovalTests(unittest.TestCase):
             "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
 
+    def test_approval_cannot_be_consumed_by_a_different_github_comment(self):
+        bridge_local_approve.prepare_approval(
+            "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
+        )
+        self.assertFalse(bridge_approval.consume(
+            "task-local", 54321, "agent_core.py", self.old_hash, self.new_hash
+        ))
+        self.assertTrue(bridge_approval.consume(
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
+        ))
+
     def test_approval_cannot_be_consumed_for_another_task_or_file_or_hash(self):
         bridge_local_approve.prepare_approval(
             "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
