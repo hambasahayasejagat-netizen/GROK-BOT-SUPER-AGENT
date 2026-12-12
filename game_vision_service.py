@@ -182,8 +182,12 @@ def encode_screenshot_for_vision(image_path):
 
 def _read_history(path):
     path = Path(path)
+    if path.is_symlink():
+        raise GameVisionStoreError("Riwayat Game Vision tidak boleh berupa symbolic link.")
     if not path.exists():
         return []
+    if not path.is_file():
+        raise GameVisionStoreError("Lokasi riwayat Game Vision bukan file biasa.")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
