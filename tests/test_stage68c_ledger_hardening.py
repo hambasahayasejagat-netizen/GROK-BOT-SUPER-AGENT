@@ -6,6 +6,15 @@ import bridge_task_ledger_stage68B_candidate as ledger
 
 
 class LedgerLockHardeningTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "FIFO tidak didukung")
+    def test_ledger_fifo_is_rejected_without_blocking(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            os.mkfifo(path)
+            with self.assertRaisesRegex(ValueError, "Ledger bukan file biasa"):
+                ledger._load(path)
+
     def test_lock_path_must_be_regular_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
