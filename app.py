@@ -1146,7 +1146,7 @@ def research():
             snippets = item.get("snippets", [])
             source_context.append(
                 f"[{index}] {item.get('title', item.get('hostname', 'Sumber'))} "
-                f"({item.get('url', '')})\\n" + "\\n".join(snippets)
+                f"({item.get('url', '')})\n" + "\n".join(snippets)
             )
         research_prompt = [
             {
@@ -1162,7 +1162,7 @@ def research():
             },
             {
                 "role": "user",
-                "content": "Pertanyaan: " + query + "\\n\\nSumber riset:\\n" + "\\n\\n".join(source_context),
+                "content": "Pertanyaan: " + query + "\n\nSumber riset:\n" + "\n\n".join(source_context),
             },
         ]
         answer = complete_chat(
