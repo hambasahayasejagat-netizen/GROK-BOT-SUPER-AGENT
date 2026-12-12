@@ -125,6 +125,12 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 token = self.csrf()
                 headers = {"Origin": "http://127.0.0.1", "X-CSRF-Token": token}
                 payload = {"title": "Tugas yang perlu disetujui", "deadline": ""}
+                legacy = self.client.post(
+                    "/tasks", json=payload, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(legacy.status_code, 409)
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), [])
                 requested = self.client.post(
                     "/approvals/tasks", json=payload, headers=headers,
                     base_url="http://127.0.0.1",
