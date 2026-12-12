@@ -51,6 +51,10 @@ class KnowledgeStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             save_insight("Claim", "Useful fact.", ["https://user:pass@example.org"], path=self.path)
 
+    def test_rejects_source_urls_with_secret_query_parameters(self):
+        with self.assertRaises(ValueError):
+            save_insight("Claim", "Useful fact.", ["https://example.org/page?access_token=private"], path=self.path)
+
     def test_validates_confidence_and_limits(self):
         with self.assertRaises(ValueError):
             save_insight("Claim", "Useful fact.", ["https://example.org"], confidence=1.2, path=self.path)
