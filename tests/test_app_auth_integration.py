@@ -421,6 +421,60 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     ["Catatan baru"],
                 )
 
+    def test_concurrent_fact_creation_preserves_both_approved_facts(self):
+        import json
+        import tempfile
+        import threading
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            facts_path = Path(directory) / "facts.json"
+            facts_path.write_text("[]", encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            session_id = "shared-concurrent-facts-session-id-0123456789"
+            pending = [
+                store.create(session_id, "fact.create", {"fact": fact})
+                for fact in ("Catatan bersamaan A", "Catatan bersamaan B")
+            ]
+            barrier = threading.Barrier(2)
+            outcomes = []
+
+            def confirm(item):
+                client = self.dashboard.app.test_client()
+                login = client.post(
+                    "/auth/login", json={"password": self.password},
+                    headers={"Origin": "http://127.0.0.1"},
+                    base_url="http://127.0.0.1",
+                )
+                if login.status_code != 200:
+                    outcomes.append(login.status_code)
+                    return
+                token = client.get("/auth/csrf", base_url="http://127.0.0.1").get_json()["csrf_token"]
+                barrier.wait(timeout=10)
+                response = client.post(
+                    f"/approvals/facts/create/{item['operation_id']}/confirm",
+                    json={"payload": item["payload"]},
+                    headers={"Origin": "http://127.0.0.1", "X-CSRF-Token": token},
+                    base_url="http://127.0.0.1",
+                )
+                outcomes.append(response.status_code)
+
+            with patch.object(self.dashboard, "FACTS_FILE", facts_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ), patch.object(self.dashboard, "_approval_session_id", return_value=session_id):
+                threads = [threading.Thread(target=confirm, args=(item,)) for item in pending]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=15)
+                self.assertTrue(all(not thread.is_alive() for thread in threads))
+                self.assertEqual(sorted(outcomes), [200, 200])
+                self.assertEqual(
+                    json.loads(facts_path.read_text(encoding="utf-8")),
+                    ["Catatan bersamaan A", "Catatan bersamaan B"],
+                )
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
