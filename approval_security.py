@@ -4,6 +4,7 @@ This module is an isolated security primitive. It is deliberately not wired
 into Flask routes until authentication and CSRF middleware are implemented.
 """
 import hashlib
+from contextlib import closing
 import json
 import os
 import secrets
@@ -70,7 +71,7 @@ class ApprovalStore:
         return connection
 
     def _initialize(self):
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS pending_approvals (
                     operation_id TEXT PRIMARY KEY,
@@ -91,7 +92,7 @@ class ApprovalStore:
     def create(self, session_id, action, payload, now=None):
         if not isinstance(session_id, str) or len(session_id) < 32:
             raise ApprovalRejected("A strong authenticated session identifier is required.")
-        if action not in ALLOWED_ACTIONS:
+        if not isinstance(action, str) or action not in ALLOWED_ACTIONS:
             raise ApprovalRejected("Action is not eligible for approval.")
         payload_json = _canonical_payload(payload)
         created_at = int(time.time() if now is None else now)
