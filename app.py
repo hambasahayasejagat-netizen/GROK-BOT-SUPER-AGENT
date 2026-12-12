@@ -652,10 +652,6 @@ def delete_fact(index):
 
 @app.post("/chat")
 def chat():
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
-
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
@@ -663,6 +659,10 @@ def chat():
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
     user_message = user_message.strip()[:6000]
+
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
 
     memory = load_memory()
     conversation = memory + [{"role": "user", "content": user_message}]
