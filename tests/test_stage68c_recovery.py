@@ -320,12 +320,30 @@ class Stage68CRecoveryTests(unittest.TestCase):
                 f"GROK-DELIVERY-ID: {marker}",
                 "SOURCE_COMMENT_ID: 12345",
                 "TASK_ID: task-abc",
-            ])
+            ]),
+            "user": {"login": "hambasahayasejagat-netizen"},
         }]
         reconcile, ledger, calls = harness([record], comments)
         reconcile("ledger.json")
         self.assertEqual(calls, [])
         self.assertEqual(ledger.records[0]["report_status"], "SENT")
+
+    def test_marker_from_untrusted_author_fails_closed(self):
+        record = make_record()
+        marker = hashlib.sha256(b"bridge-v2:12345:task-abc").hexdigest()
+        comments = [{
+            "body": NL.join([
+                f"GROK-DELIVERY-ID: {marker}",
+                "SOURCE_COMMENT_ID: 12345",
+                "TASK_ID: task-abc",
+            ]),
+            "user": {"login": "untrusted-commenter"},
+        }]
+        reconcile, ledger, calls = harness([record], comments)
+        with self.assertRaisesRegex(RuntimeError, "akun yang tidak tepercaya"):
+            reconcile("ledger.json")
+        self.assertEqual(calls, [])
+        self.assertEqual(ledger.records[0]["report_status"], "PENDING")
 
     def test_marker_collision_with_wrong_source_fails_closed(self):
         record = make_record()
