@@ -3,7 +3,7 @@ import json
 import os
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -28,10 +28,20 @@ from services.memory_store import (
     save_facts as save_facts_to_store,
     save_memory as save_memory_to_store,
 )
+from game_vision_service import (
+    GameVisionError,
+    GameVisionStoreError,
+    append_analysis_history,
+    encode_screenshot_for_vision,
+    list_screenshots,
+    load_analysis_history,
+    make_history_entry,
+    store_screenshots,
+)
 from services.task_store import load_tasks as load_tasks_from_store, save_tasks as save_tasks_to_store
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 82 * 1024 * 1024
 app.config["DASHBOARD_AUTH_ENABLED"] = os.getenv("DASHBOARD_AUTH_ENABLED") == "1"
 app.register_blueprint(agent_api)
 
@@ -51,6 +61,9 @@ TASKS_FILE = Path(__file__).with_name("tasks.json")
 MEMORY_LOCK = threading.RLock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
+GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
+GAME_VISION_SCREENSHOT_DIR = Path(__file__).with_name("game_vision") / "screenshots"
+GAME_VISION_HISTORY_FILE = Path(__file__).with_name("game_vision") / "history.json"
 
 
 def _json_object_payload():
@@ -99,6 +112,21 @@ PAGE = r"""
     <input type="date" id="taskDeadline">
     <button id="addTaskButton" onclick="addTask()">Tambah Tugas</button>
     <div id="tasks"></div>
+  </section>
+  <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
+    <h3>RollerCoin Game Vision</h3>
+    <small>Screenshot disimpan lokal di perangkat. Gambar hanya dikirim ke Groq saat kamu menekan tombol analisis. Fitur ini hanya mengamati dan menganalisis, bukan mengendalikan game.</small>
+    <input id="uploadGameScreenshot" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+    <button id="uploadGameScreenshotButton" onclick="uploadGameScreenshots()">Unggah Screenshot</button>
+    <div>
+      <label for="gameVisionOffset">Indeks screenshot (0 = terbaru):</label>
+      <input id="gameVisionOffset" type="number" min="0" value="0">
+    </div>
+    <button id="analyzeGameScreenshotsButton" class="secondary" onclick="analyzeGameScreenshots()">Analisis Screenshot dengan AI</button>
+    <div id="gameVisionStatus" aria-live="polite">Belum ada screenshot dipilih.</div>
+    <div id="gameVisionFiles"></div>
+    <div id="gameVisionResult" aria-live="polite"></div>
+    <div id="gameVisionHistory"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
     <h3>Riset Web dan Pembelajaran Otomatis</h3>
@@ -438,6 +466,94 @@ async function handleTaskCommand(text){
   }
   return false;
 }
+async function loadGameVisionStatus(){
+  const status=document.getElementById('gameVisionStatus');
+  const filesArea=document.getElementById('gameVisionFiles');
+  try{
+    const response=await fetch('/game-vision/status');
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal membaca screenshot');
+    status.textContent=data.total
+      ? data.total+' screenshot tersimpan lokal. Pilih indeks 0 sampai '+(data.total-1)+'.'
+      : 'Belum ada screenshot tersimpan.';
+    filesArea.replaceChildren();
+    (data.files||[]).forEach((file,index)=>{
+      const line=document.createElement('div');
+      line.textContent=index+'. '+file.name+' ('+Math.ceil(file.size/1024)+' KB)';
+      filesArea.appendChild(line);
+    });
+    document.getElementById('gameVisionOffset').max=Math.max(0,(data.total||1)-1);
+  }catch(error){status.textContent=error.message;}
+}
+async function uploadGameScreenshots(){
+  const input=document.getElementById('uploadGameScreenshot');
+  const button=document.getElementById('uploadGameScreenshotButton');
+  const status=document.getElementById('gameVisionStatus');
+  const files=Array.from(input.files||[]);
+  if(!files.length){status.textContent='Belum ada screenshot dipilih.';return;}
+  if(files.length>10){status.textContent='Maksimal 10 screenshot sekaligus.';return;}
+  const allowed=['image/png','image/jpeg','image/webp'];
+  if(files.some(file=>!allowed.includes(file.type)||file.size>8*1024*1024)){
+    status.textContent='Semua file harus PNG, JPG, atau WebP dan maksimal 8 MB per gambar.';
+    return;
+  }
+  const form=new FormData();
+  files.forEach(file=>form.append('screenshots',file));
+  button.disabled=true;status.textContent='Menyimpan screenshot secara lokal...';
+  try{
+    const response=await fetch('/game-vision/upload',{method:'POST',body:form});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Upload screenshot gagal');
+    status.textContent=data.count+' screenshot berhasil disimpan secara lokal.';
+    input.value='';
+    await loadGameVisionStatus();
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+}
+async function analyzeGameScreenshots(){
+  const button=document.getElementById('analyzeGameScreenshotsButton');
+  const status=document.getElementById('gameVisionStatus');
+  const result=document.getElementById('gameVisionResult');
+  const offset=Number(document.getElementById('gameVisionOffset').value);
+  if(!Number.isInteger(offset)||offset<0){status.textContent='Indeks screenshot tidak valid.';return;}
+  button.disabled=true;status.textContent='Mengirim satu screenshot terpilih ke model vision...';
+  result.replaceChildren();
+  try{
+    const response=await fetch('/game-vision/analyze',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({offset})
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Analisis screenshot gagal');
+    status.textContent='Analisis selesai. '+data.count+' screenshot diproses.';
+    (data.results||[]).forEach(item=>{
+      const heading=document.createElement('strong');
+      heading.textContent='Screenshot: '+(item.files||[]).join(', ');
+      const paragraph=document.createElement('p');
+      paragraph.textContent=item.analysis||'Tidak ada hasil analisis.';
+      result.append(heading,paragraph);
+    });
+    await loadGameVisionHistory();
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+}
+async function loadGameVisionHistory(){
+  const area=document.getElementById('gameVisionHistory');
+  try{
+    const response=await fetch('/game-vision/history');
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal memuat riwayat analisis');
+    area.replaceChildren();
+    const heading=document.createElement('strong');
+    heading.textContent='Riwayat analisis lokal ('+(data.history||[]).length+')';
+    area.appendChild(heading);
+    (data.history||[]).slice(0,5).forEach(item=>{
+      const row=document.createElement('p');
+      row.textContent=item.timestamp+' — '+item.file+': '+item.analysis;
+      area.appendChild(row);
+    });
+  }catch(error){area.textContent=error.message;}
+}
 async function researchWeb(){
   const input=document.getElementById('researchQuery');
   const button=document.getElementById('researchButton');
@@ -521,6 +637,8 @@ document.getElementById('message').addEventListener('keydown',e=>{
 loadMemory();
 loadFacts();
 loadTasks();
+loadGameVisionStatus();
+loadGameVisionHistory();
 </script>
 </body></html>
 """
@@ -1133,6 +1251,130 @@ def chat():
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
         return jsonify({"error": "Tidak dapat memproses respons Groq saat ini."}), 502
+
+
+@app.get("/game-vision/status")
+def game_vision_status():
+    try:
+        files = list_screenshots(GAME_VISION_SCREENSHOT_DIR)
+        history = load_analysis_history(GAME_VISION_HISTORY_FILE)
+        return jsonify({
+            "total": len(files),
+            "files": [{"name": item.name, "size": item.stat().st_size} for item in files],
+            "history_count": len(history),
+        })
+    except (GameVisionError, GameVisionStoreError) as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.get("/game-vision/history")
+def game_vision_history():
+    try:
+        return jsonify({"history": load_analysis_history(GAME_VISION_HISTORY_FILE)})
+    except GameVisionStoreError as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.post("/game-vision/upload")
+def upload_game_screenshot():
+    uploads = request.files.getlist("screenshots")
+    if not uploads or all(not item.filename for item in uploads):
+        return jsonify({"error": "Belum ada screenshot dipilih."}), 400
+    if len(uploads) > 10:
+        return jsonify({"error": "Maksimal 10 screenshot sekaligus."}), 400
+    items = []
+    for item in uploads:
+        if not item.filename:
+            return jsonify({"error": "Ada file screenshot tanpa nama."}), 400
+        data = item.stream.read(8 * 1024 * 1024 + 1)
+        items.append((data, item.filename))
+    try:
+        saved = store_screenshots(items, GAME_VISION_SCREENSHOT_DIR)
+    except GameVisionError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({
+        "status": "saved_locally",
+        "count": len(saved),
+        "files": saved,
+        "message": f"{len(saved)} screenshot berhasil disimpan secara lokal.",
+    }), 201
+
+
+@app.post("/game-vision/analyze")
+def analyze_game_screenshots():
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    offset = payload.get("offset", 0)
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return jsonify({"error": "Offset screenshot harus berupa bilangan bulat non-negatif."}), 400
+    files = list_screenshots(GAME_VISION_SCREENSHOT_DIR)
+    if not files:
+        return jsonify({"error": "Belum ada screenshot valid untuk dianalisis."}), 404
+    if offset >= len(files):
+        return jsonify({"error": "Offset berada di luar daftar screenshot terbaru."}), 400
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
+
+    selected = files[offset]
+    try:
+        image_url = encode_screenshot_for_vision(selected)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Kamu adalah analis visual RollerCoin. Jawab dalam bahasa Indonesia. "
+                    "Laporkan hanya informasi yang benar-benar terlihat pada screenshot; "
+                    "bedakan angka yang terbaca jelas dari perkiraan. Jangan mengarang saldo, "
+                    "power, baterai, level, misi, atau status. Berikan saran observasi dan "
+                    "strategi umum saja. Jangan melakukan taruhan, transaksi, klik, atau "
+                    "tindakan apa pun pada perangkat/game."
+                ),
+            },
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Analisis screenshot RollerCoin ini. Identifikasi informasi "
+                            "yang terlihat seperti saldo R, power, bonus, baterai, level "
+                            "perangkat, dan misi. Jika tidak terbaca, katakan tidak terlihat."
+                        ),
+                    },
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ],
+            },
+        ]
+        analysis = complete_chat(
+            messages=messages,
+            api_key=api_key,
+            model=GROQ_VISION_MODEL,
+            endpoint=GROQ_URL,
+        )
+        history_count = append_analysis_history(
+            make_history_entry(selected.name, offset, len(files), analysis),
+            GAME_VISION_HISTORY_FILE,
+        )
+        return jsonify({
+            "status": "analyzed",
+            "count": 1,
+            "total": len(files),
+            "offset": offset,
+            "results": [{"files": [selected.name], "analysis": analysis}],
+            "history_count": history_count,
+        })
+    except GameVisionError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except GameVisionStoreError as exc:
+        return jsonify({"error": str(exc)}), 500
+    except GroqHTTPError as exc:
+        return jsonify({"error": f"Groq Vision menolak permintaan (HTTP {exc.status_code})."}), 502
+    except requests.Timeout:
+        return jsonify({"error": "Waktu tunggu analisis vision habis. Coba lagi."}), 504
+    except (requests.RequestException, ValueError, KeyError, IndexError):
+        return jsonify({"error": "Analisis screenshot tidak dapat diproses saat ini."}), 502
 
 
 @app.post("/research")
