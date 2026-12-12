@@ -102,6 +102,16 @@ window.fetch = async function(input, init = {}) {
   return response;
 };
 const chat = document.getElementById('chat');
+async function logoutDashboard(){
+  try {
+    const response = await fetch('/auth/logout', {method:'POST'});
+    if (!response.ok) throw new Error('Gagal keluar dari dashboard.');
+    dashboardCsrfToken = null;
+    location.replace('/auth/login');
+  } catch (error) {
+    addMessage('Sistem', error.message, 'bot');
+  }
+}
 function addMessage(who, text, cls){
   const div=document.createElement('div'); div.className='msg '+cls;
   div.textContent=who+': '+text; chat.appendChild(div); chat.scrollTop=chat.scrollHeight;
