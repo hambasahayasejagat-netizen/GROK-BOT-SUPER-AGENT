@@ -33,7 +33,7 @@ The dashboard also exposes the initial Android companion pairing protocol:
 - **Hentikan Observasi** invalidates the pairing token. The last frame remains local.
 - **Analisis Frame Terbaru** is a manual action; no frame is sent to Groq automatically.
 
-The Flask receiver, pairing flow, and native Android companion source are implemented in the feature branch. GitHub Actions builds a debug APK artifact retained for 14 days (not a Play Store release). Actual installation and MediaProjection/MIUI behavior still require validation on the device.
+The Flask receiver, pairing flow, and native Android companion source are implemented in the feature branch. GitHub Actions builds a debug APK artifact retained for 14 days (not a Play Store release). Do not install it until the matching Flask backend is merged and deployed to Termux. Follow [`docs/ANDROID_COMPANION_DEVICE_VALIDATION.md`](docs/ANDROID_COMPANION_DEVICE_VALIDATION.md) for the later device check.
 
 
 - Unggah maksimal 10 screenshot per permintaan; format PNG, JPG/JPEG, atau WebP; maksimal 8 MB per gambar.
