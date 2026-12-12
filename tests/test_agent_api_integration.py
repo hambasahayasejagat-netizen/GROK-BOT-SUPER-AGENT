@@ -22,6 +22,8 @@ class AgentApiIntegrationTests(unittest.TestCase):
             "/approvals/facts/delete", json={"index": 0}
         )
         self.assertEqual(fact_delete.status_code, 503)
+        history_clear = self.client.post("/approvals/history/clear", json={})
+        self.assertEqual(history_clear.status_code, 503)
         for action, payload in (
             ("status", {"index": 0, "done": True}),
             ("priority", {"index": 0, "priority": "tinggi"}),
