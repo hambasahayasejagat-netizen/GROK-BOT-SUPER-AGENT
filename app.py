@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -6,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 import requests
-from flask import Flask, jsonify, render_template_string, request
+from flask import Flask, jsonify, render_template_string, request, session
 from dotenv import load_dotenv
 
 # Load private, device-local dashboard credentials; shell environment takes precedence.
@@ -14,9 +15,12 @@ load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), overrid
 
 from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
+from agent_core import classify_request
+from approval_security import ApprovalError, ApprovalStore
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
+app.config["DASHBOARD_AUTH_ENABLED"] = os.getenv("DASHBOARD_AUTH_ENABLED") == "1"
 app.register_blueprint(agent_api)
 
 
@@ -32,9 +36,15 @@ MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 MEMORY_FILE = Path(__file__).with_name("memory.json")
 FACTS_FILE = Path(__file__).with_name("profile_facts.json")
 TASKS_FILE = Path(__file__).with_name("tasks.json")
-MEMORY_LOCK = threading.Lock()
+MEMORY_LOCK = threading.RLock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
+
+
+def _json_object_payload():
+    """Return a JSON object payload, or None for invalid/non-object JSON."""
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else None
 
 PAGE = r"""
 <!doctype html>
@@ -66,7 +76,7 @@ PAGE = r"""
     <small>Simpan fakta penting secara manual agar bot menggunakannya pada percakapan berikutnya. Jangan simpan kata sandi atau API key.</small>
     <textarea id="fact" rows="2" placeholder="Contoh: Nama proyek saya GROK BOT SUPER AGENT."></textarea>
     <button id="saveFact" onclick="saveFact()">Simpan Catatan</button>
-    <button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>
+    {% if not dashboard_auth_enabled %}<button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>{% endif %}
     <div id="facts"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
@@ -83,17 +93,18 @@ PAGE = r"""
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
   <button id="send" onclick="sendMessage()">Kirim</button>
   <button class="secondary" id="clear" onclick="clearMemory()">Hapus Memori</button>
-  <button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>
+  {% if dashboard_auth_enabled %}<button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>{% endif %}
 </main>
 <script>
 const originalFetch = window.fetch.bind(window);
+const dashboardAuthEnabled = {{ dashboard_auth_enabled|tojson }};
 let dashboardCsrfToken = null;
 window.fetch = async function(input, init = {}) {
   const requestUrl = typeof input === "string" ? input : input.url;
   const method = String(init.method || (typeof input !== "string" && input.method) || "GET").toUpperCase();
   const isLogin = new URL(requestUrl, location.href).pathname === "/auth/login";
   const options = {...init, credentials: "same-origin"};
-  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isLogin) {
+  if (dashboardAuthEnabled && !["GET", "HEAD", "OPTIONS"].includes(method) && !isLogin) {
     if (!dashboardCsrfToken) {
       const tokenResponse = await originalFetch("/auth/csrf", {credentials:"same-origin"});
       if (!tokenResponse.ok) { location.replace("/auth/login"); throw new Error("Sesi berakhir. Silakan login kembali."); }
@@ -133,27 +144,54 @@ async function loadFacts(){
       const item=document.createElement('div'); item.className='msg bot';
       const label=document.createElement('span'); label.textContent=fact;
       const del=document.createElement('button'); del.className='secondary'; del.textContent='Hapus';
-      del.onclick=()=>deleteFact(index);
+      del.onclick=()=>deleteFact(index,fact);
       item.append(label,del); area.appendChild(item);
     });
   }catch(err){area.textContent=err.message;}
+}
+async function mutateFact(action,payload,confirmation){
+  if(!dashboardAuthEnabled){
+    const url=action==='create'?'/facts':'/facts/'+encodeURIComponent(payload.index);
+    const options=action==='create'
+      ?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fact:payload.fact})}
+      :{method:'DELETE'};
+    const response=await fetch(url,options);
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Perubahan catatan gagal');
+    return data;
+  }
+  const requested=await fetch('/approvals/facts/'+action,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(action==='create'?{fact:payload.fact}:{index:payload.index})
+  });
+  const pending=await requested.json();
+  if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan catatan');
+  if(!confirm(confirmation+'\n\n'+pending.payload.fact)){
+    throw new Error('Persetujuan dibatalkan. Tidak ada perubahan yang disimpan.');
+  }
+  const confirmed=await fetch('/approvals/facts/'+action+'/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+  });
+  const result=await confirmed.json();
+  if(!confirmed.ok) throw new Error(result.error||'Persetujuan catatan gagal');
+  return result;
 }
 async function saveFact(){
   const input=document.getElementById('fact'); const value=input.value.trim();
   if(!value){addMessage('Sistem','Isi catatan terlebih dahulu.','bot');return;}
   const button=document.getElementById('saveFact'); button.disabled=true;
   try{
-    const res=await fetch('/facts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fact:value})});
-    const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan');
+    await mutateFact('create',{fact:value},'Setujui penyimpanan catatan ini?');
     input.value=''; await loadFacts(); addMessage('Sistem','Catatan jangka panjang berhasil disimpan.','bot');
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
 }
-async function deleteFact(index){
+async function deleteFact(index,fact){
   if(!confirm('Hapus catatan ini?')) return;
-  const res=await fetch('/facts/'+index,{method:'DELETE'}); const data=await res.json();
-  if(!res.ok){addMessage('Sistem',data.error||'Gagal menghapus catatan.','bot');return;}
-  await loadFacts();
+  try{
+    await mutateFact('delete',{index,fact},'Setujui penghapusan catatan ini?');
+    await loadFacts();
+  }catch(err){addMessage('Sistem',err.message,'bot');}
 }
 async function clearFacts(){
   if(!confirm('Hapus SEMUA catatan jangka panjang? Riwayat chat tidak ikut dihapus.')) return;
@@ -199,18 +237,38 @@ async function loadTasks(){
     });
   }catch(err){area.textContent=err.message;}
 }
-async function updateTaskPriority(index,priority){
-  const res=await fetch('/tasks/'+index+'/priority',{
-    method:'PATCH',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({priority})
-  });
-  const data=await res.json();
-  if(!res.ok){
-    addMessage('Sistem',data.error||'Gagal mengubah prioritas.','bot');
-    return;
+async function requestTaskMutation(action,payload,confirmation){
+  if(!dashboardAuthEnabled){
+    let url='/tasks/'+payload.index,options;
+    if(action==='status') options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:payload.done})};
+    else if(action==='priority') options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({priority:payload.priority}),url:url+'/priority'};
+    else options={method:'DELETE'};
+    const response=await fetch(options.url||url,options);
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||'Perubahan tugas gagal');
+    return result;
   }
-  await loadTasks();
+  const requested=await fetch('/approvals/tasks/'+action,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+  });
+  const pending=await requested.json();
+  if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
+  let detail=confirmation+'\n\n'+pending.payload.task.title;
+  if(action==='status') detail+='\nStatus baru: '+(pending.payload.done?'Selesai':'Belum selesai');
+  if(action==='priority') detail+='\nPrioritas baru: '+pending.payload.priority;
+  if(!confirm(detail)) throw new Error('Persetujuan dibatalkan. Tidak ada perubahan yang disimpan.');
+  const confirmed=await fetch('/approvals/tasks/'+action+'/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+  });
+  const result=await confirmed.json();
+  if(!confirmed.ok) throw new Error(result.error||'Persetujuan tugas gagal');
+  return result;
+}
+async function updateTaskPriority(index,priority){
+  try{
+    await requestTaskMutation('priority',{index,priority},'Setujui perubahan prioritas tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
 }
 async function addTask(){
   const input=document.getElementById('taskInput'); const title=input.value.trim();
@@ -218,22 +276,44 @@ async function addTask(){
   if(!title){addMessage('Sistem','Tulis tugas terlebih dahulu.','bot');return;}
   const button=document.getElementById('addTaskButton'); button.disabled=true;
   try{
-    const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,deadline})});
-    const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menambah tugas');
+    if(dashboardAuthEnabled){
+      const payload={title,deadline};
+      const requested=await fetch('/approvals/tasks',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+      });
+      const pending=await requested.json();
+      if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
+      const detail='Setujui pembuatan tugas ini?\n\n'+pending.payload.title+
+        (pending.payload.deadline?'\nDeadline: '+pending.payload.deadline:'\nTanpa deadline');
+      if(!confirm(detail)){
+        addMessage('Sistem','Persetujuan dibatalkan. Tidak ada tugas yang disimpan.','bot');
+        return;
+      }
+      const confirmed=await fetch('/approvals/tasks/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+      });
+      const result=await confirmed.json();
+      if(!confirmed.ok) throw new Error(result.error||'Persetujuan gagal');
+    }else{
+      const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,deadline})});
+      const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menambah tugas');
+    }
     input.value=''; document.getElementById('taskDeadline').value=''; await loadTasks();
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
 }
 async function toggleTask(index,done){
-  const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done})});
-  const data=await res.json(); if(!res.ok){addMessage('Sistem',data.error||'Gagal memperbarui tugas.','bot');return;}
-  await loadTasks();
+  try{
+    await requestTaskMutation('status',{index,done},'Setujui perubahan status tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
 }
 async function deleteTask(index){
   if(!confirm('Hapus tugas ini?')) return;
-  const res=await fetch('/tasks/'+index,{method:'DELETE'}); const data=await res.json();
-  if(!res.ok){addMessage('Sistem',data.error||'Gagal menghapus tugas.','bot');return;}
-  await loadTasks();
+  try{
+    await requestTaskMutation('delete',{index},'Setujui penghapusan tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');}
 }
 async function loadMemory(){
   try{
@@ -258,8 +338,7 @@ function showMemorySuggestion(fact){
   save.onclick=async()=>{
     save.disabled=true;
     try{
-      const res=await fetch('/facts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fact})});
-      const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan');
+      await mutateFact('create',{fact},'Setujui penyimpanan informasi ini?');
       await loadFacts(); box.hidden=true; addMessage('Sistem','Informasi disimpan ke Memori Jangka Panjang.','bot');
     }catch(err){addMessage('Sistem',err.message,'bot');save.disabled=false;}
   };
@@ -287,9 +366,9 @@ async function handleTaskCommand(text){
     yes.onclick=async()=>{
       yes.disabled=true; no.disabled=true;
       try{
-        const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});
-        const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan tugas');
-        card.remove(); await loadTasks(); addMessage('Asisten Tugas','Tugas berhasil disimpan.','bot');
+        document.getElementById('taskInput').value=title;
+        card.remove();
+        await addTask();
       }catch(err){addMessage('Sistem',err.message,'bot');yes.disabled=false;no.disabled=false;}
     };
     no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penambahan tugas dibatalkan.','bot');};
@@ -310,9 +389,10 @@ async function handleTaskCommand(text){
     const data=await (await fetch('/tasks')).json();
     const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(doneMatch[1].toLowerCase()));
     if(index<0){addMessage('Asisten Tugas','Tugas tersebut tidak ditemukan. Minta daftar tugas untuk melihat judulnya.','bot');return true;}
-    const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:true})});
-    if(res.ok){await loadTasks();addMessage('Asisten Tugas','Tugas ditandai selesai.','bot');}
-    else addMessage('Sistem','Gagal memperbarui tugas.','bot');
+    try{
+      await requestTaskMutation('status',{index,done:true},'Setujui penandaan tugas sebagai selesai?');
+      await loadTasks();addMessage('Asisten Tugas','Tugas ditandai selesai.','bot');
+    }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
     return true;
   }
   const deleteMatch=clean.match(/^hapus\s+tugas\s+(.+)$/i);
@@ -328,9 +408,10 @@ async function handleTaskCommand(text){
     const no=document.createElement('button');no.className='secondary';no.textContent='Batal';
     yes.onclick=async()=>{
       yes.disabled=true;no.disabled=true;
-      const res=await fetch('/tasks/'+index,{method:'DELETE'});
-      if(res.ok){card.remove();await loadTasks();addMessage('Asisten Tugas','Tugas berhasil dihapus.','bot');}
-      else{addMessage('Sistem','Gagal menghapus tugas.','bot');yes.disabled=false;no.disabled=false;}
+      try{
+        await requestTaskMutation('delete',{index},'Setujui penghapusan tugas?');
+        card.remove();await loadTasks();addMessage('Asisten Tugas','Tugas berhasil dihapus.','bot');
+      }catch(err){addMessage('Sistem',err.message,'bot');yes.disabled=false;no.disabled=false;}
     };
     no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penghapusan dibatalkan.','bot');};
     card.append(label,detail,document.createElement('br'),yes,no);chat.appendChild(card);chat.scrollTop=chat.scrollHeight;
@@ -358,11 +439,23 @@ async function clearMemory(){
   if(!confirm('Hapus seluruh riwayat percakapan yang tersimpan di perangkat ini?')) return;
   const button=document.getElementById('clear'); button.disabled=true;
   try{
-    const res=await fetch('/history',{method:'DELETE'});
-    const data=await res.json();
-    if(!res.ok) throw new Error(data.error||'Gagal menghapus memori');
+    if(dashboardAuthEnabled){
+      const requested=await fetch('/approvals/history/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+      const pending=await requested.json();
+      if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan penghapusan riwayat');
+      if(!confirm('Konfirmasi akhir: hapus '+pending.payload.message_count+' pesan percakapan? Tindakan ini tidak dapat dibatalkan.')) return;
+      const confirmed=await fetch('/approvals/history/clear/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+      });
+      const result=await confirmed.json();
+      if(!confirmed.ok) throw new Error(result.error||'Persetujuan penghapusan riwayat gagal');
+    }else{
+      const res=await fetch('/history',{method:'DELETE'});
+      const data=await res.json();
+      if(!res.ok) throw new Error(data.error||'Gagal menghapus memori');
+    }
     chat.innerHTML='';
-    addMessage('Sistem','Memori percakapan sudah dikosongkan.','bot');
+    addMessage('Sistem','Riwayat percakapan sudah dikosongkan.','bot');
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
 }
@@ -527,9 +620,20 @@ def save_memory(messages):
         temp_file.replace(MEMORY_FILE)
 
 
+def append_chat_exchange(user_message, assistant_reply):
+    """Append one complete chat exchange atomically against concurrent replies."""
+    with MEMORY_LOCK:
+        messages = load_memory()
+        messages.extend([
+            {"role": "user", "content": user_message},
+            {"role": "assistant", "content": assistant_reply},
+        ])
+        save_memory(messages)
+
+
 @app.get("/")
 def home():
-    return render_template_string(PAGE)
+    return render_template_string(PAGE, dashboard_auth_enabled=app.config["DASHBOARD_AUTH_ENABLED"])
 
 
 @app.get("/health")
@@ -544,8 +648,315 @@ def history():
 
 @app.delete("/history")
 def clear_history():
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan riwayat memerlukan persetujuan server-side."}), 409
     save_memory([])
     return jsonify({"status": "cleared"})
+
+
+def _memory_snapshot():
+    messages = load_memory()
+    canonical = json.dumps(messages, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"message_count": len(messages), "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}
+
+
+@app.post("/approvals/history/clear")
+def request_history_clear_approval():
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    payload = _memory_snapshot()
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), "history.clear", payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/history/clear/<operation_id>/confirm")
+def confirm_history_clear_approval(operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    count = exact_payload.get("message_count")
+    digest = exact_payload.get("sha256")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        return jsonify({"error": "Jumlah pesan pada payload tidak valid."}), 400
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return jsonify({"error": "Sidik riwayat pada payload tidak valid."}), 400
+
+    # Hold the memory lock across snapshot validation, approval consumption, and
+    # atomic replacement so a concurrent chat save cannot be erased unnoticed.
+    with MEMORY_LOCK:
+        try:
+            current_data = json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            current_data = []
+        if not isinstance(current_data, list):
+            current_data = []
+        current_messages = [
+            item for item in current_data
+            if isinstance(item, dict)
+            and item.get("role") in ("user", "assistant")
+            and isinstance(item.get("content"), str)
+        ][-MAX_MEMORY_MESSAGES:]
+        canonical = json.dumps(current_messages, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        current_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        if len(current_messages) != count or current_digest != digest:
+            return jsonify({"error": "Riwayat berubah sejak permintaan persetujuan; ajukan ulang."}), 409
+        try:
+            _approval_store().consume(
+                operation_id, _approval_session_id(), "history.clear", exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        temp_file = MEMORY_FILE.with_suffix(".tmp")
+        temp_file.write_text("[]", encoding="utf-8")
+        temp_file.replace(MEMORY_FILE)
+    return jsonify({"status": "approved_and_cleared", "messages": []})
+
+
+def _approval_store():
+    database = Path(app.instance_path) / "approvals.sqlite3"
+    return ApprovalStore(database)
+
+
+def _approval_session_id():
+    value = session.get("approval_session_id")
+    if not isinstance(value, str) or len(value) < 32:
+        import secrets
+        value = secrets.token_urlsafe(32)
+        session["approval_session_id"] = value
+    return value
+
+
+def _approval_auth_required():
+    if not app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Persetujuan server-side nonaktif karena dashboard auth belum diaktifkan."}), 503
+    if not session.get("authenticated"):
+        return jsonify({"error": "Autentikasi diperlukan."}), 401
+    return None
+
+
+@app.post("/approvals/tasks")
+def request_task_approval():
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    title = payload.get("title")
+    deadline = payload.get("deadline", "")
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({"error": "Judul tugas belum diisi."}), 400
+    title = title.strip()[:240]
+    if not isinstance(deadline, str):
+        return jsonify({"error": "Format deadline tidak valid."}), 400
+    if deadline:
+        try:
+            datetime.strptime(deadline, "%Y-%m-%d")
+        except ValueError:
+            return jsonify({"error": "Tanggal deadline harus menggunakan format YYYY-MM-DD."}), 400
+    if len(load_tasks()) >= 200:
+        return jsonify({"error": "Maksimal 200 tugas."}), 400
+    exact_payload = {"title": title, "deadline": deadline}
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), "task.create", exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/tasks/<operation_id>/confirm")
+def confirm_task_approval(operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    title = exact_payload.get("title")
+    deadline = exact_payload.get("deadline")
+    if (
+        not isinstance(title, str) or not title.strip()
+        or not isinstance(deadline, str)
+    ):
+        return jsonify({"error": "Payload tugas tidak valid."}), 400
+    # Serialize the capacity check, one-time approval consumption, and write.
+    # RLock allows the existing load/save helpers to keep their own lock.
+    with MEMORY_LOCK:
+        if len(load_tasks()) >= 200:
+            return jsonify({"error": "Maksimal 200 tugas."}), 400
+        try:
+            approved_payload = _approval_store().consume(
+                operation_id, _approval_session_id(), "task.create", exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        tasks = load_tasks()
+        tasks.append({
+            "title": approved_payload["title"],
+            "done": False,
+            "priority": "sedang",
+            "deadline": approved_payload["deadline"],
+        })
+        save_tasks(tasks)
+        return jsonify({"status": "approved_and_saved", "tasks": load_tasks()})
+
+
+@app.post("/approvals/facts/<action>")
+def request_fact_approval(action):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"create", "delete"}:
+        return jsonify({"error": "Aksi fakta tidak didukung."}), 404
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    with MEMORY_LOCK:
+        facts = load_facts()
+        if action == "create":
+            fact = payload.get("fact")
+            if not isinstance(fact, str) or not fact.strip():
+                return jsonify({"error": "Catatan belum diisi."}), 400
+            exact_payload = {"fact": fact.strip()[:1000]}
+        else:
+            index = payload.get("index")
+            if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(facts):
+                return jsonify({"error": "Catatan tidak ditemukan."}), 404
+            exact_payload = {"fact": facts[index]}
+        try:
+            pending = _approval_store().create(
+                _approval_session_id(), "fact." + action, exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/facts/<action>/<operation_id>/confirm")
+def confirm_fact_approval(action, operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"create", "delete"}:
+        return jsonify({"error": "Aksi fakta tidak didukung."}), 404
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    fact = exact_payload.get("fact")
+    if not isinstance(fact, str) or not fact.strip() or len(fact) > 1000:
+        return jsonify({"error": "Payload catatan tidak valid."}), 400
+    # Serialize approval consumption with the facts read-modify-write to avoid
+    # lost updates when multiple approved changes arrive concurrently.
+    with MEMORY_LOCK:
+        facts = load_facts()
+        if action == "create" and exact_payload["fact"] not in facts and len(facts) >= MAX_FACTS:
+            return jsonify({"error": "Maksimal 100 catatan."}), 400
+        try:
+            approved_payload = _approval_store().consume(
+                operation_id, _approval_session_id(), "fact." + action, exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        if action == "create":
+            if approved_payload["fact"] not in facts:
+                facts.append(approved_payload["fact"])
+                save_facts(facts)
+            return jsonify({"status": "approved_and_saved", "facts": load_facts()})
+        if approved_payload["fact"] not in facts:
+            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
+        facts.remove(approved_payload["fact"])
+        save_facts(facts)
+        return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
+
+
+@app.post("/approvals/tasks/<action>")
+def request_task_mutation_approval(action):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"status", "priority", "delete"}:
+        return jsonify({"error": "Aksi tugas tidak didukung."}), 404
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    index = payload.get("index")
+    tasks = load_tasks()
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(tasks):
+        return jsonify({"error": "Tugas tidak ditemukan."}), 404
+    task_snapshot = dict(tasks[index])
+    exact_payload = {"index": index, "task": task_snapshot}
+    if action == "status":
+        done = payload.get("done")
+        if not isinstance(done, bool):
+            return jsonify({"error": "Status tugas harus true atau false."}), 400
+        exact_payload["done"] = done
+    elif action == "priority":
+        priority = payload.get("priority")
+        if priority not in ("tinggi", "sedang", "rendah"):
+            return jsonify({"error": "Prioritas harus tinggi, sedang, atau rendah."}), 400
+        exact_payload["priority"] = priority
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/tasks/<action>/<operation_id>/confirm")
+def confirm_task_mutation_approval(action, operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"status", "priority", "delete"}:
+        return jsonify({"error": "Aksi tugas tidak didukung."}), 404
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    index = exact_payload.get("index")
+    snapshot = exact_payload.get("task")
+    if isinstance(index, bool) or not isinstance(index, int) or not isinstance(snapshot, dict):
+        return jsonify({"error": "Payload tugas tidak valid."}), 400
+    if action == "status" and not isinstance(exact_payload.get("done"), bool):
+        return jsonify({"error": "Status tugas tidak valid."}), 400
+    if action == "priority" and exact_payload.get("priority") not in ("tinggi", "sedang", "rendah"):
+        return jsonify({"error": "Prioritas tugas tidak valid."}), 400
+    # Keep the snapshot check, approval consumption, and read-modify-write
+    # in one critical section so concurrent task updates cannot overwrite each other.
+    with MEMORY_LOCK:
+        tasks = load_tasks()
+        if index < 0 or index >= len(tasks) or tasks[index] != snapshot:
+            return jsonify({"error": "Tugas berubah sejak permintaan persetujuan; ajukan ulang."}), 409
+        try:
+            approved = _approval_store().consume(
+                operation_id, _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        if action == "status":
+            tasks[index]["done"] = approved["done"]
+        elif action == "priority":
+            tasks[index]["priority"] = approved["priority"]
+        else:
+            tasks.pop(index)
+        save_tasks(tasks)
+        return jsonify({"status": "approved_and_" + ("deleted" if action == "delete" else "updated"), "tasks": load_tasks()})
 
 
 @app.get("/tasks")
@@ -555,7 +966,11 @@ def tasks():
 
 @app.post("/tasks")
 def add_task():
-    payload = request.get_json(silent=True) or {}
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Pembuatan tugas memerlukan persetujuan server-side."}), 409
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     title = payload.get("title")
     if not isinstance(title, str) or not title.strip():
         return jsonify({"error": "Judul tugas belum diisi."}), 400
@@ -578,7 +993,11 @@ def add_task():
 
 @app.patch("/tasks/<int:index>")
 def update_task(index):
-    payload = request.get_json(silent=True) or {}
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Perubahan status tugas memerlukan persetujuan server-side."}), 409
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     done = payload.get("done")
     if not isinstance(done, bool):
         return jsonify({"error": "Status tugas harus true atau false."}), 400
@@ -592,7 +1011,11 @@ def update_task(index):
 
 @app.patch("/tasks/<int:index>/priority")
 def update_task_priority(index):
-    payload = request.get_json(silent=True) or {}
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Perubahan prioritas tugas memerlukan persetujuan server-side."}), 409
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     priority = payload.get("priority")
     if priority not in ("tinggi", "sedang", "rendah"):
         return jsonify({"error": "Prioritas harus tinggi, sedang, atau rendah."}), 400
@@ -606,6 +1029,8 @@ def update_task_priority(index):
 
 @app.delete("/tasks/<int:index>")
 def delete_task(index):
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan tugas memerlukan persetujuan server-side."}), 409
     tasks = load_tasks()
     if index < 0 or index >= len(tasks):
         return jsonify({"error": "Tugas tidak ditemukan."}), 404
@@ -621,7 +1046,11 @@ def facts():
 
 @app.post("/facts")
 def add_fact():
-    payload = request.get_json(silent=True) or {}
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penyimpanan fakta memerlukan persetujuan server-side."}), 409
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     fact = payload.get("fact")
     if not isinstance(fact, str) or not fact.strip():
         return jsonify({"error": "Catatan belum diisi."}), 400
@@ -635,12 +1064,16 @@ def add_fact():
 
 @app.delete("/facts")
 def clear_facts():
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan semua fakta belum tersedia melalui approval; tidak ada perubahan."}), 409
     save_facts([])
     return jsonify({"status": "cleared"})
 
 
 @app.delete("/facts/<int:index>")
 def delete_fact(index):
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan fakta memerlukan persetujuan server-side."}), 409
     facts = load_facts()
     if index < 0 or index >= len(facts):
         return jsonify({"error": "Catatan tidak ditemukan."}), 404
@@ -651,11 +1084,13 @@ def delete_fact(index):
 
 @app.post("/chat")
 def chat():
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
-
-    payload = request.get_json(silent=True) or {}
     user_message = payload.get("message")
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
@@ -692,9 +1127,13 @@ def chat():
             return jsonify({"error": f"Groq API menolak permintaan (HTTP {response.status_code}). Periksa model, kuota, dan API key."}), 502
         data = response.json()
         reply = data["choices"][0]["message"]["content"]
-        conversation.append({"role": "assistant", "content": reply})
-        save_memory(conversation)
-        return jsonify({"reply": reply, "memory_suggestion": detect_memory_candidate(user_message)})
+        append_chat_exchange(user_message, reply)
+        agent_decision = classify_request(user_message)
+        return jsonify({
+            "reply": reply,
+            "memory_suggestion": detect_memory_candidate(user_message),
+            "agent_decision": agent_decision,
+        })
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):

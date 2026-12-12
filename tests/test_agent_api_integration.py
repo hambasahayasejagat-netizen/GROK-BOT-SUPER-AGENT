@@ -7,6 +7,33 @@ class AgentApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
 
+    def test_task_approval_fails_closed_when_dashboard_auth_is_disabled(self):
+        self.assertFalse(app.config.get("DASHBOARD_AUTH_ENABLED"))
+        response = self.client.post(
+            "/approvals/tasks", json={"title": "Harus ditolak", "deadline": ""}
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["status"] if "status" in response.get_json() else None, None)
+        fact_create = self.client.post(
+            "/approvals/facts/create", json={"fact": "Tidak boleh dibuat"}
+        )
+        self.assertEqual(fact_create.status_code, 503)
+        fact_delete = self.client.post(
+            "/approvals/facts/delete", json={"index": 0}
+        )
+        self.assertEqual(fact_delete.status_code, 503)
+        history_clear = self.client.post("/approvals/history/clear", json={})
+        self.assertEqual(history_clear.status_code, 503)
+        for action, payload in (
+            ("status", {"index": 0, "done": True}),
+            ("priority", {"index": 0, "priority": "tinggi"}),
+            ("delete", {"index": 0}),
+        ):
+            response = self.client.post(
+                f"/approvals/tasks/{action}", json=payload
+            )
+            self.assertEqual(response.status_code, 503)
+
     def test_status_endpoint_is_registered(self):
         response = self.client.get("/agent/status")
         self.assertEqual(response.status_code, 200)
