@@ -135,6 +135,34 @@ class LocalApprovalTests(unittest.TestCase):
         read.assert_called_once()
         self.assertEqual(read.call_args.args[1], "agent_core.py")
 
+    def test_target_directory_swap_after_open_does_not_change_approved_target(self):
+        from contextlib import contextmanager
+
+        moved = self.root.parent / (self.root.name + "-moved")
+        real_lock = bridge_update._file_lock_at
+
+        @contextmanager
+        def swap_directory_after_fd_open(dir_fd, name):
+            self.root.rename(moved)
+            self.root.mkdir()
+            (self.root / "agent_core.py").write_text("VALUE = 999\\n", encoding="utf-8")
+            with real_lock(dir_fd, name):
+                yield
+
+        with patch.object(bridge_update, "_file_lock_at", side_effect=swap_directory_after_fd_open), \\
+             patch.object(bridge_approval, "grant") as grant:
+            result = bridge_local_approve.prepare_approval(
+                "task-local", "agent_core.py", self.replacement, self.phrase()
+            )
+
+        self.assertEqual(result["old_sha256"], self.old_hash)
+        self.assertEqual(result["new_sha256"], self.new_hash)
+        grant.assert_called_once_with(
+            "task-local", "agent_core.py", self.old_hash, self.new_hash
+        )
+        self.assertEqual((moved / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 1\\n")
+        self.assertEqual((self.root / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 999\\n")
+
     def test_confirmation_binds_old_and_new_hashes_at_prompt_time(self):
         phrase = self.phrase()
         self.target.write_text("VALUE = 9\n", encoding="utf-8")
