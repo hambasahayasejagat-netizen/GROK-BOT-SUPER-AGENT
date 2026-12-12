@@ -21,3 +21,12 @@ tasks.tmp
 # Private RollerCoin screenshots and local analysis history
 game_vision/
 screenshots/
+
+# Android companion build output and local IDE settings
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
