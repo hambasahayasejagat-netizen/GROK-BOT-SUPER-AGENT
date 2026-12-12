@@ -206,16 +206,16 @@ class BridgeDependencyTests(unittest.TestCase):
         original = b"VALUE = 1\n"
         replacement = b"VALUE = 2\n"
         target.write_bytes(original)
-        real_atomic_write = bridge_update._atomic_write
+        real_atomic_write = bridge_update._atomic_write_at
         calls = []
 
-        def replace_then_fail(path, data, mode):
-            real_atomic_write(path, data, mode)
+        def replace_then_fail(dir_fd, name, data, mode):
+            real_atomic_write(dir_fd, name, data, mode)
             calls.append(1)
             if len(calls) == 1:
                 raise OSError("simulated durability error after replace")
 
-        with patch.object(bridge_update, "_atomic_write", side_effect=replace_then_fail):
+        with patch.object(bridge_update, "_atomic_write_at", side_effect=replace_then_fail):
             with self.assertRaises(OSError):
                 bridge_update.apply_update(
                     "agent_core.py",
@@ -235,7 +235,7 @@ class BridgeDependencyTests(unittest.TestCase):
         def tracked_fsync(fd):
             fsync_calls.append(fd)
             return real_fsync(fd)
-        def inspect_then_fail(path, data, mode):
+        def inspect_then_fail(dir_fd, name, data, mode):
             backups = list(self.root.glob("agent_core.py.bak.*"))
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_bytes(), original)
@@ -243,7 +243,7 @@ class BridgeDependencyTests(unittest.TestCase):
             self.assertGreaterEqual(len(fsync_calls), 2)
             raise OSError("simulated stop before replacement")
         with patch.object(bridge_update.os, "fsync", side_effect=tracked_fsync):
-            with patch.object(bridge_update, "_atomic_write", side_effect=inspect_then_fail):
+            with patch.object(bridge_update, "_atomic_write_at", side_effect=inspect_then_fail):
                 with self.assertRaisesRegex(OSError, "simulated stop"):
                     bridge_update.apply_update(
                         "agent_core.py",
