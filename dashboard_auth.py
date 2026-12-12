@@ -7,6 +7,9 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
+import time
+from collections import deque
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -17,6 +20,10 @@ MIN_ITERATIONS = 600_000
 MAX_ITERATIONS = 2_000_000
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 AUTH_ENDPOINTS = frozenset({"dashboard_login"})
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
+_LOGIN_FAILURES = {}
+_LOGIN_FAILURES_LOCK = threading.Lock()
 
 
 class DashboardAuthError(ValueError):
@@ -96,6 +103,36 @@ def _valid_verifier(verifier):
         return False
 
 
+def _login_is_limited(client_key):
+    now = time.monotonic()
+    with _LOGIN_FAILURES_LOCK:
+        attempts = _LOGIN_FAILURES.setdefault(client_key, deque())
+        while attempts and now - attempts[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
+            attempts.popleft()
+        return len(attempts) >= LOGIN_FAILURE_LIMIT
+
+
+def _record_login_failure(client_key):
+    now = time.monotonic()
+    with _LOGIN_FAILURES_LOCK:
+        attempts = _LOGIN_FAILURES.setdefault(client_key, deque())
+        while attempts and now - attempts[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
+            attempts.popleft()
+        attempts.append(now)
+        if len(_LOGIN_FAILURES) > 128:
+            for key in list(_LOGIN_FAILURES):
+                values = _LOGIN_FAILURES[key]
+                while values and now - values[0] >= LOGIN_FAILURE_WINDOW_SECONDS:
+                    values.popleft()
+                if not values:
+                    _LOGIN_FAILURES.pop(key, None)
+
+
+def _clear_login_failures(client_key):
+    with _LOGIN_FAILURES_LOCK:
+        _LOGIN_FAILURES.pop(client_key, None)
+
+
 def install_dashboard_security(app):
     """Install auth guards. Requires local DASHBOARD_PASSWORD_HASH and
     DASHBOARD_SESSION_SECRET; neither value belongs in source control.
@@ -137,9 +174,16 @@ document.getElementById('login').addEventListener('submit',async e=>{
             return login_html
         if not _loopback_host(request.host) or not _same_origin():
             return jsonify({"error": "Permintaan login ditolak."}), 403
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            payload = {}
+        client_key = request.remote_addr or "loopback"
+        if _login_is_limited(client_key):
+            return jsonify({"error": "Terlalu banyak percobaan login. Coba lagi setelah 15 menit."}), 429, {"Retry-After": str(LOGIN_FAILURE_WINDOW_SECONDS)}
         if not verify_password(payload.get("password"), password_hash):
+            _record_login_failure(client_key)
             return jsonify({"error": "Kata sandi tidak cocok."}), 401
+        _clear_login_failures(client_key)
         session.clear()
         session["authenticated"] = True
         session["csrf_token"] = secrets.token_urlsafe(32)
