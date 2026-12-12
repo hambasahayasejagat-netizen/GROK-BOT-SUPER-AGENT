@@ -165,7 +165,7 @@ async function mutateFact(action,payload,confirmation){
   });
   const pending=await requested.json();
   if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan catatan');
-  if(!confirm(confirmation+'\\n\\n'+pending.payload.fact)){
+  if(!confirm(confirmation+'\n\n'+pending.payload.fact)){
     throw new Error('Persetujuan dibatalkan. Tidak ada perubahan yang disimpan.');
   }
   const confirmed=await fetch('/approvals/facts/'+action+'/'+encodeURIComponent(pending.operation_id)+'/confirm',{
