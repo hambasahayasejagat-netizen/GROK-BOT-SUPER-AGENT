@@ -34,7 +34,9 @@ def check_module(module_name, display_name=None):
 
 
 def check_filesystem():
-    required = (os.open, os.replace)
+    # os.replace exposes src_dir_fd/dst_dir_fd on supported Python builds,
+    # but is not consistently listed in os.supports_dir_fd across versions.
+    required = (os.open,)
     missing = [fn.__name__ for fn in required if fn not in os.supports_dir_fd]
     if missing:
         raise RuntimeError("dir_fd unsupported for: " + ", ".join(missing))
