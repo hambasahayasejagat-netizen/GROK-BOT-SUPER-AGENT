@@ -23,6 +23,8 @@ jobs:
         run: python -m py_compile approval_security.py dashboard_auth.py dashboard_auth_setup.py agent_core.py agent_api.py app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py termux_preflight_stage68C.py
       - name: Test Flask JSON object validation
         run: python -m unittest discover -s tests -p 'test_app_json_validation.py'
+      - name: Test Agent Core chat classification
+        run: python -m unittest discover -s tests -p 'test_chat_agent_classification.py'
       - name: Test Agent Core Flask API integration
         run: python -m unittest discover -s tests -p 'test_agent_api_integration.py'
       - name: Test Stage68C report recovery
