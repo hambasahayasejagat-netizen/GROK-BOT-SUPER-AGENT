@@ -51,6 +51,7 @@ def search_context(query, api_key, country="ID", search_lang="id"):
                 "include_fetch_metadata": "true",
             },
             timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
         )
     except requests.RequestException as exc:
         raise BraveSearchError("Brave Search request failed.") from exc
