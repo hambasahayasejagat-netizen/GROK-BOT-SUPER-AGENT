@@ -493,8 +493,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             def append_exchange(user_message, assistant_reply):
                 try:
                     barrier.wait(timeout=10)
-                    with patch.object(self.dashboard, "MEMORY_FILE", memory_path):
-                        self.dashboard.append_chat_exchange(user_message, assistant_reply)
+                    self.dashboard.append_chat_exchange(user_message, assistant_reply)
                 except Exception as exc:
                     errors.append(exc)
 
@@ -508,10 +507,11 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     args=("Pesan B", "Jawaban B"),
                 ),
             ]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join(timeout=15)
+            with patch.object(self.dashboard, "MEMORY_FILE", memory_path):
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=15)
 
             self.assertTrue(all(not thread.is_alive() for thread in threads))
             self.assertEqual(errors, [])
