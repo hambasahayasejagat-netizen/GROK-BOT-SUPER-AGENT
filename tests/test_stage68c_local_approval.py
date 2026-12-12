@@ -122,15 +122,18 @@ class LocalApprovalTests(unittest.TestCase):
             "task-local", "agent_core.py", self.old_hash, self.new_hash
         ))
 
-    def test_local_approval_uses_same_per_file_lock_as_updates(self):
-        real_lock = bridge_update._file_lock
-        with patch.object(bridge_update, "_file_lock", wraps=real_lock) as lock:
+    def test_local_approval_uses_directory_fd_lock_and_target_read(self):
+        real_lock = bridge_update._file_lock_at
+        real_read = bridge_update._read_regular_at
+        with patch.object(bridge_update, "_file_lock_at", wraps=real_lock) as lock, \\
+             patch.object(bridge_update, "_read_regular_at", wraps=real_read) as read:
             bridge_local_approve.prepare_approval(
                 "task-local", "agent_core.py", self.replacement, self.phrase()
             )
-        lock.assert_called_once_with(
-            self.root / ".agent_core.py.bridge-update.lock"
-        )
+        lock.assert_called_once()
+        self.assertEqual(lock.call_args.args[1], ".agent_core.py.bridge-update.lock")
+        read.assert_called_once()
+        self.assertEqual(read.call_args.args[1], "agent_core.py")
 
     def test_confirmation_binds_old_and_new_hashes_at_prompt_time(self):
         phrase = self.phrase()
