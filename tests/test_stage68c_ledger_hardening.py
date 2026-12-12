@@ -159,6 +159,15 @@ class LedgerLockHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Record ledger"):
                 ledger.get(path, 1)
 
+    def test_begin_rejects_task_id_reuse_across_distinct_comments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            ledger.begin(path, 1001, "reused-task", "apply_update")
+            with self.assertRaisesRegex(ValueError, "komentar GitHub lain"):
+                ledger.begin(path, 1002, "reused-task", "apply_update")
+            self.assertIsNone(ledger.get(path, 1002))
+            self.assertEqual(ledger.get(path, 1001)["task_id"], "reused-task")
+
     def test_begin_rejects_oversized_task_and_action_ids(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
