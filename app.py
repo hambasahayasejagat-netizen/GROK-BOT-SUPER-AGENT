@@ -18,6 +18,7 @@ from agent_core import classify_request
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
+app.config["DASHBOARD_AUTH_ENABLED"] = os.getenv("DASHBOARD_AUTH_ENABLED") == "1"
 app.register_blueprint(agent_api)
 
 
@@ -94,13 +95,14 @@ PAGE = r"""
 </main>
 <script>
 const originalFetch = window.fetch.bind(window);
+const dashboardAuthEnabled = {{ dashboard_auth_enabled|tojson }};
 let dashboardCsrfToken = null;
 window.fetch = async function(input, init = {}) {
   const requestUrl = typeof input === "string" ? input : input.url;
   const method = String(init.method || (typeof input !== "string" && input.method) || "GET").toUpperCase();
   const isLogin = new URL(requestUrl, location.href).pathname === "/auth/login";
   const options = {...init, credentials: "same-origin"};
-  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isLogin) {
+  if (dashboardAuthEnabled && !["GET", "HEAD", "OPTIONS"].includes(method) && !isLogin) {
     if (!dashboardCsrfToken) {
       const tokenResponse = await originalFetch("/auth/csrf", {credentials:"same-origin"});
       if (!tokenResponse.ok) { location.replace("/auth/login"); throw new Error("Sesi berakhir. Silakan login kembali."); }
@@ -536,7 +538,7 @@ def save_memory(messages):
 
 @app.get("/")
 def home():
-    return render_template_string(PAGE)
+    return render_template_string(PAGE, dashboard_auth_enabled=app.config["DASHBOARD_AUTH_ENABLED"])
 
 
 @app.get("/health")
