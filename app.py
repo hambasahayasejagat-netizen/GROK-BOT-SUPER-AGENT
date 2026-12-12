@@ -620,6 +620,17 @@ def save_memory(messages):
         temp_file.replace(MEMORY_FILE)
 
 
+def append_chat_exchange(user_message, assistant_reply):
+    """Append one complete chat exchange atomically against concurrent replies."""
+    with MEMORY_LOCK:
+        messages = load_memory()
+        messages.extend([
+            {"role": "user", "content": user_message},
+            {"role": "assistant", "content": assistant_reply},
+        ])
+        save_memory(messages)
+
+
 @app.get("/")
 def home():
     return render_template_string(PAGE, dashboard_auth_enabled=app.config["DASHBOARD_AUTH_ENABLED"])
@@ -1116,8 +1127,7 @@ def chat():
             return jsonify({"error": f"Groq API menolak permintaan (HTTP {response.status_code}). Periksa model, kuota, dan API key."}), 502
         data = response.json()
         reply = data["choices"][0]["message"]["content"]
-        conversation.append({"role": "assistant", "content": reply})
-        save_memory(conversation)
+        append_chat_exchange(user_message, reply)
         agent_decision = classify_request(user_message)
         return jsonify({
             "reply": reply,
