@@ -284,6 +284,7 @@ public final class ScreenCaptureService extends Service {
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
             connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
             connection.setFixedLengthStreamingMode(jpeg.length);
             connection.setRequestProperty("Content-Type", "image/jpeg");
             connection.setRequestProperty("X-Game-Vision-Token", pairingToken);
