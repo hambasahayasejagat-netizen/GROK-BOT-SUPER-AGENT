@@ -252,7 +252,7 @@ async function requestTaskMutation(action,payload,confirmation){
   });
   const pending=await requested.json();
   if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
-  const detail=confirmation+'\\n\\n'+pending.payload.task.title;
+  let detail=confirmation+'\\n\\n'+pending.payload.task.title;
   if(action==='status') detail+='\\nStatus baru: '+(pending.payload.done?'Selesai':'Belum selesai');
   if(action==='priority') detail+='\\nPrioritas baru: '+pending.payload.priority;
   if(!confirm(detail)) throw new Error('Persetujuan dibatalkan. Tidak ada perubahan yang disimpan.');
