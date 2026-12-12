@@ -3,6 +3,7 @@ import ast
 import base64
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,7 @@ def load_handle(root):
         "hashlib": hashlib,
         "base64": base64,
         "json": json,
+        "re": re,
         "bridge_update": bridge_update,
         "bridge_approval": bridge_approval,
         "bridge_task_ledger": bridge_task_ledger,
