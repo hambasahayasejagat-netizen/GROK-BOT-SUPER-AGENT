@@ -13,6 +13,7 @@ from game_vision_service import (
     GameVisionError,
     GameVisionStoreError,
     append_analysis_history,
+    clear_live_frame,
     encode_screenshot_for_vision,
     list_screenshots,
     load_analysis_history,
@@ -102,6 +103,30 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(frame_dir.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(get_live_frame_info(path)["size"], len(jpeg))
+
+    def test_clear_live_frame_removes_only_local_frame_and_is_idempotent(self):
+        from game_vision_service import save_live_frame
+        live_dir = self.root / "game_vision" / "live"
+        frame = save_live_frame(image_bytes("JPEG"), live_dir)
+        self.assertTrue(clear_live_frame(frame))
+        self.assertFalse(frame.exists())
+        self.assertFalse(clear_live_frame(frame))
+
+    def test_clear_live_frame_rejects_symlinked_parent_without_touching_target(self):
+        external_root = self.root / "external"
+        external_live = external_root / "live"
+        external_live.mkdir(parents=True)
+        outside_frame = external_live / "latest.jpg"
+        original = image_bytes("JPEG")
+        outside_frame.write_bytes(original)
+        game_vision = self.root / "game_vision"
+        try:
+            game_vision.symlink_to(external_root, target_is_directory=True)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        with self.assertRaises(GameVisionError):
+            clear_live_frame(game_vision / "live" / "latest.jpg")
+        self.assertEqual(outside_frame.read_bytes(), original)
 
     def test_live_frame_rejects_png_and_oversized_payloads(self):
         from game_vision_service import MAX_LIVE_FRAME_SIZE, save_live_frame
