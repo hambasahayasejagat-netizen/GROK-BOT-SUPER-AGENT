@@ -112,7 +112,8 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         page = self.dashboard.PAGE
         self.assertIn("X-CSRF-Token", page)
         self.assertIn("async function logoutDashboard", page)
-        self.assertIn("DASHBOARD_AUTH_ENABLED", open(self.dashboard.__file__, encoding="utf-8").read())
+        with open(self.dashboard.__file__, encoding="utf-8") as app_source:
+            self.assertIn("DASHBOARD_AUTH_ENABLED", app_source.read())
 
 
 if __name__ == "__main__":
