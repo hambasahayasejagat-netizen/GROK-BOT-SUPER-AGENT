@@ -219,6 +219,11 @@ def begin(path, comment_id, task_id, action):
         data = _load(path)
         old = data["records"].get(key)
 
+        # A task ID is globally unique across comments, preventing cross-comment replay.
+        for existing_key, existing_record in data["records"].items():
+            if existing_key != key and existing_record.get("task_id") == task_id:
+                raise ValueError("ID tugas sudah terikat ke komentar GitHub lain")
+
         if old is not None:
             if old["task_id"] != task_id or old["action"] != action:
                 raise ValueError("ID komentar sudah terikat ke tugas lain")
