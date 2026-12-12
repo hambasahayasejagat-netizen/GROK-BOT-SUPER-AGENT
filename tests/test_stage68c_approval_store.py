@@ -8,6 +8,15 @@ import bridge_approval
 
 
 class ApprovalStoreHardeningTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "FIFO tidak didukung")
+    def test_approval_fifo_is_rejected_without_blocking(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "approvals.json"
+            os.mkfifo(path)
+            with self.assertRaisesRegex(RuntimeError, "bukan file biasa"):
+                bridge_approval._load(path)
+
     def _load_raw(self, raw):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "approvals.json"
