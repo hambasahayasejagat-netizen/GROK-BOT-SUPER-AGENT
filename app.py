@@ -1302,6 +1302,10 @@ def chat():
         relevant_knowledge = search_insights(user_message, limit=3)
     except KnowledgeStoreError:
         relevant_knowledge = []
+    try:
+        recent_game_vision = load_analysis_history(GAME_VISION_HISTORY_FILE, limit=2)
+    except GameVisionStoreError:
+        recent_game_vision = []
     safe_messages = build_chat_messages(
         user_message=user_message,
         agent_plan=agent_plan,
@@ -1310,6 +1314,7 @@ def chat():
         pending_tasks=pending_tasks,
         system_prompt=SYSTEM_PROMPT,
         relevant_knowledge=relevant_knowledge,
+        recent_game_vision=recent_game_vision,
     )
 
     try:
