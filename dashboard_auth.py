@@ -138,6 +138,10 @@ def _reserve_login_attempt(client_key):
     connection = _rate_limit_database()
     try:
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "DELETE FROM login_rate_limits WHERE window_started < ?",
+            (now - LOGIN_FAILURE_WINDOW_SECONDS,),
+        )
         row = connection.execute(
             "SELECT window_started, attempts FROM login_rate_limits WHERE client_key = ?",
             (client_key,),
