@@ -16,6 +16,7 @@ This document describes the integrated feature branch architecture. It is not a 
 - `services/task_store.py`: task JSON persistence and normalization.
 - `knowledge_store.py`: local source-attributed knowledge storage, deduplication, bounded retrieval, and credential filtering.
 - `game_vision_service.py`: private local screenshot validation/storage, safe image resizing for manual Groq vision requests, and bounded local analysis history.
+- `android-companion/`: native Java MediaProjection client with a visible foreground service, loopback-only frame transport, and no input/game automation.
 - `dashboard_auth.py`, `dashboard_auth_setup.py`, and `approval_security.py`: opt-in dashboard authentication, session/CSRF protections, and server-side approval primitives.
 - Bridge modules and Stage68 candidate files: GitHub/Termux bridge, update approval, ledger, and recovery. Candidate files are not necessarily active runtime modules unless imported by the entrypoint.
 
