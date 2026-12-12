@@ -17,3 +17,5 @@ tasks.tmp
 /instance/dashboard_auth.sqlite3*
 /.dashboard-auth.env
 /.dashboard-auth.env.*.tmp
+knowledge_base.json
+knowledge_base.tmp
