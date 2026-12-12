@@ -273,7 +273,7 @@ document.getElementById('login').addEventListener('submit',async e=>{
         if request.endpoint == "health" or request.endpoint in AUTH_ENDPOINTS:
             return None
         # The companion has no browser session; this endpoint is independently
-        # authenticated by a short-lived, one-time pairing token in the route.
+        # authenticated by a short-lived pairing-session token in the route.
         if request.endpoint == "game_vision_live_frame":
             return None
         if not session.get("authenticated"):
