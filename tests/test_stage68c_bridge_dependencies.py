@@ -29,27 +29,27 @@ class BridgeDependencyTests(unittest.TestCase):
     def test_approval_is_single_use_and_bound_to_exact_hashes(self):
         old_hash = "1" * 64
         new_hash = "2" * 64
-        bridge_approval.grant("task-1", "agent_core.py", old_hash, new_hash)
-        self.assertFalse(bridge_approval.consume("task-1", "agent_core.py", old_hash, "3" * 64))
-        self.assertTrue(bridge_approval.consume("task-1", "agent_core.py", old_hash, new_hash))
-        self.assertFalse(bridge_approval.consume("task-1", "agent_core.py", old_hash, new_hash))
+        bridge_approval.grant("task-1", 1001, "agent_core.py", old_hash, new_hash)
+        self.assertFalse(bridge_approval.consume("task-1", 1001, "agent_core.py", old_hash, "3" * 64))
+        self.assertTrue(bridge_approval.consume("task-1", 1001, "agent_core.py", old_hash, new_hash))
+        self.assertFalse(bridge_approval.consume("task-1", 1001, "agent_core.py", old_hash, new_hash))
 
     def test_expired_approval_is_rejected(self):
         old_hash, new_hash = "a" * 64, "b" * 64
         with patch.object(bridge_approval.time, "time", return_value=1000):
-            bridge_approval.grant("task-exp", "agent_core.py", old_hash, new_hash)
+            bridge_approval.grant("task-exp", 1002, "agent_core.py", old_hash, new_hash)
         with patch.object(bridge_approval.time, "time", return_value=1301):
-            self.assertFalse(bridge_approval.consume("task-exp", "agent_core.py", old_hash, new_hash))
+            self.assertFalse(bridge_approval.consume("task-exp", 1002, "agent_core.py", old_hash, new_hash))
 
     def test_concurrent_consumers_can_only_consume_once(self):
         old_hash, new_hash = "c" * 64, "d" * 64
-        bridge_approval.grant("task-race", "agent_core.py", old_hash, new_hash)
+        bridge_approval.grant("task-race", 1003, "agent_core.py", old_hash, new_hash)
         barrier = threading.Barrier(3)
         results = []
 
         def worker():
             barrier.wait()
-            results.append(bridge_approval.consume("task-race", "agent_core.py", old_hash, new_hash))
+            results.append(bridge_approval.consume("task-race", 1003, "agent_core.py", old_hash, new_hash))
 
         workers = [threading.Thread(target=worker) for _ in range(2)]
         for worker_thread in workers:
@@ -60,7 +60,7 @@ class BridgeDependencyTests(unittest.TestCase):
         self.assertEqual(sorted(results), [False, True])
 
     def test_approval_store_has_private_permissions(self):
-        bridge_approval.grant("task-mode", "agent_core.py", "e" * 64, "f" * 64)
+        bridge_approval.grant("task-mode", 1004, "agent_core.py", "e" * 64, "f" * 64)
         mode = stat.S_IMODE((self.root / bridge_approval.STORE).stat().st_mode)
         self.assertEqual(mode, 0o600)
 
@@ -71,7 +71,7 @@ class BridgeDependencyTests(unittest.TestCase):
             (self.root / bridge_approval.STORE).symlink_to(outside)
             with self.assertRaises(OSError):
                 bridge_approval.grant(
-                    "task-symlink-store", "agent_core.py", "a" * 64, "b" * 64
+                    "task-symlink-store", 1005, "agent_core.py", "a" * 64, "b" * 64
                 )
         finally:
             outside.unlink(missing_ok=True)
@@ -83,7 +83,7 @@ class BridgeDependencyTests(unittest.TestCase):
             (self.root / bridge_approval.LOCK).symlink_to(outside)
             with self.assertRaises(OSError):
                 bridge_approval.grant(
-                    "task-symlink-lock", "agent_core.py", "c" * 64, "d" * 64
+                    "task-symlink-lock", 1006, "agent_core.py", "c" * 64, "d" * 64
                 )
         finally:
             outside.unlink(missing_ok=True)
@@ -92,7 +92,7 @@ class BridgeDependencyTests(unittest.TestCase):
         (self.root / bridge_approval.STORE).write_bytes(b" " * 256_001)
         with self.assertRaises(RuntimeError):
             bridge_approval.grant(
-                "task-large-store", "agent_core.py", "e" * 64, "f" * 64
+                "task-large-store", 1007, "agent_core.py", "e" * 64, "f" * 64
             )
 
     def test_update_checks_old_hash_and_creates_verified_backup(self):
