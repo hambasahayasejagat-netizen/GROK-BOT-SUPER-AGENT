@@ -26,5 +26,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_stage68c_*.py'
       - name: Test server-side approval primitives
         run: python -m unittest discover -s tests -p 'test_approval_security.py'
-      - name: Test dashboard authentication and CSRF\n        run: python -m unittest discover -s tests -p 'test_dashboard_auth.py'\n      - name: Run non-destructive runtime preflight
+      - name: Test dashboard authentication and CSRF
+        run: python -m unittest discover -s tests -p 'test_dashboard_auth.py'
+      - name: Run non-destructive runtime preflight
         run: python termux_preflight_stage68C.py
