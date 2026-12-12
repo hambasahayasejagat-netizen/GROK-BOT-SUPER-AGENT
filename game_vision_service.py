@@ -231,10 +231,12 @@ def _read_history(path):
     return data[-MAX_GAME_HISTORY:]
 
 
-def load_analysis_history(history_file=None):
+def load_analysis_history(history_file=None, limit=MAX_GAME_HISTORY):
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_GAME_HISTORY:
+        raise ValueError("History limit must be an integer from 1 to MAX_GAME_HISTORY.")
     target = Path(history_file or HISTORY_FILE)
     with _LOCK:
-        return list(reversed(_read_history(target)))
+        return list(reversed(_read_history(target)))[:limit]
 
 
 def append_analysis_history(entry, history_file=None):
