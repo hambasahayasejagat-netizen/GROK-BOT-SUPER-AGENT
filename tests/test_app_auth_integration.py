@@ -453,6 +453,8 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 for title in ("Concurrent A", "Concurrent B")
             ]
             barrier = threading.Barrier(2)
+            outcomes = []
+            outcomes_lock = threading.Lock()
 
             def confirm(item):
                 client = self.dashboard.app.test_client()
@@ -473,6 +475,8 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     headers={"Origin": "http://127.0.0.1", "X-CSRF-Token": token},
                     base_url="http://127.0.0.1",
                 )
+                with outcomes_lock:
+                    outcomes.append(response.status_code)
                 return response.status_code
 
             with patch.object(self.dashboard, "TASKS_FILE", tasks_path), patch.object(
@@ -486,6 +490,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertTrue(all(not thread.is_alive() for thread in threads))
                 # Both requests are submitted simultaneously; only one can use slot 200.
                 self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 200)
+                self.assertEqual(sorted(outcomes), [200, 400])
 
 
 if __name__ == "__main__":
