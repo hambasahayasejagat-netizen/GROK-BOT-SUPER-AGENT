@@ -6,6 +6,7 @@ directory. It does not read secrets, contact GitHub, or modify project files.
 """
 import fcntl
 import importlib
+from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 import platform
@@ -28,9 +29,13 @@ def check(name, operation):
 
 
 def check_module(module_name, display_name=None):
-    module = importlib.import_module(module_name)
-    version = getattr(module, "__version__", "available")
-    return f"{display_name or module_name}: {version}"
+    importlib.import_module(module_name)
+    package_name = display_name or module_name
+    try:
+        installed_version = version(package_name)
+    except PackageNotFoundError:
+        installed_version = "available"
+    return f"{package_name}: {installed_version}"
 
 
 def check_filesystem():
