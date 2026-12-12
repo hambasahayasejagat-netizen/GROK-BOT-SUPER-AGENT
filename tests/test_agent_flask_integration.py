@@ -63,14 +63,25 @@ class AgentFlaskIntegrationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
     @patch("app.requests.post", return_value=FakeGroqResponse())
-    def test_chat_marks_wager_request_as_blocked_without_execution(self, mocked_post):
+    def test_chat_blocks_wager_before_external_model_call(self, mocked_post):
         response = self.client.post("/chat", json={"message": "Tolong pasang taruhan otomatis"})
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         payload = response.get_json()
         self.assertEqual(payload["agent_plan"]["decision"]["action"], "wager.place")
         self.assertEqual(payload["agent_plan"]["decision"]["status"], "blocked")
         self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
-        mocked_post.assert_called_once()
+        mocked_post.assert_not_called()
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("app.requests.post", return_value=FakeGroqResponse())
+    def test_chat_requires_approval_before_external_model_call(self, mocked_post):
+        response = self.client.post("/chat", json={"message": "Tolong klik tombol di layar"})
+        self.assertEqual(response.status_code, 409)
+        payload = response.get_json()
+        self.assertEqual(payload["agent_plan"]["decision"]["action"], "android.control")
+        self.assertEqual(payload["agent_plan"]["decision"]["status"], "approval_required")
+        self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
+        mocked_post.assert_not_called()
 
 
 if __name__ == "__main__":
