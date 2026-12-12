@@ -26,8 +26,15 @@ def complete_chat(messages, api_key, model, endpoint):
             "max_tokens": 1200,
         },
         timeout=60,
+        allow_redirects=False,
     )
-    if response.status_code >= 400:
+    if not 200 <= response.status_code < 300:
         raise GroqHTTPError(response.status_code)
-    data = response.json()
-    return data["choices"][0]["message"]["content"]
+    try:
+        data = response.json()
+        content = data["choices"][0]["message"]["content"]
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        raise ValueError("Groq API returned a malformed chat response.") from exc
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Groq API returned empty or invalid chat content.")
+    return content.strip()
