@@ -14,6 +14,14 @@ class AgentApiIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json()["status"] if "status" in response.get_json() else None, None)
+        fact_create = self.client.post(
+            "/approvals/facts/create", json={"fact": "Tidak boleh dibuat"}
+        )
+        self.assertEqual(fact_create.status_code, 503)
+        fact_delete = self.client.post(
+            "/approvals/facts/delete", json={"index": 0}
+        )
+        self.assertEqual(fact_delete.status_code, 503)
 
     def test_status_endpoint_is_registered(self):
         response = self.client.get("/agent/status")
