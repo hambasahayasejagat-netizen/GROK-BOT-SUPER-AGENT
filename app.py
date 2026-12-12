@@ -1105,7 +1105,9 @@ def chat():
         return jsonify({"error": f"Groq API menolak permintaan (HTTP {exc.status_code}). Periksa model, kuota, dan API key."}), 502
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
-    except (requests.RequestException, ValueError, K
+    except (requests.RequestException, ValueError, KeyError, IndexError):
+        return jsonify({"error": "Tidak dapat memproses respons Groq saat ini."}), 502
+
 
 @app.post("/research")
 def research():
@@ -1200,8 +1202,6 @@ def research():
         return jsonify({"error": "Waktu tunggu riset habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
         return jsonify({"error": "Riset tidak dapat diproses saat ini."}), 502
-
-
 
 # Opt-in only: generate local secrets before setting DASHBOARD_AUTH_ENABLED=1.
 # Fail closed if enabled without valid local configuration.
