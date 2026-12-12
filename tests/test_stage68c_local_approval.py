@@ -94,20 +94,20 @@ class LocalApprovalTests(unittest.TestCase):
 
     def test_exact_local_confirmation_grants_one_exact_single_use_approval(self):
         result = bridge_local_approve.prepare_approval(
-            "task-local", "agent_core.py", self.replacement, self.phrase()
+            "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
         )
         self.assertEqual(result["old_sha256"], self.old_hash)
         self.assertEqual(result["new_sha256"], self.new_hash)
         self.assertTrue(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
         self.assertFalse(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
 
     def test_approval_cannot_be_consumed_for_another_task_or_file_or_hash(self):
         bridge_local_approve.prepare_approval(
-            "task-local", "agent_core.py", self.replacement, self.phrase()
+            "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
         )
         self.assertFalse(bridge_approval.consume(
             "other-task", 12345, "agent_core.py", self.old_hash, self.new_hash
@@ -119,7 +119,7 @@ class LocalApprovalTests(unittest.TestCase):
             "task-local", 12345, "agent_core.py", self.old_hash, "f" * 64
         ))
         self.assertTrue(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
 
     def test_local_approval_uses_directory_fd_lock_and_target_read(self):
@@ -128,7 +128,7 @@ class LocalApprovalTests(unittest.TestCase):
         with patch.object(bridge_update, "_file_lock_at", wraps=real_lock) as lock:
             with patch.object(bridge_update, "_read_regular_at", wraps=real_read) as read:
                 bridge_local_approve.prepare_approval(
-                    "task-local", "agent_core.py", self.replacement, self.phrase()
+                    "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
                 )
         lock.assert_called_once()
         self.assertEqual(lock.call_args.args[1], ".agent_core.py.bridge-update.lock")
@@ -152,7 +152,7 @@ class LocalApprovalTests(unittest.TestCase):
         with patch.object(bridge_update, "_file_lock_at", side_effect=swap_directory_after_fd_open):
             with patch.object(bridge_approval, "grant") as grant:
                 result = bridge_local_approve.prepare_approval(
-                    "task-local", "agent_core.py", self.replacement, self.phrase()
+                    "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
                 )
 
         self.assertEqual(result["old_sha256"], self.old_hash)
@@ -168,7 +168,7 @@ class LocalApprovalTests(unittest.TestCase):
         self.target.write_text("VALUE = 9\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, phrase
+                "task-local", 12345, "agent_core.py", self.replacement, phrase
             )
         self.assertFalse((self.root / bridge_approval.STORE).exists())
 
@@ -198,7 +198,7 @@ class LocalApprovalTests(unittest.TestCase):
             ])
         self.assertEqual(result, 0)
         self.assertTrue(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
 
 
