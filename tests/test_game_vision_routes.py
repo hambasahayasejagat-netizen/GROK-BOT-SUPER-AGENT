@@ -57,8 +57,9 @@ class GameVisionRouteTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
     def test_analyze_sends_one_selected_image_manually_and_saves_history(self):
-        from game_vision_service import store_screenshots
+        from game_vision_service import list_screenshots, store_screenshots
         names = store_screenshots([(png_bytes(), "one.png"), (png_bytes(), "two.png")], self.screens)
+        expected = list_screenshots(self.screens)[1].name
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
             "app.GAME_VISION_HISTORY_FILE", self.history
         ), patch("app.complete_chat", return_value="Saldo R 0.67; power 58.8 Eh/s.") as complete:
@@ -68,7 +69,8 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(data["status"], "analyzed")
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["offset"], 1)
-        self.assertEqual(data["results"][0]["files"], [data["results"][0]["files"][0]])
+        self.assertEqual(data["results"][0]["files"], [expected])
+        self.assertIn(expected, names)
         self.assertEqual(data["results"][0]["analysis"], "Saldo R 0.67; power 58.8 Eh/s.")
         kwargs = complete.call_args.kwargs
         self.assertEqual(kwargs["model"], "qwen/qwen3.8-27b")
