@@ -36,7 +36,7 @@ def check_module(module_name, display_name=None):
 def check_filesystem():
     # os.replace exposes src_dir_fd/dst_dir_fd on supported Python builds,
     # but is not consistently listed in os.supports_dir_fd across versions.
-    required = (os.open,)
+    required = (os.open, os.unlink)
     missing = [fn.__name__ for fn in required if fn not in os.supports_dir_fd]
     if missing:
         raise RuntimeError("dir_fd unsupported for: " + ", ".join(missing))
@@ -79,6 +79,15 @@ def check_filesystem():
                 dst_dir_fd=root_fd,
             )
             os.fsync(root_fd)
+
+            disposable_fd = os.open(
+                ".unlink-check",
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW,
+                0o600,
+                dir_fd=root_fd,
+            )
+            os.close(disposable_fd)
+            os.unlink(".unlink-check", dir_fd=root_fd)
 
             lock_fd = os.open(
                 ".lock",
