@@ -27,6 +27,14 @@ export GROQ_API_KEY="ISI_KEY_DI_TERMUX"
 GitHub Secret `GROQ_API_KEY` hanya tersedia untuk workflow GitHub Actions yang diberi akses; secret itu tidak otomatis masuk ke Termux.
 
 ## RollerCoin Game Vision
+The dashboard also exposes the initial Android companion pairing protocol:
+- **Buat Kode Pasangan Android** creates a random session token valid for five minutes.
+- The companion will send one JPEG frame per second to the loopback-only Flask endpoint, with a 2 MB frame limit.
+- **Hentikan Observasi** invalidates the pairing token. The last frame remains local.
+- **Analisis Frame Terbaru** is a manual action; no frame is sent to Groq automatically.
+
+The Flask receiver and pairing flow are implemented in the feature branch. The native Android companion client is still a separate build phase and is not yet available to install.
+
 
 - Unggah maksimal 10 screenshot per permintaan; format PNG, JPG/JPEG, atau WebP; maksimal 8 MB per gambar.
 - File asli disimpan lokal di `game_vision/screenshots` dengan nama acak dan izin privat. Folder `game_vision/` dan `screenshots/` diabaikan Git sehingga gambar dan riwayat tidak masuk commit.
