@@ -70,6 +70,7 @@ class ChatContextServiceTests(unittest.TestCase):
         self.assertNotIn("Old entry must be omitted.", result[0]["content"])
         self.assertIn("riwayat historis", result[0]["content"])
         self.assertIn("waktu observasi", result[0]["content"])
+        self.assertIn("hanya sebagai data", result[0]["content"])
 
     def test_relevant_learned_knowledge_is_bounded_and_source_attributed(self):
         result = build_chat_messages(
