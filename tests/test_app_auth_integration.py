@@ -108,6 +108,68 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         self.assertNotEqual(enabled_without_secrets.returncode, 0)
         self.assertIn("DASHBOARD_PASSWORD_HASH", enabled_without_secrets.stderr)
 
+    def test_task_approval_is_session_bound_one_time_and_mutates_only_after_confirm(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            tasks_path = Path(directory) / "tasks.json"
+            tasks_path.write_text("[]", encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            with patch.object(self.dashboard, "TASKS_FILE", tasks_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ):
+                self.assertEqual(self.login().status_code, 200)
+                token = self.csrf()
+                headers = {"Origin": "http://127.0.0.1", "X-CSRF-Token": token}
+                payload = {"title": "Tugas yang perlu disetujui", "deadline": ""}
+                requested = self.client.post(
+                    "/approvals/tasks", json=payload, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(requested.status_code, 202)
+                pending = requested.get_json()
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), [])
+
+                other = self.dashboard.app.test_client()
+                other_login = other.post(
+                    "/auth/login", json={"password": self.password},
+                    headers={"Origin": "http://127.0.0.1"},
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(other_login.status_code, 200)
+                other_token = other.get(
+                    "/auth/csrf", base_url="http://127.0.0.1"
+                ).get_json()["csrf_token"]
+                other_confirm = other.post(
+                    f"/approvals/tasks/{pending['operation_id']}/confirm",
+                    json={"payload": payload},
+                    headers={"Origin": "http://127.0.0.1", "X-CSRF-Token": other_token},
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(other_confirm.status_code, 403)
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), [])
+
+                confirmed = self.client.post(
+                    f"/approvals/tasks/{pending['operation_id']}/confirm",
+                    json={"payload": payload}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(confirmed.status_code, 200)
+                self.assertEqual(confirmed.get_json()["status"], "approved_and_saved")
+                saved = json.loads(tasks_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved[0]["title"], payload["title"])
+
+                replay = self.client.post(
+                    f"/approvals/tasks/{pending['operation_id']}/confirm",
+                    json={"payload": payload}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(replay.status_code, 403)
+                self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 1)
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
