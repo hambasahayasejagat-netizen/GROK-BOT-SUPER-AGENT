@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -87,6 +89,24 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(self.client.get("/facts", base_url="http://127.0.0.1").status_code, 401)
+
+    def test_auth_is_opt_in_and_missing_secrets_fail_closed(self):
+        env = os.environ.copy()
+        for key in ("DASHBOARD_AUTH_ENABLED", "DASHBOARD_PASSWORD_HASH", "DASHBOARD_SESSION_SECRET"):
+            env.pop(key, None)
+        disabled = subprocess.run(
+            [sys.executable, "-c", "import app; assert app.app.secret_key is None"],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(disabled.returncode, 0, disabled.stderr)
+
+        env["DASHBOARD_AUTH_ENABLED"] = "1"
+        enabled_without_secrets = subprocess.run(
+            [sys.executable, "-c", "import app"],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertNotEqual(enabled_without_secrets.returncode, 0)
+        self.assertIn("DASHBOARD_PASSWORD_HASH", enabled_without_secrets.stderr)
 
     def test_frontend_has_csrf_fetch_wrapper_and_logout(self):
         page = self.dashboard.PAGE
