@@ -97,7 +97,7 @@ class ApprovalStore:
         payload_json = _canonical_payload(payload)
         created_at = int(time.time() if now is None else now)
         operation_id = secrets.token_urlsafe(32)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute(
                 """INSERT INTO pending_approvals
                 (operation_id, session_id, action, payload_json, payload_sha256,
