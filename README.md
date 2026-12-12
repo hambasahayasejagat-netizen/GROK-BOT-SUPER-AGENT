@@ -26,6 +26,24 @@ export GROQ_API_KEY="ISI_KEY_DI_TERMUX"
 
 GitHub Secret `GROQ_API_KEY` hanya tersedia untuk workflow GitHub Actions yang diberi akses; secret itu tidak otomatis masuk ke Termux.
 
+## Riset web dan pembelajaran otomatis
+
+- Gunakan bagian **Riset Web dan Pembelajaran Otomatis** pada dashboard untuk mengirim pertanyaan ke endpoint `POST /research`.
+- Riset menggunakan Brave Search untuk memperoleh cuplikan sumber, lalu Groq menyusun ringkasan dengan penanda sumber.
+- Hasil ringkasan yang lolos pemeriksaan keamanan disimpan otomatis ke `knowledge_base.json`; tidak diperlukan persetujuan per wawasan.
+- Chat biasa mencari maksimal tiga wawasan relevan dari basis pengetahuan lokal. Chat biasa tidak melakukan pencarian internet baru secara otomatis.
+- Basis pengetahuan dipisahkan dari riwayat chat (`memory.json`) dan fakta profil (`profile_facts.json`).
+
+Untuk mengaktifkan riset web, buat API key melalui akun Brave Search API, lalu atur variabel environment lokal. Jangan menaruh key di source code, file yang di-commit, atau Issue GitHub.
+
+Contoh konfigurasi sementara di Termux:
+
+```bash
+export BRAVE_SEARCH_API_KEY="ISI_KEY_BRAVE_DI_TERMUX"
+```
+
+`BRAVE_SEARCH_API_KEY` hanya diperlukan untuk riset web. `GROQ_API_KEY` tetap diperlukan untuk menyusun jawaban. Jika key Brave belum tersedia, chat biasa tetap dapat digunakan dan endpoint riset akan mengembalikan status layanan tidak tersedia.
+
 ## Konfigurasi
 - `GROQ_API_KEY`: wajib.
 - `GROQ_MODEL`: opsional, default `openai/gpt-oss-20b`.
