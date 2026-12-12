@@ -61,6 +61,7 @@ public final class ScreenCaptureService extends Service {
     private int screenWidth;
     private int screenHeight;
     private int densityDpi;
+    private int consecutiveTransportFailures = 0;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -294,18 +295,27 @@ public final class ScreenCaptureService extends Service {
                 output.flush();
             }
             int status = connection.getResponseCode();
-            if (status == 403) {
-                updateNotification("Kode pasangan berakhir atau dibatalkan. Observasi dihentikan.");
+            if (status == 403 || status == 404 || status == 413 || status == 415) {
+                updateNotification("Pairing atau endpoint lokal tidak tersedia. Observasi dihentikan.");
                 stopCapture();
             } else if (status == 202) {
+                consecutiveTransportFailures = 0;
                 updateNotification("Observasi aktif — frame lokal diterima.");
             } else if (status == 429) {
                 updateNotification("Menunggu batas satu frame per detik.");
             } else {
+                consecutiveTransportFailures++;
                 updateNotification("Frame belum diterima Termux. Periksa dashboard lokal.");
+                if (consecutiveTransportFailures >= 5) {
+                    stopCapture();
+                }
             }
         } catch (Exception exception) {
+            consecutiveTransportFailures++;
             updateNotification("Termux belum terhubung. Frame akan dicoba kembali.");
+            if (consecutiveTransportFailures >= 5) {
+                stopCapture();
+            }
         } finally {
             if (connection != null) {
                 connection.disconnect();
