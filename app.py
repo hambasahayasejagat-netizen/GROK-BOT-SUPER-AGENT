@@ -366,9 +366,9 @@ async function handleTaskCommand(text){
     yes.onclick=async()=>{
       yes.disabled=true; no.disabled=true;
       try{
-        const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});
-        const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menyimpan tugas');
-        card.remove(); await loadTasks(); addMessage('Asisten Tugas','Tugas berhasil disimpan.','bot');
+        document.getElementById('taskInput').value=title;
+        card.remove();
+        await addTask();
       }catch(err){addMessage('Sistem',err.message,'bot');yes.disabled=false;no.disabled=false;}
     };
     no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penambahan tugas dibatalkan.','bot');};
@@ -389,9 +389,10 @@ async function handleTaskCommand(text){
     const data=await (await fetch('/tasks')).json();
     const index=data.tasks.findIndex(t=>t.title.toLowerCase().includes(doneMatch[1].toLowerCase()));
     if(index<0){addMessage('Asisten Tugas','Tugas tersebut tidak ditemukan. Minta daftar tugas untuk melihat judulnya.','bot');return true;}
-    const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:true})});
-    if(res.ok){await loadTasks();addMessage('Asisten Tugas','Tugas ditandai selesai.','bot');}
-    else addMessage('Sistem','Gagal memperbarui tugas.','bot');
+    try{
+      await requestTaskMutation('status',{index,done:true},'Setujui penandaan tugas sebagai selesai?');
+      await loadTasks();addMessage('Asisten Tugas','Tugas ditandai selesai.','bot');
+    }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
     return true;
   }
   const deleteMatch=clean.match(/^hapus\s+tugas\s+(.+)$/i);
@@ -407,9 +408,10 @@ async function handleTaskCommand(text){
     const no=document.createElement('button');no.className='secondary';no.textContent='Batal';
     yes.onclick=async()=>{
       yes.disabled=true;no.disabled=true;
-      const res=await fetch('/tasks/'+index,{method:'DELETE'});
-      if(res.ok){card.remove();await loadTasks();addMessage('Asisten Tugas','Tugas berhasil dihapus.','bot');}
-      else{addMessage('Sistem','Gagal menghapus tugas.','bot');yes.disabled=false;no.disabled=false;}
+      try{
+        await requestTaskMutation('delete',{index},'Setujui penghapusan tugas?');
+        card.remove();await loadTasks();addMessage('Asisten Tugas','Tugas berhasil dihapus.','bot');
+      }catch(err){addMessage('Sistem',err.message,'bot');yes.disabled=false;no.disabled=false;}
     };
     no.onclick=()=>{card.remove();addMessage('Asisten Tugas','Penghapusan dibatalkan.','bot');};
     card.append(label,detail,document.createElement('br'),yes,no);chat.appendChild(card);chat.scrollTop=chat.scrollHeight;
