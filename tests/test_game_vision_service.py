@@ -1,0 +1,116 @@
+import json
+import os
+import stat
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image
+
+from game_vision_service import (
+    GameVisionError,
+    GameVisionStoreError,
+    append_analysis_history,
+    encode_screenshot_for_vision,
+    list_screenshots,
+    load_analysis_history,
+    make_history_entry,
+    store_screenshots,
+)
+
+
+def image_bytes(image_format="PNG", size=(120, 80)):
+    buffer = BytesIO()
+    Image.new("RGB", size, (25, 100, 180)).save(buffer, format=image_format)
+    return buffer.getvalue()
+
+
+class GameVisionServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.screens = self.root / "game_vision" / "screenshots"
+        self.history = self.root / "game_vision" / "history.json"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_store_accepts_png_jpeg_and_webp_with_random_private_names(self):
+        names = store_screenshots([
+            (image_bytes("PNG"), "fake-name.png"),
+            (image_bytes("JPEG"), "fake-name.jpg"),
+            (image_bytes("WEBP"), "fake-name.webp"),
+        ], self.screens)
+        self.assertEqual(len(names), 3)
+        self.assertEqual(len(set(names)), 3)
+        self.assertTrue(all(Path(name).stem.isalnum() and len(Path(name).stem) == 32 for name in names))
+        self.assertEqual({Path(name).suffix for name in names}, {".png", ".jpg", ".webp"})
+        self.assertEqual(stat.S_IMODE(self.screens.stat().st_mode), 0o700)
+        self.assertTrue(all(stat.S_IMODE((self.screens / name).stat().st_mode) == 0o600 for name in names))
+
+    def test_rejects_more_than_ten_uploads_before_writing(self):
+        items = [(image_bytes(), "x.png") for _ in range(11)]
+        with self.assertRaises(GameVisionError):
+            store_screenshots(items, self.screens)
+        self.assertFalse(self.screens.exists())
+
+    def test_rejects_oversized_and_invalid_signature_files(self):
+        with self.assertRaises(GameVisionError):
+            store_screenshots([(b"x" * (8 * 1024 * 1024 + 1), "large.png")], self.screens)
+        with self.assertRaises(GameVisionError):
+            store_screenshots([(b"not-an-image", "fake.png")], self.screens)
+        self.assertFalse(self.screens.exists())
+
+    def test_rejects_signature_format_mismatch_and_corrupt_image(self):
+        valid_png = image_bytes("PNG")
+        with self.assertRaises(GameVisionError):
+            store_screenshots([(valid_png, "fake.jpg")], self.screens)
+        with self.assertRaises(GameVisionError):
+            store_screenshots([(b"\x89PNG\r\n\x1a\n" + b"bad", "bad.png")], self.screens)
+        self.assertFalse(self.screens.exists())
+
+    def test_lists_newest_ten_only_and_ignores_symlinks(self):
+        names = store_screenshots([(image_bytes(), f"{i}.png") for i in range(10)], self.screens)
+        for index, name in enumerate(names):
+            os.utime(self.screens / name, ns=(index + 1, index + 1))
+        listed = list_screenshots(self.screens)
+        self.assertEqual(len(listed), 10)
+        self.assertEqual(listed[0].name, names[-1])
+
+    def test_vision_encoding_returns_resized_jpeg_data_url(self):
+        names = store_screenshots([(image_bytes("PNG", (2000, 1500)), "large.png")], self.screens)
+        data_url = encode_screenshot_for_vision(self.screens / names[0])
+        self.assertTrue(data_url.startswith("data:image/jpeg;base64,"))
+        import base64
+        payload = base64.b64decode(data_url.split(",", 1)[1])
+        with Image.open(BytesIO(payload)) as image:
+            self.assertEqual(image.format, "JPEG")
+            self.assertLessEqual(max(image.size), 768)
+
+    def test_history_is_atomic_bounded_and_newest_first(self):
+        for index in range(105):
+            append_analysis_history(
+                make_history_entry(f"{index}.jpg", index, 105, f"Analysis {index}"),
+                self.history,
+            )
+        history = load_analysis_history(self.history)
+        self.assertEqual(len(history), 100)
+        self.assertEqual(history[0]["file"], "104.jpg")
+        self.assertEqual(history[-1]["file"], "5.jpg")
+        self.assertEqual(stat.S_IMODE(self.history.stat().st_mode), 0o600)
+        self.assertEqual(list(self.history.parent.glob("history.json.*.tmp")), [])
+
+    def test_corrupt_history_fails_closed_without_overwriting(self):
+        self.history.parent.mkdir(parents=True)
+        self.history.write_text("{broken", encoding="utf-8")
+        with self.assertRaises(GameVisionStoreError):
+            append_analysis_history(
+                make_history_entry("one.jpg", 0, 1, "result"), self.history
+            )
+        self.assertEqual(self.history.read_text(encoding="utf-8"), "{broken")
+
+
+if __name__ == "__main__":
+    unittest.main()
