@@ -74,6 +74,7 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(data["results"][0]["analysis"], "Saldo R 0.67; power 58.8 Eh/s.")
         kwargs = complete.call_args.kwargs
         self.assertEqual(kwargs["model"], "qwen/qwen3.8-27b")
+        self.assertEqual(kwargs["max_completion_tokens"], 1200)
         content = kwargs["messages"][1]["content"]
         self.assertEqual(content[1]["type"], "image_url")
         self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
