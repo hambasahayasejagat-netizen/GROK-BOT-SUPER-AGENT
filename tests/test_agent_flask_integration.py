@@ -1,0 +1,77 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import app as app_module
+
+
+class FakeGroqResponse:
+    status_code = 200
+
+    @staticmethod
+    def json():
+        return {"choices": [{"message": {"content": "Respons uji."}}]}
+
+
+class AgentFlaskIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.memory_patch = patch.object(app_module, "MEMORY_FILE", root / "memory.json")
+        self.facts_patch = patch.object(app_module, "FACTS_FILE", root / "facts.json")
+        self.tasks_patch = patch.object(app_module, "TASKS_FILE", root / "tasks.json")
+        self.memory_patch.start()
+        self.facts_patch.start()
+        self.tasks_patch.start()
+        self.client = app_module.app.test_client()
+
+    def tearDown(self):
+        self.memory_patch.stop()
+        self.facts_patch.stop()
+        self.tasks_patch.stop()
+        self.temp.cleanup()
+
+    def test_agent_blueprint_routes_registered(self):
+        status = self.client.get("/agent/status")
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.get_json()["mode"], "planning_only")
+        self.assertFalse(status.get_json()["execution_enabled"])
+
+        plan = self.client.post("/agent/plan", json={"message": "Analisis game ini"})
+        self.assertEqual(plan.status_code, 200)
+        self.assertEqual(plan.get_json()["decision"]["action"], "game.analyze")
+        self.assertFalse(plan.get_json()["execution_started"])
+
+        check = self.client.post("/agent/check", json={"action": "android.control"})
+        self.assertEqual(check.status_code, 200)
+        self.assertEqual(check.get_json()["status"], "approval_required")
+        self.assertFalse(check.get_json()["permitted"])
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("app.requests.post", return_value=FakeGroqResponse())
+    def test_chat_returns_agent_plan_and_preserves_memory(self, mocked_post):
+        response = self.client.post("/chat", json={"message": "Halo, perkenalkan dirimu"})
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["reply"], "Respons uji.")
+        self.assertEqual(payload["agent_plan"]["decision"]["action"], "chat.respond")
+        self.assertFalse(payload["agent_plan"]["execution_started"])
+        self.assertEqual(len(self.client.get("/history").get_json()["messages"]), 2)
+        mocked_post.assert_called_once()
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("app.requests.post", return_value=FakeGroqResponse())
+    def test_chat_marks_wager_request_as_blocked_without_execution(self, mocked_post):
+        response = self.client.post("/chat", json={"message": "Tolong pasang taruhan otomatis"})
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["agent_plan"]["decision"]["action"], "wager.place")
+        self.assertEqual(payload["agent_plan"]["decision"]["status"], "blocked")
+        self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
+        mocked_post.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
