@@ -697,7 +697,12 @@ def chat():
         reply = data["choices"][0]["message"]["content"]
         conversation.append({"role": "assistant", "content": reply})
         save_memory(conversation)
-        return jsonify({"reply": reply, "memory_suggestion": detect_memory_candidate(user_message)})
+        agent_decision = classify_request(user_message)
+        return jsonify({
+            "reply": reply,
+            "memory_suggestion": detect_memory_candidate(user_message),
+            "agent_decision": agent_decision,
+        })
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
