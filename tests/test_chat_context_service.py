@@ -37,6 +37,7 @@ class ChatContextServiceTests(unittest.TestCase):
     def test_context_includes_only_supplied_facts_and_tasks(self):
         result = self.build(facts=["Fakta A"], tasks=["Tugas B"])
         self.assertIn("Fakta A", result[0]["content"])
+        self.assertIn("\\n\\n", result[0]["content"])
         self.assertIn("Tugas B", result[0]["content"])
         self.assertNotIn("Fakta rahasia lain", result[0]["content"])
 
