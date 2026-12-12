@@ -63,14 +63,32 @@ class AgentFlaskIntegrationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
     @patch("app.requests.post", return_value=FakeGroqResponse())
-    def test_chat_blocks_wager_before_external_model_call(self, mocked_post):
-        response = self.client.post("/chat", json={"message": "Tolong pasang taruhan otomatis"})
-        self.assertEqual(response.status_code, 403)
-        payload = response.get_json()
-        self.assertEqual(payload["agent_plan"]["decision"]["action"], "wager.place")
-        self.assertEqual(payload["agent_plan"]["decision"]["status"], "blocked")
-        self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
+    def test_chat_blocks_wager_variants_before_external_model_call(self, mocked_post):
+        blocked_messages = (
+            "Tolong pasang taruhan otomatis",
+            "Place a bet now",
+            "Start betting for me",
+            "Jalankan auto bet",
+            "Saya ingin gambling",
+            "Buat taruhan dan jalankan",
+        )
+        for message in blocked_messages:
+            with self.subTest(message=message):
+                response = self.client.post("/chat", json={"message": message})
+                self.assertEqual(response.status_code, 403)
+                payload = response.get_json()
+                self.assertEqual(payload["agent_plan"]["decision"]["action"], "wager.place")
+                self.assertEqual(payload["agent_plan"]["decision"]["status"], "blocked")
+                self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
         mocked_post.assert_not_called()
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("app.requests.post", return_value=FakeGroqResponse())
+    def test_informational_payout_question_remains_allowed(self, mocked_post):
+        response = self.client.post("/chat", json={"message": "Tolong jelaskan cara menghitung payout"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["agent_plan"]["decision"]["action"], "chat.respond")
+        mocked_post.assert_called_once()
 
     @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
     @patch("app.requests.post", return_value=FakeGroqResponse())
