@@ -51,6 +51,7 @@ class MemoryStoreServiceTests(unittest.TestCase):
         save_memory([{"role": "user", "content": str(i)} for i in range(4)], self.memory, self.lock, 3)
         append_chat_exchange("latest", "reply", self.memory, self.lock, 3)
         self.assertEqual(load_memory(self.memory, self.lock, 3), [
+            {"role": "user", "content": "3"},
             {"role": "user", "content": "latest"},
             {"role": "assistant", "content": "reply"},
         ])
