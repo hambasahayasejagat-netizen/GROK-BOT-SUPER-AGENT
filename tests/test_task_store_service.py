@@ -1,4 +1,5 @@
 import json
+import stat
 import tempfile
 import threading
 import unittest
@@ -50,7 +51,8 @@ class TaskStoreServiceTests(unittest.TestCase):
     def test_save_uses_atomic_replace(self):
         save_tasks([{"title": "Atomic"}], self.path, self.lock)
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))[0]["title"], "Atomic")
-        self.assertFalse(self.path.with_suffix(".tmp").exists())
+        self.assertEqual(list(self.path.parent.glob("tasks.json.*.tmp")), [])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
 
 
 
