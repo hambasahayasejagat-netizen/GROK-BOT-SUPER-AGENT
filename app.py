@@ -1118,6 +1118,7 @@ def chat():
     conversation = memory + [{"role": "user", "content": user_message}]
     facts = load_facts()
     relevant_facts = select_relevant_facts(user_message, facts)
+    pending_tasks = [task["title"] for task in load_tasks() if not task.get("done")]
     safe_messages = build_chat_messages(
         user_message=user_message,
         agent_plan=agent_plan,
