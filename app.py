@@ -17,6 +17,7 @@ from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
 from agent_core import create_plan
 from approval_security import ApprovalError, ApprovalStore
+from providers.groq_client import GroqHTTPError, complete_chat
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -1135,16 +1136,12 @@ def chat():
         safe_messages.extend(conversation[-20:])
 
     try:
-        response = requests.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={"model": MODEL, "messages": safe_messages, "temperature": 0.6, "max_tokens": 1200},
-            timeout=60,
+        reply = complete_chat(
+            messages=safe_messages,
+            api_key=api_key,
+            model=MODEL,
+            endpoint=GROQ_URL,
         )
-        if response.status_code >= 400:
-            return jsonify({"error": f"Groq API menolak permintaan (HTTP {response.status_code}). Periksa model, kuota, dan API key."}), 502
-        data = response.json()
-        reply = data["choices"][0]["message"]["content"]
         append_chat_exchange(user_message, reply)
         return jsonify({
             "reply": reply,
@@ -1152,6 +1149,8 @@ def chat():
             "agent_plan": agent_plan,
             "agent_decision": decision,
         })
+    except GroqHTTPError as exc:
+        return jsonify({"error": f"Groq API menolak permintaan (HTTP {exc.status_code}). Periksa model, kuota, dan API key."}), 502
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
