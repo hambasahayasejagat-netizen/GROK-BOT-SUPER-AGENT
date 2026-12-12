@@ -70,8 +70,8 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             headers={"Origin": "http://127.0.0.1", "X-CSRF-Token": token},
             base_url="http://127.0.0.1",
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("Judul tugas", response.get_json()["error"])
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("persetujuan server-side", response.get_json()["error"])
 
     def test_logout_requires_csrf_and_expires_session(self):
         self.assertEqual(self.login().status_code, 200)
