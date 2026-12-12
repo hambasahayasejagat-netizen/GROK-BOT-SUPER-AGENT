@@ -92,6 +92,20 @@ class KnowledgeStoreTests(unittest.TestCase):
             save_insight("Claim", "Useful fact.", ["https://example.org"], path=self.path)
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{broken")
 
+    def test_symlinked_knowledge_store_is_rejected_without_read_or_write(self):
+        secret = Path(self.temp.name) / "private.json"
+        secret.write_text('[{"id":"private"}]', encoding="utf-8")
+        try:
+            self.path.symlink_to(secret)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        with self.assertRaises(KnowledgeStoreError):
+            list_insights(path=self.path)
+        with self.assertRaises(KnowledgeStoreError):
+            save_insight("Claim", "Useful fact.", ["https://example.org"], path=self.path)
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(secret.read_text(encoding="utf-8"), '[{"id":"private"}]')
+
     def test_list_limit_is_bounded(self):
         with self.assertRaises(ValueError):
             list_insights(limit=1000, path=self.path)
