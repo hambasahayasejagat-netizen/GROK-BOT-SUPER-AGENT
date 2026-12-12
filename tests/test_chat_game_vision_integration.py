@@ -33,7 +33,7 @@ class ChatGameVisionIntegrationTests(unittest.TestCase):
         return response, messages
 
     def test_chat_includes_timestamped_recent_game_vision_history(self):
-        response, messages = self._post_chat([{
+        response, messages = self._post_chat(history_result=[{
             "timestamp": "2026-12-13T08:00:00+07:00",
             "analysis": "Power terlihat 58 Eh/s.",
         }])
@@ -44,7 +44,7 @@ class ChatGameVisionIntegrationTests(unittest.TestCase):
 
     def test_corrupt_game_vision_history_does_not_break_chat(self):
         response, messages = self._post_chat(
-            GameVisionStoreError("corrupt history")
+            history_error=GameVisionStoreError("corrupt history")
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("Belum ada observasi Game Vision sebelumnya.", messages[0]["content"])
