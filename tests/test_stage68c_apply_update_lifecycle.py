@@ -1,0 +1,132 @@
+"""Exercise the real Stage68C apply_update handler with real ledger/approval/update modules."""
+import ast
+import base64
+import hashlib
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import bridge_approval
+import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
+import bridge_update
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+AGENT_PATH = ROOT_DIR / "bridge_agent_v2_stage68C_candidate.py"
+
+
+def load_handle(root):
+    tree = ast.parse(AGENT_PATH.read_text(encoding="utf-8"))
+    node = next(
+        item for item in tree.body
+        if isinstance(item, ast.FunctionDef) and item.name == "handle"
+    )
+    module = ast.Module(body=[node], type_ignores=[])
+    ast.fix_missing_locations(module)
+    namespace = {
+        "ROOT": Path(root),
+        "Path": Path,
+        "hashlib": hashlib,
+        "base64": base64,
+        "json": json,
+        "re": re,
+        "bridge_update": bridge_update,
+        "bridge_approval": bridge_approval,
+        "bridge_task_ledger": bridge_task_ledger,
+    }
+    exec(compile(module, str(AGENT_PATH), "exec"), namespace)
+    return namespace["handle"]
+
+
+class ApplyUpdateLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.old_update_root = bridge_update.ROOT
+        self.old_approval_root = bridge_approval.ROOT
+        bridge_update.ROOT = self.root
+        bridge_approval.ROOT = self.root
+        self.ledger_path = self.root / "ledger.json"
+        self.target = self.root / "agent_core.py"
+        self.old_data = b"VALUE = 1\n"
+        self.new_data = b"VALUE = 2\n"
+        self.target.write_bytes(self.old_data)
+        self.old_hash = hashlib.sha256(self.old_data).hexdigest()
+        self.new_hash = hashlib.sha256(self.new_data).hexdigest()
+        self.task_id = "lifecycle-test"
+        self.comment_id = 34567
+        bridge_task_ledger.begin(
+            self.ledger_path, self.comment_id, self.task_id, "apply_update"
+        )
+        self.handle = load_handle(self.root)
+        self.payload = {
+            "id": self.task_id,
+            "action": "apply_update",
+            "filename": "agent_core.py",
+            "content_base64": base64.b64encode(self.new_data).decode("ascii"),
+            "expected_sha256": self.old_hash,
+        }
+        self.context = {
+            "ledger_path": self.ledger_path,
+            "comment_id": self.comment_id,
+        }
+
+    def tearDown(self):
+        bridge_update.ROOT = self.old_update_root
+        bridge_approval.ROOT = self.old_approval_root
+        self.temp.cleanup()
+
+    def approve(self):
+        bridge_approval.grant(
+            self.task_id, self.comment_id, "agent_core.py", self.old_hash, self.new_hash
+        )
+
+    def test_real_handler_persists_phases_and_applies_exact_update(self):
+        self.approve()
+        phases = []
+        real_set_phase = bridge_task_ledger.set_phase
+
+        def record_phase(path, comment_id, task_id, phase):
+            phases.append(phase)
+            return real_set_phase(path, comment_id, task_id, phase)
+
+        with patch.object(bridge_task_ledger, "set_phase", side_effect=record_phase):
+            result = self.handle(self.payload, self.context)
+
+        record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
+        self.assertIn("HASIL:", result)
+        self.assertEqual(phases, ["APPROVAL_CONSUMED", "UPDATE_APPLIED"])
+        self.assertEqual(record["update"], {
+            "filename": "agent_core.py",
+            "old_sha256": self.old_hash,
+            "new_sha256": self.new_hash,
+        })
+        self.assertEqual(record["phase"], "UPDATE_APPLIED")
+        self.assertEqual(self.target.read_bytes(), self.new_data)
+
+    def test_missing_approval_leaves_prepared_metadata_and_does_not_modify_target(self):
+        result = self.handle(self.payload, self.context)
+        record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
+        self.assertIn("persetujuan lokal tidak ada", result)
+        self.assertEqual(record["phase"], "PREPARED")
+        self.assertEqual(record["update"]["old_sha256"], self.old_hash)
+        self.assertEqual(record["update"]["new_sha256"], self.new_hash)
+        self.assertEqual(self.target.read_bytes(), self.old_data)
+
+    def test_update_failure_after_consumption_never_marks_update_applied(self):
+        self.approve()
+        with patch.object(
+            bridge_update, "apply_update",
+            side_effect=RuntimeError("simulated update failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated update failure"):
+                self.handle(self.payload, self.context)
+        record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
+        self.assertEqual(record["phase"], "APPROVAL_CONSUMED")
+        self.assertEqual(self.target.read_bytes(), self.old_data)
+
+
+if __name__ == "__main__":
+    unittest.main()
