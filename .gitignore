@@ -17,3 +17,7 @@ tasks.tmp
 /instance/dashboard_auth.sqlite3*
 /.dashboard-auth.env
 /.dashboard-auth.env.*.tmp
+
+# Private RollerCoin screenshots and local analysis history
+game_vision/
+screenshots/
