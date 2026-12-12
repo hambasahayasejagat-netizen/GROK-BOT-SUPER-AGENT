@@ -302,6 +302,7 @@ public final class ScreenCaptureService extends Service {
                 consecutiveTransportFailures = 0;
                 updateNotification("Observasi aktif — frame lokal diterima.");
             } else if (status == 429) {
+                consecutiveTransportFailures = 0;
                 updateNotification("Menunggu batas satu frame per detik.");
             } else {
                 consecutiveTransportFailures++;
