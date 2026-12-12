@@ -166,9 +166,10 @@ def apply_update(filename, encoded_content, expected_sha256):
         compile(new_text, filename, "exec")
 
     root = Path(ROOT).resolve()
-    target = root / filename
     lock_name = f".{filename}.bridge-update.lock"
     root_fd = _open_root_dir(root)
+    old_hash = None
+    backup_name = None
     try:
         lock_fd = os.open(lock_name, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=root_fd)
         try:
@@ -226,10 +227,10 @@ def apply_update(filename, encoded_content, expected_sha256):
     finally:
         os.close(root_fd)
 
-        return {
-            "status": "success",
-            "filename": filename,
-            "old_sha256": old_hash,
-            "new_sha256": _digest(new_data),
-            "backup": backup_name,
-        }
+    return {
+        "status": "success",
+        "filename": filename,
+        "old_sha256": old_hash,
+        "new_sha256": _digest(new_data),
+        "backup": backup_name,
+    }
