@@ -99,6 +99,33 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(expired.status_code, 403)
         self.assertFalse(status.get_json()["active"])
 
+    def test_live_frame_enforces_one_frame_per_second(self):
+        with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
+            "app.time.monotonic", side_effect=[1000.0, 1001.0, 1001.5]
+        ):
+            token = self.client.post("/game-vision/pairing/start", json={}).get_json()["token"]
+            first = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg", headers={"X-Game-Vision-Token": token},
+            )
+            second = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg", headers={"X-Game-Vision-Token": token},
+            )
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(second.status_code, 429)
+
+    def test_live_frame_rejects_payload_over_two_megabytes(self):
+        from game_vision_service import MAX_LIVE_FRAME_SIZE
+        token = self.client.post("/game-vision/pairing/start", json={}).get_json()["token"]
+        oversized = b"\\xff\\xd8\\xff" + b"x" * MAX_LIVE_FRAME_SIZE
+        response = self.client.post(
+            "/game-vision/live-frame", data=oversized,
+            content_type="image/jpeg", headers={"X-Game-Vision-Token": token},
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertFalse((self.live_dir / "latest.jpg").exists())
+
     def test_live_frame_rejects_wrong_token_non_jpeg_and_non_loopback_peer(self):
         with patch("app.GAME_VISION_LIVE_DIR", self.live_dir):
             token = self.client.post("/game-vision/pairing/start", json={}).get_json()["token"]
