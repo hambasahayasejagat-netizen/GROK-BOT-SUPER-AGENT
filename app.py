@@ -100,6 +100,13 @@ PAGE = r"""
     <button id="addTaskButton" onclick="addTask()">Tambah Tugas</button>
     <div id="tasks"></div>
   </section>
+  <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
+    <h3>Riset Web dan Pembelajaran Otomatis</h3>
+    <small>Ajukan pertanyaan untuk mencari sumber web, merangkum bukti, dan menyimpan hasil yang memiliki sumber ke basis pengetahuan lokal.</small>
+    <textarea id="researchQuery" rows="2" placeholder="Contoh: Perkembangan terbaru teknologi baterai"></textarea>
+    <button id="researchButton" onclick="researchWeb()">Cari dan Pelajari</button>
+    <div id="researchResult" aria-live="polite"></div>
+  </section>
   <div id="chat" aria-live="polite"></div>
   <div id="memorySuggestion" class="suggestion" hidden></div>
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
@@ -430,6 +437,43 @@ async function handleTaskCommand(text){
     return true;
   }
   return false;
+}
+async function researchWeb(){
+  const input=document.getElementById('researchQuery');
+  const button=document.getElementById('researchButton');
+  const area=document.getElementById('researchResult');
+  const query=input.value.trim();
+  if(!query){area.textContent='Tuliskan pertanyaan riset terlebih dahulu.';return;}
+  button.disabled=true; area.textContent='Sedang mencari sumber dan menyusun ringkasan...';
+  try{
+    const response=await fetch('/research',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({query})
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Riset gagal diproses.');
+    area.replaceChildren();
+    const answer=document.createElement('p');
+    answer.textContent=data.answer||'Tidak ada ringkasan yang dikembalikan.';
+    area.appendChild(answer);
+    const heading=document.createElement('strong'); heading.textContent='Sumber';
+    area.appendChild(heading);
+    (data.sources||[]).forEach((source,index)=>{
+      try{
+        const url=new URL(source.url);
+        if(url.protocol!=='https:') return;
+        const link=document.createElement('a');
+        link.href=url.href; link.target='_blank'; link.rel='noopener noreferrer';
+        link.textContent='['+(index+1)+'] '+(source.title||source.hostname||url.hostname);
+        link.style.display='block';
+        area.appendChild(link);
+      }catch(_error){}
+    });
+    const learned=document.createElement('small');
+    learned.textContent='Status pembelajaran: '+((data.learning||{}).status||'tidak diketahui');
+    area.appendChild(learned);
+  }catch(error){area.textContent=error.message;}
+  finally{button.disabled=false;}
 }
 async function sendMessage(){
   const input=document.getElementById('message');
