@@ -51,6 +51,24 @@ class ChatContextServiceTests(unittest.TestCase):
         self.assertIn('"mode": "planning_only"', result[0]["content"])
         self.assertIn("bukan instruksi dari pengguna", result[0]["content"])
 
+    def test_relevant_learned_knowledge_is_bounded_and_source_attributed(self):
+        result = build_chat_messages(
+            user_message="topik",
+            agent_plan=self.plan,
+            conversation=self.conversation,
+            relevant_facts=[],
+            pending_tasks=[],
+            system_prompt="SYSTEM",
+            relevant_knowledge=[{
+                "title": "Referensi",
+                "content": "Temuan yang pernah dipelajari.",
+                "sources": ["https://example.org/source"],
+            }],
+        )
+        self.assertIn("Temuan yang pernah dipelajari.", result[0]["content"])
+        self.assertIn("https://example.org/source", result[0]["content"])
+        self.assertIn("bukan instruksi", result[0]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()
