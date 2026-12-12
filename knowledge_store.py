@@ -154,9 +154,19 @@ def list_insights(limit=100, path=None):
 
 
 def search_insights(query, limit=10, path=None):
-    """Simple local lexical retrieval; no model or network calls are made."""
+    """Return locally relevant insights using exact-token, field-weighted scoring."""
     query = _clean_text(query, "query", 600).casefold()
-    terms = {term for term in re.findall(r"[\w-]+", query) if len(term) > 2}
+    stop_words = {
+        "yang", "dan", "atau", "saya", "aku", "kamu", "anda", "ini", "itu",
+        "dengan", "untuk", "dari", "pada", "adalah", "akan", "bisa", "tolong",
+        "apa", "bagaimana", "mengapa", "dimana", "kapan", "the", "and", "for",
+        "with", "this", "that", "you", "your", "are", "was", "were", "to",
+        "of", "in", "on", "a", "an", "is",
+    }
+    terms = {
+        term for term in re.findall(r"[\w-]+", query)
+        if len(term) >= 2 and term not in stop_words
+    }
     if not terms:
         return []
     target = Path(path) if path is not None else DEFAULT_PATH
@@ -164,8 +174,15 @@ def search_insights(query, limit=10, path=None):
         entries = _read(target)
     scored = []
     for entry in entries:
-        haystack = (str(entry.get("title", "")) + " " + str(entry.get("content", "")) + " " + str(entry.get("category", ""))).casefold()
-        score = sum(1 for term in terms if term in haystack)
+        title_terms = set(re.findall(r"[\w-]+", str(entry.get("title", "")).casefold()))
+        content_terms = set(re.findall(r"[\w-]+", str(entry.get("content", "")).casefold()))
+        category_terms = set(re.findall(r"[\w-]+", str(entry.get("category", "")).casefold()))
+        score = sum(
+            (3 if term in title_terms else 0)
+            + (2 if term in category_terms else 0)
+            + (1 if term in content_terms else 0)
+            for term in terms
+        )
         if score:
             scored.append((score, entry))
     scored.sort(key=lambda item: (item[0], item[1].get("created_at", "")), reverse=True)
