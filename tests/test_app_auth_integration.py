@@ -176,6 +176,73 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertEqual(replay.status_code, 403)
                 self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 1)
 
+    def test_history_clear_requires_snapshot_bound_one_time_approval(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            memory_path = Path(directory) / "memory.json"
+            initial = [
+                {"role": "user", "content": "Pesan lama"},
+                {"role": "assistant", "content": "Jawaban lama"},
+            ]
+            memory_path.write_text(json.dumps(initial), encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            with patch.object(self.dashboard, "MEMORY_FILE", memory_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ):
+                self.assertEqual(self.login().status_code, 200)
+                headers = {"Origin": "http://127.0.0.1", "X-CSRF-Token": self.csrf()}
+
+                bypass = self.client.delete(
+                    "/history", headers=headers, base_url="http://127.0.0.1"
+                )
+                self.assertEqual(bypass.status_code, 409)
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), initial)
+
+                requested = self.client.post(
+                    "/approvals/history/clear", json={}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(requested.status_code, 202)
+                pending = requested.get_json()
+                self.assertEqual(pending["payload"]["message_count"], 2)
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), initial)
+
+                changed = initial + [{"role": "user", "content": "Pesan baru"}]
+                memory_path.write_text(json.dumps(changed), encoding="utf-8")
+                stale = self.client.post(
+                    f"/approvals/history/clear/{pending['operation_id']}/confirm",
+                    json={"payload": pending["payload"]}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(stale.status_code, 409)
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), changed)
+
+                requested = self.client.post(
+                    "/approvals/history/clear", json={}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                pending = requested.get_json()
+                confirmed = self.client.post(
+                    f"/approvals/history/clear/{pending['operation_id']}/confirm",
+                    json={"payload": pending["payload"]}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(confirmed.status_code, 200)
+                self.assertEqual(confirmed.get_json()["status"], "approved_and_cleared")
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), [])
+
+                replay = self.client.post(
+                    f"/approvals/history/clear/{pending['operation_id']}/confirm",
+                    json={"payload": pending["payload"]}, headers=headers,
+                    base_url="http://127.0.0.1",
+                )
+                self.assertEqual(replay.status_code, 403)
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), [])
+
     def test_task_status_priority_delete_require_one_time_approval(self):
         import json
         import tempfile
