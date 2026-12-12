@@ -24,6 +24,6 @@ A small Android companion for explicit, user-started screen observation.
 
 ## Build
 
-The CI workflow builds a debug APK using Java 17, Android Gradle Plugin 9.6.0, Gradle 9.8.2, and Android SDK 37. The APK is published as a 14-day GitHub Actions artifact for testing; it is not a Play Store release.
+The CI workflow builds a debug APK using Java 17, Android Gradle Plugin 9.5.0, Gradle 9.6.0, and Android SDK 37. The APK is published as a 14-day GitHub Actions artifact for testing; it is not a Play Store release.
 
 Android 13 and newer devices are supported by design, but actual MediaProjection and MIUI background behavior still requires on-device validation.
