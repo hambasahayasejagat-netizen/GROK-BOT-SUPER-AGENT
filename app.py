@@ -17,7 +17,7 @@ from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
 from agent_core import create_plan
 from approval_security import ApprovalError, ApprovalStore
-from knowledge_store import save_insight
+from knowledge_store import KnowledgeStoreError, save_insight, search_insights
 from providers.brave_search import BraveSearchError, search_context
 from providers.groq_client import GroqHTTPError, complete_chat
 from services.chat_context import build_chat_messages
@@ -1122,6 +1122,10 @@ def chat():
     facts = load_facts()
     relevant_facts = select_relevant_facts(user_message, facts)
     pending_tasks = [task["title"] for task in load_tasks() if not task.get("done")]
+    try:
+        relevant_knowledge = search_insights(user_message, limit=3)
+    except KnowledgeStoreError:
+        relevant_knowledge = []
     safe_messages = build_chat_messages(
         user_message=user_message,
         agent_plan=agent_plan,
@@ -1129,6 +1133,7 @@ def chat():
         relevant_facts=relevant_facts,
         pending_tasks=pending_tasks,
         system_prompt=SYSTEM_PROMPT,
+        relevant_knowledge=relevant_knowledge,
     )
 
     try:
