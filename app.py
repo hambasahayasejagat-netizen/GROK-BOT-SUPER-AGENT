@@ -1,8 +1,11 @@
 import hashlib
+import ipaddress
 import json
 import os
 import re
+import secrets
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,12 +34,17 @@ from services.memory_store import (
 from game_vision_service import (
     GameVisionError,
     GameVisionStoreError,
+    MAX_LIVE_FRAME_SIZE,
+    LIVE_FRAME_FILE,
+    LIVE_DIR,
     append_analysis_history,
     encode_screenshot_for_vision,
     list_screenshots,
     load_analysis_history,
     make_history_entry,
     store_screenshots,
+    get_live_frame_info,
+    save_live_frame,
 )
 from services.task_store import load_tasks as load_tasks_from_store, save_tasks as save_tasks_to_store
 
@@ -64,6 +72,15 @@ MAX_FACTS = 100
 GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
 GAME_VISION_SCREENSHOT_DIR = Path(__file__).with_name("game_vision") / "screenshots"
 GAME_VISION_HISTORY_FILE = Path(__file__).with_name("game_vision") / "history.json"
+GAME_VISION_LIVE_DIR = LIVE_DIR
+GAME_VISION_LIVE_FRAME_FILE = LIVE_FRAME_FILE
+GAME_VISION_PAIRING_TTL_SECONDS = 300
+GAME_VISION_PAIRING_LOCK = threading.RLock()
+GAME_VISION_PAIRING_STATE = {
+    "token": None,
+    "expires_at": 0.0,
+    "last_frame_at": 0.0,
+}
 
 
 def _json_object_payload():
@@ -127,6 +144,16 @@ PAGE = r"""
     <div id="gameVisionFiles"></div>
     <div id="gameVisionResult" aria-live="polite"></div>
     <div id="gameVisionHistory"></div>
+    <hr>
+    <h4>Observasi Layar Langsung — Android Companion</h4>
+    <small>Buat kode pasangan sementara, lalu masukkan ke aplikasi Android pendamping. Frame hanya diterima dari perangkat lokal; analisis AI tetap harus dimulai manual.</small>
+    <button id="startGameVisionPairingButton" onclick="startGameVisionPairing()">Buat Kode Pasangan Android</button>
+    <button id="stopGameVisionPairingButton" class="secondary" onclick="stopGameVisionPairing()">Hentikan Observasi</button>
+    <div id="gameVisionPairingToken" aria-live="polite"></div>
+    <div id="gameVisionLiveStatus" aria-live="polite">Companion belum terhubung.</div>
+    <button class="secondary" onclick="refreshGameVisionLiveStatus()">Perbarui Status Live</button>
+    <button id="analyzeLiveFrameButton" onclick="analyzeLatestLiveFrame()">Analisis Frame Terbaru</button>
+    <div id="gameVisionLiveResult" aria-live="polite"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
     <h3>Riset Web dan Pembelajaran Otomatis</h3>
@@ -554,6 +581,59 @@ async function loadGameVisionHistory(){
     });
   }catch(error){area.textContent=error.message;}
 }
+async function startGameVisionPairing(){
+  const button=document.getElementById('startGameVisionPairingButton');
+  const area=document.getElementById('gameVisionPairingToken');
+  const status=document.getElementById('gameVisionLiveStatus');
+  button.disabled=true;area.textContent='Membuat kode pasangan sementara...';
+  try{
+    const response=await fetch('/game-vision/pairing/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal membuat kode pasangan');
+    area.textContent='Kode pasangan (berlaku '+data.expires_in_seconds+' detik): '+data.token;
+    status.textContent='Masukkan kode ini di aplikasi Android Companion. Kode tidak disimpan permanen.';
+    await refreshGameVisionLiveStatus();
+  }catch(error){area.textContent=error.message;}
+  finally{button.disabled=false;}
+}
+async function stopGameVisionPairing(){
+  const status=document.getElementById('gameVisionLiveStatus');
+  const area=document.getElementById('gameVisionPairingToken');
+  try{
+    const response=await fetch('/game-vision/pairing/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal menghentikan observasi');
+    area.textContent='Kode pasangan telah dibatalkan.';
+    status.textContent='Observasi dihentikan. Frame terakhir tetap tersimpan lokal.';
+    await refreshGameVisionLiveStatus();
+  }catch(error){status.textContent=error.message;}
+}
+async function refreshGameVisionLiveStatus(){
+  const status=document.getElementById('gameVisionLiveStatus');
+  try{
+    const response=await fetch('/game-vision/live/status');
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal membaca status live');
+    status.textContent=data.active
+      ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+(data.frame?'Frame terakhir: '+data.frame.modified_at:'Menunggu frame pertama dari companion.')
+      : (data.frame?'Sesi tidak aktif. Frame lokal terakhir: '+data.frame.modified_at:'Companion belum terhubung.');
+  }catch(error){status.textContent=error.message;}
+}
+async function analyzeLatestLiveFrame(){
+  const button=document.getElementById('analyzeLiveFrameButton');
+  const status=document.getElementById('gameVisionLiveStatus');
+  const result=document.getElementById('gameVisionLiveResult');
+  button.disabled=true;status.textContent='Mengirim frame lokal terbaru ke model vision...';
+  try{
+    const response=await fetch('/game-vision/analyze-live',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Analisis frame live gagal');
+    status.textContent='Analisis frame live selesai.';
+    result.textContent=data.analysis||'Tidak ada hasil analisis.';
+    await loadGameVisionHistory();
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+}
 async function researchWeb(){
   const input=document.getElementById('researchQuery');
   const button=document.getElementById('researchButton');
@@ -639,6 +719,7 @@ loadFacts();
 loadTasks();
 loadGameVisionStatus();
 loadGameVisionHistory();
+refreshGameVisionLiveStatus();
 </script>
 </body></html>
 """
@@ -1251,6 +1332,149 @@ def chat():
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
         return jsonify({"error": "Tidak dapat memproses respons Groq saat ini."}), 502
+
+
+@app.post("/game-vision/pairing/start")
+def start_game_vision_pairing():
+    token = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with GAME_VISION_PAIRING_LOCK:
+        GAME_VISION_PAIRING_STATE.update({
+            "token": token,
+            "expires_at": now + GAME_VISION_PAIRING_TTL_SECONDS,
+            "last_frame_at": 0.0,
+        })
+    return jsonify({
+        "status": "pairing_started",
+        "token": token,
+        "expires_in_seconds": GAME_VISION_PAIRING_TTL_SECONDS,
+    })
+
+
+@app.post("/game-vision/pairing/stop")
+def stop_game_vision_pairing():
+    with GAME_VISION_PAIRING_LOCK:
+        GAME_VISION_PAIRING_STATE.update({
+            "token": None,
+            "expires_at": 0.0,
+            "last_frame_at": 0.0,
+        })
+    return jsonify({"status": "pairing_stopped"})
+
+
+@app.get("/game-vision/live/status")
+def game_vision_live_status():
+    now = time.monotonic()
+    with GAME_VISION_PAIRING_LOCK:
+        active = bool(
+            GAME_VISION_PAIRING_STATE["token"]
+            and GAME_VISION_PAIRING_STATE["expires_at"] > now
+        )
+        if not active and GAME_VISION_PAIRING_STATE["token"]:
+            GAME_VISION_PAIRING_STATE["token"] = None
+        expires_in = max(
+            0, int(GAME_VISION_PAIRING_STATE["expires_at"] - now)
+        ) if active else 0
+    return jsonify({
+        "active": active,
+        "expires_in_seconds": expires_in,
+        "frame": get_live_frame_info(GAME_VISION_LIVE_FRAME_FILE),
+    })
+
+
+@app.post("/game-vision/live-frame")
+def game_vision_live_frame():
+    try:
+        peer = ipaddress.ip_address(request.remote_addr or "")
+        if not peer.is_loopback:
+            return jsonify({"error": "Frame hanya diterima dari koneksi loopback perangkat."}), 403
+    except ValueError:
+        return jsonify({"error": "Alamat koneksi tidak valid."}), 403
+    if request.content_length is not None and request.content_length > MAX_LIVE_FRAME_SIZE:
+        return jsonify({"error": "Ukuran frame live maksimal 2 MB."}), 413
+    if request.mimetype != "image/jpeg":
+        return jsonify({"error": "Content-Type frame harus image/jpeg."}), 415
+    token = request.headers.get("X-Game-Vision-Token", "")
+    now = time.monotonic()
+    with GAME_VISION_PAIRING_LOCK:
+        expected = GAME_VISION_PAIRING_STATE["token"] or ""
+        expires_at = GAME_VISION_PAIRING_STATE["expires_at"]
+        if not expected or expires_at <= now:
+            GAME_VISION_PAIRING_STATE["token"] = None
+            return jsonify({"error": "Kode pasangan tidak aktif atau sudah kedaluwarsa."}), 403
+        if not token or not secrets.compare_digest(token, expected):
+            return jsonify({"error": "Kode pasangan tidak valid."}), 403
+        if now - GAME_VISION_PAIRING_STATE["last_frame_at"] < 0.8:
+            return jsonify({"error": "Batas penerimaan satu frame per detik."}), 429
+        frame = request.get_data(cache=False)
+        if not frame or len(frame) > MAX_LIVE_FRAME_SIZE:
+            return jsonify({"error": "Ukuran frame live maksimal 2 MB."}), 413
+        try:
+            save_live_frame(frame, GAME_VISION_LIVE_DIR)
+        except GameVisionError as exc:
+            return jsonify({"error": str(exc)}), 400
+        GAME_VISION_PAIRING_STATE["last_frame_at"] = now
+    return jsonify({"status": "frame_received"}), 202
+
+
+@app.post("/game-vision/analyze-live")
+def analyze_latest_live_frame():
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    frame_info = get_live_frame_info(GAME_VISION_LIVE_FRAME_FILE)
+    if not frame_info:
+        return jsonify({"error": "Belum ada frame live lokal untuk dianalisis."}), 404
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
+    try:
+        image_url = encode_screenshot_for_vision(GAME_VISION_LIVE_FRAME_FILE)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Kamu adalah analis visual RollerCoin. Jawab dalam bahasa Indonesia. "
+                    "Laporkan hanya informasi yang terlihat jelas; bedakan fakta dan perkiraan. "
+                    "Jangan mengarang saldo, power, baterai, level, misi, atau status. "
+                    "Berikan saran observasi umum saja. Jangan melakukan klik, taruhan, "
+                    "transaksi, atau tindakan pada perangkat/game."
+                ),
+            },
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Analisis frame layar RollerCoin terbaru ini. Jika informasi tidak terbaca, katakan tidak terlihat."},
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ],
+            },
+        ]
+        analysis = complete_chat(
+            messages=messages,
+            api_key=api_key,
+            model=GROQ_VISION_MODEL,
+            endpoint=GROQ_URL,
+            max_completion_tokens=1200,
+        )
+        history_count = append_analysis_history(
+            make_history_entry("live-frame.jpg", 0, 1, analysis),
+            GAME_VISION_HISTORY_FILE,
+        )
+        return jsonify({
+            "status": "analyzed",
+            "analysis": analysis,
+            "history_count": history_count,
+        })
+    except GameVisionError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except GameVisionStoreError as exc:
+        return jsonify({"error": str(exc)}), 500
+    except GroqHTTPError as exc:
+        return jsonify({"error": f"Groq Vision menolak permintaan (HTTP {exc.status_code})."}), 502
+    except requests.Timeout:
+        return jsonify({"error": "Waktu tunggu analisis vision habis. Coba lagi."}), 504
+    except (requests.RequestException, ValueError, KeyError, IndexError):
+        return jsonify({"error": "Analisis frame live tidak dapat diproses saat ini."}), 502
 
 
 @app.get("/game-vision/status")
