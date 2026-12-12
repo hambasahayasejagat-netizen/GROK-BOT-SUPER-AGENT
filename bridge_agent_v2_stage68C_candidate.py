@@ -73,7 +73,7 @@ def _read_bounded_regular_file(path, max_bytes=200000):
 
 def _read_cursor(path):
     """Read a canonical, nonnegative GitHub comment cursor without following symlinks."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags)
     try:
         info = os.fstat(fd)
