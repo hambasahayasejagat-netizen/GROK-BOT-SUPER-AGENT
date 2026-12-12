@@ -26,6 +26,17 @@ export GROQ_API_KEY="ISI_KEY_DI_TERMUX"
 
 GitHub Secret `GROQ_API_KEY` hanya tersedia untuk workflow GitHub Actions yang diberi akses; secret itu tidak otomatis masuk ke Termux.
 
+## RollerCoin Game Vision
+
+- Unggah maksimal 10 screenshot per permintaan; format PNG, JPG/JPEG, atau WebP; maksimal 8 MB per gambar.
+- File asli disimpan lokal di `game_vision/screenshots` dengan nama acak dan izin privat. Folder `game_vision/` dan `screenshots/` diabaikan Git sehingga gambar dan riwayat tidak masuk commit.
+- Upload tidak mengirim gambar ke Groq atau GitHub.
+- Tekan **Analisis Screenshot dengan AI** secara manual untuk mengirim satu screenshot terpilih ke Groq Vision. Sistem memilih 10 screenshot terbaru; indeks `0` berarti yang terbaru.
+- Model default vision: `qwen/qwen3.8-27b`; dapat diubah melalui `GROQ_VISION_MODEL`. Model chat utama tetap `GROQ_MODEL`.
+- Hasil analisis disimpan lokal di `game_vision/history.json`, maksimal 100 entri.
+- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung memerlukan Android companion dan belum termasuk dalam fitur ini.
+- Pemrosesan gambar memerlukan Pillow 13 atau lebih baru; versi CI dipatok pada `Pillow==13.0.0` karena audit dependensi menolak versi sebelumnya yang rentan.
+
 ## Riset web dan pembelajaran otomatis
 
 - Gunakan bagian **Riset Web dan Pembelajaran Otomatis** pada dashboard untuk mengirim pertanyaan ke endpoint `POST /research`.
