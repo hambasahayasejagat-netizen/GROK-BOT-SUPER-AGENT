@@ -30,7 +30,19 @@ jobs:
           vulnerability-service: osv
       - name: Check Python syntax
         run: python -m compileall -q app.py agent_core.py agent_api.py approval_security.py dashboard_auth.py dashboard_auth_setup.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py termux_preflight_stage68C.py providers tests knowledge_store.py
-      - name: Run complete test suite
-        run: python -m unittest discover -s tests -v
+      - name: Run every test module in an isolated process
+        shell: bash
+        run: |
+          shopt -s nullglob
+          test_files=(tests/test_*.py)
+          if (( ${#test_files[@]} == 0 )); then
+            echo "No test modules found." >&2
+            exit 1
+          fi
+          for test_file in "${test_files[@]}"; do
+            echo "::group::${test_file}"
+            python -m unittest discover -s tests -p "$(basename "${test_file}")" -v || exit 1
+            echo "::endgroup::"
+          done
       - name: Run non-destructive runtime preflight
         run: python termux_preflight_stage68C.py
