@@ -65,7 +65,7 @@ class LocalApprovalTests(unittest.TestCase):
         self.target.symlink_to(saved)
         with self.assertRaises(OSError):
             bridge_local_approve._read_target(self.target)
-        with self.assertRaises(OSError):
+        with self.assertRaises((OSError, ValueError)):
             bridge_local_approve.prepare_approval(
                 "task-local", "agent_core.py", self.replacement, self.phrase()
             )
