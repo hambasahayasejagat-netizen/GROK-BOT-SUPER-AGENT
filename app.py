@@ -19,6 +19,7 @@ from agent_core import create_plan
 from approval_security import ApprovalError, ApprovalStore
 from providers.groq_client import GroqHTTPError, complete_chat
 from services.chat_context import build_chat_messages
+from services.task_store import load_tasks as load_tasks_from_store, save_tasks as save_tasks_to_store
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -517,49 +518,11 @@ def save_facts(facts):
 
 
 def load_tasks():
-    with MEMORY_LOCK:
-        try:
-            data = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [
-                    {
-                        "title": item["title"][:240],
-                        "done": bool(item.get("done", False)),
-                        "priority": item.get("priority", "sedang")
-                        if item.get("priority") in ("tinggi", "sedang", "rendah")
-                        else "sedang",
-                        "deadline": item.get("deadline")
-                        if isinstance(item.get("deadline"), str)
-                        else "",
-                    }
-                    for item in data
-                    if isinstance(item, dict) and isinstance(item.get("title"), str)
-                ][:200]
-        except (FileNotFoundError, json.JSONDecodeError, OSError, KeyError):
-            pass
-        return []
+    return load_tasks_from_store(TASKS_FILE, MEMORY_LOCK)
 
 
 def save_tasks(tasks):
-    safe = []
-    for item in tasks[:200]:
-        if not isinstance(item, dict) or not isinstance(item.get("title"), str):
-            continue
-        priority = item.get("priority", "sedang")
-        if priority not in ("tinggi", "sedang", "rendah"):
-            priority = "sedang"
-        safe.append({
-            "title": item["title"][:240],
-            "done": bool(item.get("done", False)),
-            "priority": priority,
-            "deadline": item.get("deadline", "")[:40]
-            if isinstance(item.get("deadline", ""), str)
-            else "",
-        })
-    with MEMORY_LOCK:
-        temp_file = TASKS_FILE.with_suffix(".tmp")
-        temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
-        temp_file.replace(TASKS_FILE)
+    save_tasks_to_store(tasks, TASKS_FILE, MEMORY_LOCK)
 
 
 def select_relevant_facts(message, facts, limit=8):
