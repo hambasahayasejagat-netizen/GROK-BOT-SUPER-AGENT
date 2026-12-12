@@ -75,6 +75,26 @@ class MemoryStoreServiceTests(unittest.TestCase):
         self.assertEqual(load_facts(self.facts, self.lock, 2), ["y", "z"])
         self.assertFalse(self.memory.exists())
 
+    def test_symlinked_memory_and_fact_files_fail_closed(self):
+        secret = self.directory / "private.json"
+        secret.write_text('[{"role":"user","content":"private"}]', encoding="utf-8")
+        for target in (self.memory, self.facts):
+            try:
+                target.symlink_to(secret)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"Symlinks are unavailable: {exc}")
+            if target == self.memory:
+                self.assertEqual(load_memory(target, self.lock), [])
+                with self.assertRaises(OSError):
+                    save_memory([{"role": "user", "content": "replace"}], target, self.lock)
+            else:
+                self.assertEqual(load_facts(target, self.lock), [])
+                with self.assertRaises(OSError):
+                    save_facts(["replace"], target, self.lock)
+            self.assertTrue(target.is_symlink())
+            target.unlink()
+        self.assertEqual(secret.read_text(encoding="utf-8"), '[{"role":"user","content":"private"}]')
+
     def test_missing_or_corrupt_facts_return_empty(self):
         self.assertEqual(load_facts(self.facts, self.lock), [])
         self.facts.write_text("null", encoding="utf-8")
