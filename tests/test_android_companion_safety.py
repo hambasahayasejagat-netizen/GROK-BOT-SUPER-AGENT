@@ -67,6 +67,25 @@ class AndroidCompanionSafetyTests(unittest.TestCase):
         self.assertNotIn("ProcessBuilder", service)
         self.assertNotIn("Runtime.getRuntime", service)
 
+    def test_android_transport_matches_flask_pairing_contract(self):
+        service = (
+            ANDROID / "java" / "io" / "grokbot" / "companion"
+            / "ScreenCaptureService.java"
+        ).read_text(encoding="utf-8")
+        backend = (ROOT / "app.py").read_text(encoding="utf-8")
+
+        self.assertIn('http://localhost:5000/game-vision/live-frame', service)
+        self.assertIn('@app.post("/game-vision/live-frame")', backend)
+        self.assertIn('request.headers.get("X-Game-Vision-Token", "")', backend)
+        self.assertIn('setRequestProperty("X-Game-Vision-Token", pairingToken)', service)
+        self.assertIn('setRequestProperty("Content-Type", "image/jpeg")', service)
+        self.assertIn('request.mimetype != "image/jpeg"', backend)
+        self.assertIn('secrets.token_urlsafe(32)', backend)
+        self.assertIn('[A-Za-z0-9_-]{40,60}', service)
+        self.assertIn('MAX_LIVE_FRAME_SIZE = 2 * 1024 * 1024', backend)
+        self.assertIn('MAX_FRAME_BYTES = 2 * 1024 * 1024', service)
+        self.assertIn('app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000"))', backend)
+
 
 if __name__ == "__main__":
     unittest.main()
