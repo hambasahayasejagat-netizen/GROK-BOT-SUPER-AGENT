@@ -415,15 +415,15 @@ def recover_running(path):
             if rec.get("status") != "RUNNING":
                 continue
             detail = (
-                "ID: " + rec["task_id"] + "\\n"
-                "STATUS: NEEDS_REVIEW\\n"
+                "ID: " + rec["task_id"] + "\n"
+                "STATUS: NEEDS_REVIEW\n"
                 "DETAIL: Proses monitor sebelumnya terputus; "
                 "tugas tidak dijalankan ulang otomatis."
             )
             update = rec.get("update")
             if isinstance(update, dict):
                 detail += (
-                    "\\nUPDATE_RECOVERY: periksa manual file "
+                    "\nUPDATE_RECOVERY: periksa manual file "
                     + update["filename"]
                     + " OLD_SHA256=" + update["old_sha256"]
                     + " NEW_SHA256=" + update["new_sha256"]
