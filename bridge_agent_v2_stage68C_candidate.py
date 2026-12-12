@@ -1,5 +1,7 @@
 import os
 import stat
+import fcntl
+import contextlib
 import tempfile
 import time
 from datetime import datetime
@@ -569,10 +571,33 @@ def reconcile_pending_reports(ledger_path):
             raise RuntimeError("Status laporan belum terkonfirmasi")
 
 
-def monitor():
+
+@contextlib.contextmanager
+def _monitor_instance_lock(path):
+    """Hold an exclusive nonblocking process lock for the monitor lifetime."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise RuntimeError("File pengunci monitor bukan file biasa")
+        os.fchmod(fd, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Monitor lain sudah berjalan") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def _monitor_loop():
     ledger_path = ROOT / "bridge_task_ledger.json"
 
     # Recovery and cursor bootstrap retry on transient network/server errors.
+    # The exclusive instance lock is already held before stale RUNNING tasks are recovered.
+    bridge_task_ledger.recover_running(ledger_path)
     # Invalid ledger/comment data still fails closed and is not silently skipped.
     while True:
         try:
@@ -790,3 +815,8 @@ if __name__ == "__main__":
         monitor()
     except KeyboardInterrupt:
         log("Bridge V2 dihentikan dengan aman.")
+
+
+def monitor():
+    with _monitor_instance_lock(ROOT / ".bridge-monitor.lock"):
+        _monitor_loop()
