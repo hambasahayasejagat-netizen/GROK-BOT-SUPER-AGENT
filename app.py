@@ -76,7 +76,7 @@ PAGE = r"""
     <small>Simpan fakta penting secara manual agar bot menggunakannya pada percakapan berikutnya. Jangan simpan kata sandi atau API key.</small>
     <textarea id="fact" rows="2" placeholder="Contoh: Nama proyek saya GROK BOT SUPER AGENT."></textarea>
     <button id="saveFact" onclick="saveFact()">Simpan Catatan</button>
-    <button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>
+    {% if not dashboard_auth_enabled %}<button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>{% endif %}
     <div id="facts"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
@@ -93,7 +93,7 @@ PAGE = r"""
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
   <button id="send" onclick="sendMessage()">Kirim</button>
   <button class="secondary" id="clear" onclick="clearMemory()">Hapus Memori</button>
-  <button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>
+  {% if dashboard_auth_enabled %}<button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>{% endif %}
 </main>
 <script>
 const originalFetch = window.fetch.bind(window);
@@ -862,17 +862,17 @@ def confirm_fact_approval(action, operation_id):
     # Serialize approval consumption with the facts read-modify-write to avoid
     # lost updates when multiple approved changes arrive concurrently.
     with MEMORY_LOCK:
+        facts = load_facts()
+        if action == "create" and exact_payload["fact"] not in facts and len(facts) >= MAX_FACTS:
+            return jsonify({"error": "Maksimal 100 catatan."}), 400
         try:
             approved_payload = _approval_store().consume(
                 operation_id, _approval_session_id(), "fact." + action, exact_payload
             )
         except ApprovalError as exc:
             return jsonify({"error": str(exc)}), 403
-        facts = load_facts()
         if action == "create":
             if approved_payload["fact"] not in facts:
-                if len(facts) >= MAX_FACTS:
-                    return jsonify({"error": "Maksimal 100 catatan."}), 400
                 facts.append(approved_payload["fact"])
                 save_facts(facts)
             return jsonify({"status": "approved_and_saved", "facts": load_facts()})

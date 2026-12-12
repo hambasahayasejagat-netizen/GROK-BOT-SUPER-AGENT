@@ -421,6 +421,30 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     ["Catatan baru"],
                 )
 
+                full_facts = [f"Fakta {index}" for index in range(100)]
+                facts_path.write_text(json.dumps(full_facts), encoding="utf-8")
+                capacity_request = self.client.post(
+                    "/approvals/facts/create", json={"fact": "Fakta tambahan"},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                capacity_pending = capacity_request.get_json()
+                capacity_confirm = self.client.post(
+                    f"/approvals/facts/create/{capacity_pending['operation_id']}/confirm",
+                    json={"payload": capacity_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(capacity_confirm.status_code, 400)
+                self.assertEqual(len(json.loads(facts_path.read_text(encoding="utf-8"))), 100)
+
+                facts_path.write_text(json.dumps(full_facts[:-1]), encoding="utf-8")
+                retry = self.client.post(
+                    f"/approvals/facts/create/{capacity_pending['operation_id']}/confirm",
+                    json={"payload": capacity_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(retry.status_code, 200)
+                self.assertIn("Fakta tambahan", json.loads(facts_path.read_text(encoding="utf-8")))
+
     def test_concurrent_fact_creation_preserves_both_approved_facts(self):
         import json
         import tempfile
@@ -523,6 +547,27 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(len(saved), 5)
 
+    def test_frontend_hides_logout_when_auth_is_disabled(self):
+        env = os.environ.copy()
+        for key in ("DASHBOARD_AUTH_ENABLED", "DASHBOARD_PASSWORD_HASH", "DASHBOARD_SESSION_SECRET"):
+            env.pop(key, None)
+        script = (
+            "import app; "
+            "client = app.app.test_client(); "
+            "response = client.get('/', base_url='http://127.0.0.1'); "
+            "assert response.status_code == 200; "
+            "page = response.get_data(as_text=True); "
+            "assert 'const dashboardAuthEnabled = false;' in page; "
+            "assert ('id=' + chr(34) + 'logout' + chr(34)) not in page; "
+            "assert 'Hapus Semua Catatan' in page"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
@@ -532,6 +577,8 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         self.assertIn("const dashboardAuthEnabled = true;", page)
         self.assertIn("X-CSRF-Token", page)
         self.assertIn("async function logoutDashboard", page)
+        self.assertNotIn("Hapus Semua Catatan", page)
+        self.assertIn('id="logout"', page)
 
 
     def test_concurrent_task_creation_cannot_exceed_capacity(self):
