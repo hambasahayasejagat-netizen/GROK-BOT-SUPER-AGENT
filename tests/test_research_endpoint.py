@@ -55,6 +55,20 @@ class ResearchEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         search.assert_not_called()
 
+    @patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "brave-test", "GROQ_API_KEY": "groq-test"})
+    @patch("app.save_insight", side_effect=ValueError("unsafe source metadata"))
+    @patch("app.complete_chat", return_value="Jawaban bersumber [1].")
+    @patch("app.search_context")
+    def test_research_answer_survives_local_learning_storage_rejection(
+        self, search, complete, save
+    ):
+        search.return_value = self.sources
+        response = self.client.post("/research", json={"query": "contoh riset"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["answer"], "Jawaban bersumber [1].")
+        self.assertEqual(response.get_json()["learning"]["status"], "not_saved")
+        save.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
