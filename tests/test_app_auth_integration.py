@@ -534,7 +534,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             "assert response.status_code == 200; "
             "page = response.get_data(as_text=True); "
             "assert 'const dashboardAuthEnabled = false;' in page; "
-            "assert 'id=\\"logout\\"' not in page; "
+            "assert ('id=' + chr(34) + 'logout' + chr(34)) not in page; "
             "assert 'Hapus Semua Catatan' in page"
         )
         result = subprocess.run(
