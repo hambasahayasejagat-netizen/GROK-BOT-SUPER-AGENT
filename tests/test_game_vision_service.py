@@ -63,13 +63,15 @@ class GameVisionServiceTests(unittest.TestCase):
             store_screenshots([(b"not-an-image", "fake.png")], self.screens)
         self.assertFalse(self.screens.exists())
 
-    def test_rejects_signature_format_mismatch_and_corrupt_image(self):
+    def test_uses_detected_format_not_client_filename_and_rejects_corrupt_image(self):
         valid_png = image_bytes("PNG")
+        names = store_screenshots([(valid_png, "fake.jpg")], self.screens)
+        self.assertEqual(Path(names[0]).suffix, ".png")
+
+        corrupt_dir = self.root / "corrupt"
         with self.assertRaises(GameVisionError):
-            store_screenshots([(valid_png, "fake.jpg")], self.screens)
-        with self.assertRaises(GameVisionError):
-            store_screenshots([(b"\x89PNG\r\n\x1a\n" + b"bad", "bad.png")], self.screens)
-        self.assertFalse(self.screens.exists())
+            store_screenshots([(b"\x89PNG\r\n\x1a\n" + b"bad", "bad.png")], corrupt_dir)
+        self.assertFalse(corrupt_dir.exists())
 
     def test_lists_newest_ten_only_and_ignores_symlinks(self):
         names = store_screenshots([(image_bytes(), f"{i}.png") for i in range(10)], self.screens)
