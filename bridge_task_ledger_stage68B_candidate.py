@@ -404,3 +404,36 @@ def get(path, comment_id):
     with _locked(path):
         rec = _load(path)["records"].get(_comment_key(comment_id))
         return rec.copy() if rec else None
+
+
+def recover_running(path):
+    """Mark every RUNNING record for manual review after exclusive monitor startup."""
+    with _locked(path):
+        data = _load(path)
+        recovered = []
+        for rec in data["records"].values():
+            if rec.get("status") != "RUNNING":
+                continue
+            detail = (
+                "ID: " + rec["task_id"] + "\\n"
+                "STATUS: NEEDS_REVIEW\\n"
+                "DETAIL: Proses monitor sebelumnya terputus; "
+                "tugas tidak dijalankan ulang otomatis."
+            )
+            update = rec.get("update")
+            if isinstance(update, dict):
+                detail += (
+                    "\\nUPDATE_RECOVERY: periksa manual file "
+                    + update["filename"]
+                    + " OLD_SHA256=" + update["old_sha256"]
+                    + " NEW_SHA256=" + update["new_sha256"]
+                    + " PHASE=" + rec.get("phase", "PREPARED")
+                )
+            rec["status"] = "NEEDS_REVIEW"
+            rec["result"] = detail
+            rec["report_status"] = "PENDING"
+            rec["updated_at"] = time.time()
+            recovered.append(rec.copy())
+        if recovered:
+            _save(path, data)
+        return recovered
