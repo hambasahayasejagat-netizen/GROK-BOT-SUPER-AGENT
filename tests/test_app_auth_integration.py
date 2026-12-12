@@ -447,7 +447,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             ]
             tasks_path.write_text(json.dumps(initial), encoding="utf-8")
             store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
-            session_id = "shared-concurrent-test-session"
+            session_id = "shared-concurrent-test-session-id-0123456789"
             pending = [
                 store.create(session_id, "task.create", {"title": title, "deadline": ""})
                 for title in ("Concurrent A", "Concurrent B")
