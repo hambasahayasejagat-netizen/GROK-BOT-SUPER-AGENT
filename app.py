@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from flask import Flask, jsonify, render_template_string, request, session
@@ -87,6 +88,23 @@ def _json_object_payload():
     """Return a JSON object payload, or None for invalid/non-object JSON."""
     payload = request.get_json(silent=True)
     return payload if isinstance(payload, dict) else None
+
+
+def _same_origin_browser_request():
+    """Require browser mutations of pairing state to originate from this dashboard."""
+    origin = request.headers.get("Origin", "")
+    try:
+        parsed = urlsplit(origin)
+        return (
+            bool(origin)
+            and parsed.scheme == request.scheme
+            and parsed.netloc.lower() == request.host.lower()
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except (TypeError, ValueError):
+        return False
 
 PAGE = r"""
 <!doctype html>
@@ -1336,6 +1354,8 @@ def chat():
 
 @app.post("/game-vision/pairing/start")
 def start_game_vision_pairing():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan pairing harus berasal dari dashboard lokal."}), 403
     token = secrets.token_urlsafe(32)
     now = time.monotonic()
     with GAME_VISION_PAIRING_LOCK:
@@ -1353,6 +1373,8 @@ def start_game_vision_pairing():
 
 @app.post("/game-vision/pairing/stop")
 def stop_game_vision_pairing():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan pairing harus berasal dari dashboard lokal."}), 403
     with GAME_VISION_PAIRING_LOCK:
         GAME_VISION_PAIRING_STATE.update({
             "token": None,
