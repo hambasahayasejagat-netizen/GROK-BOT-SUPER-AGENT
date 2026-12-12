@@ -475,6 +475,54 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     ["Catatan bersamaan A", "Catatan bersamaan B"],
                 )
 
+    def test_concurrent_chat_exchanges_are_appended_without_lost_updates(self):
+        import json
+        import tempfile
+        import threading
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            memory_path = Path(directory) / "memory.json"
+            memory_path.write_text(
+                json.dumps([{"role": "user", "content": "Pesan awal"}]),
+                encoding="utf-8",
+            )
+            barrier = threading.Barrier(2)
+            errors = []
+
+            def append_exchange(user_message, assistant_reply):
+                try:
+                    barrier.wait(timeout=10)
+                    with patch.object(self.dashboard, "MEMORY_FILE", memory_path):
+                        self.dashboard.append_chat_exchange(user_message, assistant_reply)
+                except Exception as exc:
+                    errors.append(exc)
+
+            threads = [
+                threading.Thread(
+                    target=append_exchange,
+                    args=("Pesan A", "Jawaban A"),
+                ),
+                threading.Thread(
+                    target=append_exchange,
+                    args=("Pesan B", "Jawaban B"),
+                ),
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=15)
+
+            self.assertTrue(all(not thread.is_alive() for thread in threads))
+            self.assertEqual(errors, [])
+            saved = json.loads(memory_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved[0], {"role": "user", "content": "Pesan awal"})
+            self.assertCountEqual(
+                [item["content"] for item in saved[1:]],
+                ["Pesan A", "Jawaban A", "Pesan B", "Jawaban B"],
+            )
+            self.assertEqual(len(saved), 5)
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
