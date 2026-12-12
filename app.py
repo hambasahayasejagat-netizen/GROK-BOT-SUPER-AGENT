@@ -19,6 +19,13 @@ from agent_core import create_plan
 from approval_security import ApprovalError, ApprovalStore
 from providers.groq_client import GroqHTTPError, complete_chat
 from services.chat_context import build_chat_messages
+from services.memory_store import (
+    append_chat_exchange as append_chat_exchange_to_store,
+    load_facts as load_facts_from_store,
+    load_memory as load_memory_from_store,
+    save_facts as save_facts_to_store,
+    save_memory as save_memory_to_store,
+)
 from services.task_store import load_tasks as load_tasks_from_store, save_tasks as save_tasks_to_store
 
 app = Flask(__name__)
@@ -475,46 +482,26 @@ loadTasks();
 SYSTEM_PROMPT = (
     "Kamu adalah asisten GROK BOT SUPER AGENT. Jawab dalam bahasa pengguna, "
     "utamakan bahasa Indonesia. Bantu penjelasan, perencanaan, dan analisis. "
-    "Jangan mengklaim telah melakukan tindakan pada perangkat. Untuk game "
-    "berhadiah atau perjudian, batasi bantuan pada observasi, statistik, dan "
-    "informasi; jangan melakukan taruhan atau transaksi otomatis. "
-    "Gunakan riwayat percakapan yang diberikan untuk menjaga konteks."
-)
+    "Jangan mengklaim telah melakukandef load_memory():
+    return load_memory_from_store(MEMORY_FILE, MEMORY_LOCK, MAX_MEMORY_MESSAGES)
 
 
-def load_memory():
-    with MEMORY_LOCK:
-        try:
-            data = json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [
-                    item for item in data
-                    if isinstance(item, dict)
-                    and item.get("role") in ("user", "assistant")
-                    and isinstance(item.get("content"), str)
-                ][-MAX_MEMORY_MESSAGES:]
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
-            pass
-        return []
+def save_memory(messages):
+    save_memory_to_store(messages, MEMORY_FILE, MEMORY_LOCK, MAX_MEMORY_MESSAGES)
+
+
+def append_chat_exchange(user_message, assistant_reply):
+    append_chat_exchange_to_store(
+        user_message, assistant_reply, MEMORY_FILE, MEMORY_LOCK, MAX_MEMORY_MESSAGES
+    )
 
 
 def load_facts():
-    with MEMORY_LOCK:
-        try:
-            data = json.loads(FACTS_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [x[:1000] for x in data if isinstance(x, str)][-MAX_FACTS:]
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
-            pass
-        return []
+    return load_facts_from_store(FACTS_FILE, MEMORY_LOCK, MAX_FACTS)
 
 
 def save_facts(facts):
-    safe = facts[-MAX_FACTS:]
-    with MEMORY_LOCK:
-        temp_file = FACTS_FILE.with_suffix(".tmp")
-        temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
-        temp_file.replace(FACTS_FILE)
+    save_facts_to_store(facts, FACTS_FILE, MEMORY_LOCK, MAX_FACTS)
 
 
 def load_tasks():
