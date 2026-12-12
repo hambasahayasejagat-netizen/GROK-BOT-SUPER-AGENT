@@ -53,11 +53,36 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertIn("stopGameVisionPairing()", page)
         self.assertIn("hanya dikirim ke Groq saat kamu menekan tombol analisis", page)
 
+    def test_pairing_start_requires_same_origin(self):
+        missing = self.client.post("/game-vision/pairing/start", json={})
+        cross_origin = self.client.post(
+            "/game-vision/pairing/start", json={},
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(cross_origin.status_code, 403)
+        with app_module.GAME_VISION_PAIRING_LOCK:
+            self.assertIsNone(app_module.GAME_VISION_PAIRING_STATE["token"])
+
+    def test_pairing_stop_rejects_cross_origin_without_revoking_token(self):
+        started = self.client.post(
+            "/game-vision/pairing/start", json={},
+            headers={"Origin": "http://localhost"},
+        )
+        token = started.get_json()["token"]
+        denied = self.client.post(
+            "/game-vision/pairing/stop", json={},
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(denied.status_code, 403)
+        with app_module.GAME_VISION_PAIRING_LOCK:
+            self.assertEqual(app_module.GAME_VISION_PAIRING_STATE["token"], token)
+
     def test_pairing_accepts_loopback_frame_and_stop_invalidates_token(self):
         with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
             "app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"
         ):
-            started = self.client.post("/game-vision/pairing/start", json={})
+            started = self.client.post("/game-vision/pairing/start", json={}, headers={"Origin": "http://localhost"})
             self.assertEqual(started.status_code, 200)
             token = started.get_json()["token"]
             self.assertEqual(len(token), 43)
@@ -75,7 +100,7 @@ class GameVisionRouteTests(unittest.TestCase):
             self.assertTrue(status.get_json()["active"])
             self.assertIsNotNone(status.get_json()["frame"])
 
-            stopped = self.client.post("/game-vision/pairing/stop", json={})
+            stopped = self.client.post("/game-vision/pairing/stop", json={}, headers={"Origin": "http://localhost"})
             self.assertEqual(stopped.status_code, 200)
             self.assertFalse(self.client.get("/game-vision/live/status").get_json()["active"])
             rejected = self.client.post(
@@ -87,7 +112,7 @@ class GameVisionRouteTests(unittest.TestCase):
 
     def test_pairing_token_expires_after_five_minutes(self):
         with patch("app.time.monotonic", return_value=1000.0):
-            started = self.client.post("/game-vision/pairing/start", json={})
+            started = self.client.post("/game-vision/pairing/start", json={}, headers={"Origin": "http://localhost"})
         token = started.get_json()["token"]
         with patch("app.time.monotonic", return_value=1301.0):
             expired = self.client.post(
@@ -101,7 +126,7 @@ class GameVisionRouteTests(unittest.TestCase):
 
     def test_live_frame_rejects_wrong_token_non_jpeg_and_non_loopback_peer(self):
         with patch("app.GAME_VISION_LIVE_DIR", self.live_dir):
-            token = self.client.post("/game-vision/pairing/start", json={}).get_json()["token"]
+            token = self.client.post("/game-vision/pairing/start", json={}, headers={"Origin": "http://localhost"}).get_json()["token"]
             wrong = self.client.post(
                 "/game-vision/live-frame", data=jpeg_bytes(),
                 content_type="image/jpeg", headers={"X-Game-Vision-Token": "wrong"},
