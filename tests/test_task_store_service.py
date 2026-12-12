@@ -54,6 +54,18 @@ class TaskStoreServiceTests(unittest.TestCase):
         self.assertEqual(list(self.path.parent.glob("tasks.json.*.tmp")), [])
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
 
+    def test_symlinked_task_store_is_not_read_or_overwritten(self):
+        secret = Path(self.temp_dir.name) / "private.json"
+        secret.write_text('[{"title":"private"}]', encoding="utf-8")
+        try:
+            self.path.symlink_to(secret)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        self.assertEqual(load_tasks(self.path, self.lock), [])
+        with self.assertRaises(OSError):
+            save_tasks([{"title": "overwrite"}], self.path, self.lock)
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(secret.read_text(encoding="utf-8"), '[{"title":"private"}]')
 
 
 if __name__ == "__main__":
