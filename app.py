@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -436,11 +437,23 @@ async function clearMemory(){
   if(!confirm('Hapus seluruh riwayat percakapan yang tersimpan di perangkat ini?')) return;
   const button=document.getElementById('clear'); button.disabled=true;
   try{
-    const res=await fetch('/history',{method:'DELETE'});
-    const data=await res.json();
-    if(!res.ok) throw new Error(data.error||'Gagal menghapus memori');
+    if(dashboardAuthEnabled){
+      const requested=await fetch('/approvals/history/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+      const pending=await requested.json();
+      if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan penghapusan riwayat');
+      if(!confirm('Konfirmasi akhir: hapus '+pending.payload.message_count+' pesan percakapan? Tindakan ini tidak dapat dibatalkan.')) return;
+      const confirmed=await fetch('/approvals/history/clear/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+      });
+      const result=await confirmed.json();
+      if(!confirmed.ok) throw new Error(result.error||'Persetujuan penghapusan riwayat gagal');
+    }else{
+      const res=await fetch('/history',{method:'DELETE'});
+      const data=await res.json();
+      if(!res.ok) throw new Error(data.error||'Gagal menghapus memori');
+    }
     chat.innerHTML='';
-    addMessage('Sistem','Memori percakapan sudah dikosongkan.','bot');
+    addMessage('Sistem','Riwayat percakapan sudah dikosongkan.','bot');
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
 }
@@ -622,8 +635,78 @@ def history():
 
 @app.delete("/history")
 def clear_history():
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan riwayat memerlukan persetujuan server-side."}), 409
     save_memory([])
     return jsonify({"status": "cleared"})
+
+
+def _memory_snapshot():
+    messages = load_memory()
+    canonical = json.dumps(messages, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"message_count": len(messages), "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}
+
+
+@app.post("/approvals/history/clear")
+def request_history_clear_approval():
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    payload = _memory_snapshot()
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), "history.clear", payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/history/clear/<operation_id>/confirm")
+def confirm_history_clear_approval(operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    count = exact_payload.get("message_count")
+    digest = exact_payload.get("sha256")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        return jsonify({"error": "Jumlah pesan pada payload tidak valid."}), 400
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return jsonify({"error": "Sidik riwayat pada payload tidak valid."}), 400
+
+    # Hold the memory lock across snapshot validation, approval consumption, and
+    # atomic replacement so a concurrent chat save cannot be erased unnoticed.
+    with MEMORY_LOCK:
+        try:
+            current_data = json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            current_data = []
+        if not isinstance(current_data, list):
+            current_data = []
+        current_messages = [
+            item for item in current_data
+            if isinstance(item, dict)
+            and item.get("role") in ("user", "assistant")
+            and isinstance(item.get("content"), str)
+        ][-MAX_MEMORY_MESSAGES:]
+        canonical = json.dumps(current_messages, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        current_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        if len(current_messages) != count or current_digest != digest:
+            return jsonify({"error": "Riwayat berubah sejak permintaan persetujuan; ajukan ulang."}), 409
+        try:
+            _approval_store().consume(
+                operation_id, _approval_session_id(), "history.clear", exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        temp_file = MEMORY_FILE.with_suffix(".tmp")
+        temp_file.write_text("[]", encoding="utf-8")
+        temp_file.replace(MEMORY_FILE)
+    return jsonify({"status": "approved_and_cleared", "messages": []})
 
 
 def _approval_store():
