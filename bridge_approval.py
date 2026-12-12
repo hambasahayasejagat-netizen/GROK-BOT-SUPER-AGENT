@@ -50,7 +50,7 @@ def _valid(task_id, comment_id, filename, old_hash, new_hash):
 
 
 def _load(path):
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(path, flags)
     except FileNotFoundError:
