@@ -16,7 +16,7 @@ PASSWORD_SCHEME = "pbkdf2_sha256"
 MIN_ITERATIONS = 600_000
 MAX_ITERATIONS = 2_000_000
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-AUTH_ENDPOINTS = frozenset({"dashboard_login", "dashboard_logout", "dashboard_csrf"})
+AUTH_ENDPOINTS = frozenset({"dashboard_login"})
 
 
 class DashboardAuthError(ValueError):
