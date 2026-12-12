@@ -112,6 +112,61 @@ class GameVisionServiceTests(unittest.TestCase):
                             self.root / "live")
         self.assertFalse((self.root / "live").exists())
 
+    def test_history_symlink_is_rejected_without_reading_target(self):
+        self.history.parent.mkdir(parents=True)
+        secret = self.root / "private.json"
+        secret.write_text('[{"secret":"must not be exposed"}]', encoding="utf-8")
+        try:
+            self.history.symlink_to(secret)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        with self.assertRaises(GameVisionStoreError):
+            load_analysis_history(self.history)
+        with self.assertRaises(GameVisionStoreError):
+            append_analysis_history(
+                make_history_entry("one.jpg", 0, 1, "result"), self.history
+            )
+        self.assertTrue(self.history.is_symlink())
+        self.assertEqual(secret.read_text(encoding="utf-8"), '[{"secret":"must not be exposed"}]')
+
+    def test_history_parent_symlink_is_rejected_without_reading_target(self):
+        external_dir = self.root / "external"
+        external_dir.mkdir()
+        secret = external_dir / "history.json"
+        original = '[{"secret":"must not be exposed"}]'
+        secret.write_text(original, encoding="utf-8")
+        try:
+            self.history.parent.symlink_to(external_dir, target_is_directory=True)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        with self.assertRaises(GameVisionStoreError):
+            load_analysis_history(self.history)
+        with self.assertRaises(GameVisionStoreError):
+            append_analysis_history(
+                make_history_entry("one.jpg", 0, 1, "result"), self.history
+            )
+        self.assertTrue(self.history.parent.is_symlink())
+        self.assertEqual(secret.read_text(encoding="utf-8"), original)
+
+    def test_live_frame_info_rejects_symlinked_parent_directories(self):
+        from game_vision_service import get_live_frame_info
+
+        external_root = self.root / "external"
+        external_live = external_root / "live"
+        external_live.mkdir(parents=True)
+        outside_frame = external_live / "latest.jpg"
+        original = image_bytes("JPEG")
+        outside_frame.write_bytes(original)
+
+        game_vision = self.root / "game_vision"
+        try:
+            game_vision.symlink_to(external_root, target_is_directory=True)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+
+        self.assertIsNone(get_live_frame_info(game_vision / "live" / "latest.jpg"))
+        self.assertEqual(outside_frame.read_bytes(), original)
+
     def test_history_is_atomic_bounded_and_newest_first(self):
         for index in range(105):
             append_analysis_history(
