@@ -30,8 +30,8 @@ class LocalApprovalTests(unittest.TestCase):
         bridge_approval.ROOT = self.old_approval_root
         self.temp.cleanup()
 
-    def phrase(self, task="task-local", filename="agent_core.py"):
-        return f"APPROVE {task} {filename} {self.old_hash} {self.new_hash}"
+    def phrase(self, task="task-local", filename="agent_core.py", comment_id=12345):
+        return f"APPROVE {comment_id} {task} {filename} {self.old_hash} {self.new_hash}"
 
     def test_candidate_symlink_is_rejected_without_reading_referent(self):
         link = self.root / "replacement-link.py"
@@ -40,7 +40,7 @@ class LocalApprovalTests(unittest.TestCase):
             bridge_local_approve._read_candidate(link)
         with self.assertRaises(OSError):
             bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", link, self.phrase()
+                "task-local", 12345, "agent_core.py", link, self.phrase()
             )
         self.assertFalse((self.root / bridge_approval.STORE).exists())
 
@@ -67,7 +67,7 @@ class LocalApprovalTests(unittest.TestCase):
             bridge_local_approve._read_target(self.target)
         with self.assertRaises((OSError, ValueError)):
             bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, self.phrase()
+                "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
             )
         self.assertEqual(saved.read_text(encoding="utf-8"), "VALUE = 1\n")
 
@@ -86,10 +86,10 @@ class LocalApprovalTests(unittest.TestCase):
     def test_wrong_confirmation_creates_no_approval(self):
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, "yes"
+                "task-local", 12345, "agent_core.py", self.replacement, "yes"
             )
         self.assertFalse(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
 
     def test_exact_local_confirmation_grants_one_exact_single_use_approval(self):
@@ -110,13 +110,13 @@ class LocalApprovalTests(unittest.TestCase):
             "task-local", "agent_core.py", self.replacement, self.phrase()
         )
         self.assertFalse(bridge_approval.consume(
-            "other-task", "agent_core.py", self.old_hash, self.new_hash
+            "other-task", 12345, "agent_core.py", self.old_hash, self.new_hash
         ))
         self.assertFalse(bridge_approval.consume(
-            "task-local", "README.md", self.old_hash, self.new_hash
+            "task-local", 12345, "README.md", self.old_hash, self.new_hash
         ))
         self.assertFalse(bridge_approval.consume(
-            "task-local", "agent_core.py", self.old_hash, "f" * 64
+            "task-local", 12345, "agent_core.py", self.old_hash, "f" * 64
         ))
         self.assertTrue(bridge_approval.consume(
             "task-local", "agent_core.py", self.old_hash, self.new_hash
@@ -158,7 +158,7 @@ class LocalApprovalTests(unittest.TestCase):
         self.assertEqual(result["old_sha256"], self.old_hash)
         self.assertEqual(result["new_sha256"], self.new_hash)
         grant.assert_called_once_with(
-            "task-local", "agent_core.py", self.old_hash, self.new_hash
+            "task-local", 12345, "agent_core.py", self.old_hash, self.new_hash
         )
         self.assertEqual((moved / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 1\n")
         self.assertEqual((self.root / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 999\n")
@@ -176,6 +176,7 @@ class LocalApprovalTests(unittest.TestCase):
         with patch("sys.stdin", io.StringIO("")), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
             result = bridge_local_approve.main([
                 "--task-id", "task-local",
+                "--comment-id", "12345",
                 "--filename", "agent_core.py",
                 "--replacement", str(self.replacement),
             ])
