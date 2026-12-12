@@ -36,14 +36,14 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
 
     def test_failed_backup_verification_removes_incomplete_backup(self):
-        original = bridge_update._read_regular_file
+        original = bridge_update._read_regular_at
 
-        def reject_backup(path):
-            if Path(path).name.startswith("agent_core.py.bak."):
+        def reject_backup(dir_fd, name):
+            if name.startswith("agent_core.py.bak."):
                 return b"corrupt", 0o600
-            return original(path)
+            return original(dir_fd, name)
 
-        with patch.object(bridge_update, "_read_regular_file", side_effect=reject_backup):
+        with patch.object(bridge_update, "_read_regular_at", side_effect=reject_backup):
             with self.assertRaises(RuntimeError):
                 bridge_update.apply_update("agent_core.py", self.encoded, self.expected)
         self.assertEqual(self.target.read_bytes(), self.old_data)
