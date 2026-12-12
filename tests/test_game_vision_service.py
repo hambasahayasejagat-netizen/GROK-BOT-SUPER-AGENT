@@ -122,6 +122,8 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertEqual(len(history), 100)
         self.assertEqual(history[0]["file"], "104.jpg")
         self.assertEqual(history[-1]["file"], "5.jpg")
+        recent = load_analysis_history(self.history, limit=2)
+        self.assertEqual([item["file"] for item in recent], ["104.jpg", "103.jpg"])
         self.assertEqual(stat.S_IMODE(self.history.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.history.parent.stat().st_mode), 0o700)
         self.assertEqual(list(self.history.parent.glob("history.json.*.tmp")), [])
