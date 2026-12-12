@@ -45,6 +45,24 @@ class KnowledgeStoreTests(unittest.TestCase):
             save_insight("Config", "api_key=super-secret-value", ["https://example.org"], path=self.path)
         self.assertFalse(self.path.exists())
 
+    def test_rejects_common_provider_tokens_and_private_key_markers(self):
+        secret_samples = [
+            "AWS credential AKIA1234567890ABCDEF",
+            "Slack token xoxb-1234567890-abcdefghijkl",
+            "Google API token AIza1234567890abcdefghijklmnopqrstuvw",
+            "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
+            "JWT eyJabcdefgh.eyJabcdefgh.signaturevalue",
+            "-----BEGIN PRIVATE KEY-----",
+        ]
+        for sample in secret_samples:
+            with self.subTest(sample=sample):
+                with self.assertRaises(ValueError):
+                    save_insight(
+                        "Credential sample", sample, ["https://example.org"],
+                        path=self.path,
+                    )
+        self.assertFalse(self.path.exists())
+
     def test_requires_https_source_and_rejects_url_credentials(self):
         with self.assertRaises(ValueError):
             save_insight("Claim", "Useful fact.", ["http://example.org"], path=self.path)
