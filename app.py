@@ -36,6 +36,12 @@ MEMORY_LOCK = threading.Lock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
 
+
+def _json_object_payload():
+    """Return a JSON object payload, or None for invalid/non-object JSON."""
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else None
+
 PAGE = r"""
 <!doctype html>
 <html lang="id">
@@ -555,7 +561,9 @@ def tasks():
 
 @app.post("/tasks")
 def add_task():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     title = payload.get("title")
     if not isinstance(title, str) or not title.strip():
         return jsonify({"error": "Judul tugas belum diisi."}), 400
@@ -578,7 +586,9 @@ def add_task():
 
 @app.patch("/tasks/<int:index>")
 def update_task(index):
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     done = payload.get("done")
     if not isinstance(done, bool):
         return jsonify({"error": "Status tugas harus true atau false."}), 400
@@ -592,7 +602,9 @@ def update_task(index):
 
 @app.patch("/tasks/<int:index>/priority")
 def update_task_priority(index):
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     priority = payload.get("priority")
     if priority not in ("tinggi", "sedang", "rendah"):
         return jsonify({"error": "Prioritas harus tinggi, sedang, atau rendah."}), 400
@@ -621,7 +633,9 @@ def facts():
 
 @app.post("/facts")
 def add_fact():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     fact = payload.get("fact")
     if not isinstance(fact, str) or not fact.strip():
         return jsonify({"error": "Catatan belum diisi."}), 400
@@ -655,7 +669,9 @@ def chat():
     if not api_key:
         return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
 
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     user_message = payload.get("message")
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
