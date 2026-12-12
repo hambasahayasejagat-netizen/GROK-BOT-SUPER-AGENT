@@ -132,6 +132,25 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertTrue(self.history.is_symlink())
         self.assertEqual(secret.read_text(encoding="utf-8"), '[{"secret":"must not be exposed"}]')
 
+    def test_history_parent_symlink_is_rejected_without_reading_target(self):
+        external_dir = self.root / "external"
+        external_dir.mkdir()
+        secret = external_dir / "history.json"
+        original = '[{"secret":"must not be exposed"}]'
+        secret.write_text(original, encoding="utf-8")
+        try:
+            self.history.parent.symlink_to(external_dir, target_is_directory=True)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"Symlinks are unavailable: {exc}")
+        with self.assertRaises(GameVisionStoreError):
+            load_analysis_history(self.history)
+        with self.assertRaises(GameVisionStoreError):
+            append_analysis_history(
+                make_history_entry("one.jpg", 0, 1, "result"), self.history
+            )
+        self.assertTrue(self.history.parent.is_symlink())
+        self.assertEqual(secret.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()
