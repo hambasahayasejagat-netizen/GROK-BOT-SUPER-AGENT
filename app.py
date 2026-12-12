@@ -7,6 +7,12 @@ from pathlib import Path
 
 import requests
 from flask import Flask, jsonify, render_template_string, request
+from dotenv import load_dotenv
+
+# Load private, device-local dashboard credentials; shell environment takes precedence.
+load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), override=False)
+
+from dashboard_auth import install_dashboard_security
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -75,9 +81,41 @@ PAGE = r"""
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
   <button id="send" onclick="sendMessage()">Kirim</button>
   <button class="secondary" id="clear" onclick="clearMemory()">Hapus Memori</button>
+  <button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>
 </main>
 <script>
+const originalFetch = window.fetch.bind(window);
+let dashboardCsrfToken = null;
+window.fetch = async function(input, init = {}) {
+  const requestUrl = typeof input === "string" ? input : input.url;
+  const method = String(init.method || (typeof input !== "string" && input.method) || "GET").toUpperCase();
+  const isLogin = new URL(requestUrl, location.href).pathname === "/auth/login";
+  const options = {...init, credentials: "same-origin"};
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isLogin) {
+    if (!dashboardCsrfToken) {
+      const tokenResponse = await originalFetch("/auth/csrf", {credentials:"same-origin"});
+      if (!tokenResponse.ok) { location.replace("/auth/login"); throw new Error("Sesi berakhir. Silakan login kembali."); }
+      dashboardCsrfToken = (await tokenResponse.json()).csrf_token;
+    }
+    const headers = new Headers(init.headers || (typeof input !== "string" ? input.headers : undefined));
+    headers.set("X-CSRF-Token", dashboardCsrfToken);
+    options.headers = headers;
+  }
+  const response = await originalFetch(input, options);
+  if (response.status === 401 && !isLogin) { location.replace("/auth/login"); }
+  return response;
+};
 const chat = document.getElementById('chat');
+async function logoutDashboard(){
+  try {
+    const response = await fetch('/auth/logout', {method:'POST'});
+    if (!response.ok) throw new Error('Gagal keluar dari dashboard.');
+    dashboardCsrfToken = null;
+    location.replace('/auth/login');
+  } catch (error) {
+    addMessage('Sistem', error.message, 'bot');
+  }
+}
 function addMessage(who, text, cls){
   const div=document.createElement('div'); div.className='msg '+cls;
   div.textContent=who+': '+text; chat.appendChild(div); chat.scrollTop=chat.scrollHeight;
@@ -659,6 +697,12 @@ def chat():
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
         return jsonify({"error": "Tidak dapat memproses respons Groq saat ini."}), 502
+
+
+# Opt-in only: generate local secrets before setting DASHBOARD_AUTH_ENABLED=1.
+# Fail closed if enabled without valid local configuration.
+if os.getenv("DASHBOARD_AUTH_ENABLED") == "1":
+    install_dashboard_security(app)
 
 
 if __name__ == "__main__":

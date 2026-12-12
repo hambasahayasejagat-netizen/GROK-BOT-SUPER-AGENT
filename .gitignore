@@ -14,3 +14,6 @@ tasks.tmp
 .bridge_approvals.lock
 .*.bridge-update.lock
 *.bak.*
+/instance/dashboard_auth.sqlite3*
+/.dashboard-auth.env
+/.dashboard-auth.env.*.tmp
