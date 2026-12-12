@@ -93,7 +93,7 @@ PAGE = r"""
   <textarea id="message" rows="3" placeholder="Tulis pesan..."></textarea>
   <button id="send" onclick="sendMessage()">Kirim</button>
   <button class="secondary" id="clear" onclick="clearMemory()">Hapus Memori</button>
-  <button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>
+  {% if dashboard_auth_enabled %}<button class="secondary" id="logout" onclick="logoutDashboard()">Keluar</button>{% endif %}
 </main>
 <script>
 const originalFetch = window.fetch.bind(window);
