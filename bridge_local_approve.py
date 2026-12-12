@@ -65,7 +65,7 @@ def _read_target(path):
         os.close(fd)
 
 
-def prepare_approval(task_id, filename, replacement_path, confirmation):
+def prepare_approval(task_id, comment_id, filename, replacement_path, confirmation):
     """Grant only after direct local confirmation of the exact replacement hash."""
     if not isinstance(task_id, str) or not _TASK_RE.fullmatch(task_id):
         raise ValueError("ID tugas tidak valid")
@@ -90,11 +90,11 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
             if old_hash == new_hash:
                 raise ValueError("File pengganti identik dengan file saat ini")
 
-            expected_confirmation = f"APPROVE {task_id} {filename} {old_hash} {new_hash}"
+            expected_confirmation = f"APPROVE {comment_id} {task_id} {filename} {old_hash} {new_hash}"
             if confirmation != expected_confirmation:
                 raise ValueError("Konfirmasi lokal tidak cocok; persetujuan tidak dibuat")
 
-            bridge_approval.grant(task_id, filename, old_hash, new_hash)
+            bridge_approval.grant(task_id, comment_id, filename, old_hash, new_hash)
             return {"filename": filename, "old_sha256": old_hash, "new_sha256": new_hash}
     finally:
         os.close(root_fd)
@@ -105,6 +105,7 @@ def main(argv=None):
         description="Buat persetujuan lokal sekali pakai untuk satu pembaruan Bridge."
     )
     parser.add_argument("--task-id", required=True)
+    parser.add_argument("--comment-id", required=True, type=int)
     parser.add_argument("--filename", required=True)
     parser.add_argument("--replacement", required=True, help="Path file pengganti lokal")
     args = parser.parse_args(argv)
@@ -129,7 +130,7 @@ def main(argv=None):
 
         if not sys.stdin.isatty():
             raise ValueError("Persetujuan wajib diketik langsung melalui terminal interaktif")
-        phrase = f"APPROVE {args.task_id} {args.filename} {old_hash} {new_hash}"
+        phrase = f"APPROVE {args.comment_id} {args.task_id} {args.filename} {old_hash} {new_hash}"
         print(f"Target      : {args.filename}")
         print(f"Task ID     : {args.task_id}")
         print(f"SHA-256 lama: {old_hash}")
@@ -138,7 +139,7 @@ def main(argv=None):
         print("Ketik persis baris berikut untuk menyetujui:")
         print(phrase)
         typed = input("> ")
-        result = prepare_approval(args.task_id, args.filename, args.replacement, typed)
+        result = prepare_approval(args.task_id, args.comment_id, args.filename, args.replacement, typed)
         print("PERSETUJUAN LOKAL TERSIMPAN.")
         print(f"File: {result['filename']}")
         print(f"Hash baru: {result['new_sha256']}")
