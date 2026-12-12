@@ -80,7 +80,7 @@ class LocalApprovalTests(unittest.TestCase):
             bridge_local_approve._read_target(self.target)
         with self.assertRaises(ValueError):
             bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, self.phrase()
+                "task-local", 12345, "agent_core.py", self.replacement, self.phrase()
             )
 
     def test_wrong_confirmation_creates_no_approval(self):
