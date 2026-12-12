@@ -45,6 +45,7 @@ public final class ScreenCaptureService extends Service {
     private static final int MAX_FRAME_BYTES = 2 * 1024 * 1024;
 
     private final AtomicBoolean stopping = new AtomicBoolean(false);
+    private final AtomicBoolean sendInProgress = new AtomicBoolean(false);
     private final FrameRateLimiter frameRateLimiter = new FrameRateLimiter(1000);
 
     private MediaProjection mediaProjection;
@@ -241,8 +242,19 @@ public final class ScreenCaptureService extends Service {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 40, output);
             byte[] jpeg = output.toByteArray();
-            if (jpeg.length > 0 && jpeg.length <= MAX_FRAME_BYTES && sender != null) {
-                sender.execute(() -> sendFrame(jpeg));
+            if (jpeg.length > 0 && jpeg.length <= MAX_FRAME_BYTES && sender != null
+                    && sendInProgress.compareAndSet(false, true)) {
+                try {
+                    sender.execute(() -> {
+                        try {
+                            sendFrame(jpeg);
+                        } finally {
+                            sendInProgress.set(false);
+                        }
+                    });
+                } catch (RuntimeException rejected) {
+                    sendInProgress.set(false);
+                }
             }
         } catch (RuntimeException exception) {
             updateNotification("Frame tidak dapat diproses; observasi tetap aktif.");
