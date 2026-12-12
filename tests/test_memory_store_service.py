@@ -60,6 +60,14 @@ class MemoryStoreServiceTests(unittest.TestCase):
         self.assertEqual(list(self.directory.glob("memory.json.*.tmp")), [])
         self.assertEqual(stat.S_IMODE(self.memory.stat().st_mode), 0o600)
 
+    def test_failed_serialization_preserves_existing_file_and_cleans_temp(self):
+        original = '[{"role": "user", "content": "safe"}]'
+        self.memory.write_text(original, encoding="utf-8")
+        with self.assertRaises(TypeError):
+            save_memory([object()], self.memory, self.lock)
+        self.assertEqual(self.memory.read_text(encoding="utf-8"), original)
+        self.assertEqual(list(self.directory.glob("memory.json.*.tmp")), [])
+
     def test_facts_are_filtered_bounded_and_separate(self):
         self.facts.write_text(json.dumps(["a" * 1200, 4, "valid"]), encoding="utf-8")
         self.assertEqual(load_facts(self.facts, self.lock, 5), ["a" * 1000, "valid"])
