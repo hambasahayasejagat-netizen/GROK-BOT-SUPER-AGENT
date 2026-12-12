@@ -63,10 +63,10 @@ def _validate_image(data):
     return expected_format
 
 
-def _safe_directory(path):
+def _ensure_private_directory(path):
     target = Path(path)
     if target.is_symlink():
-        raise GameVisionError("Direktori screenshot tidak boleh berupa symbolic link.")
+        raise GameVisionError("Direktori Game Vision tidak boleh berupa symbolic link.")
     target.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         os.chmod(target, 0o700)
@@ -75,9 +75,16 @@ def _safe_directory(path):
     return target
 
 
+def _safe_directory(path):
+    target = Path(path)
+    if target.parent.name == "game_vision":
+        _ensure_private_directory(target.parent)
+    return _ensure_private_directory(target)
+
+
 def _write_private_atomic(path, data):
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_private_directory(path.parent)
     fd, temp_name = tempfile.mkstemp(
         prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
     )
