@@ -24,6 +24,14 @@ def load_ledger():
     return module
 
 
+def load_approval():
+    approval_path = ROOT_DIR / "bridge_approval.py"
+    spec = importlib.util.spec_from_file_location("stage68c_real_approval", approval_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load_functions(namespace):
     names = {
         "classify_result", "find_existing_report", "_reject_duplicate_json_keys", "_reject_json_constant",
@@ -205,6 +213,43 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertIn(old_hash, record["result"])
         self.assertIn(new_hash, record["result"])
         self.assertEqual(self.handle_calls, [])
+
+    def test_crash_after_approval_consumed_before_ledger_phase_is_manual_review_only(self):
+        task_id = "integration-update-crash-window"
+        old_hash = "9" * 64
+        new_hash = "8" * 64
+        self.ledger.begin(
+            self.ledger_path, 12345, task_id, "apply_update"
+        )
+        self.ledger.prepare_update(
+            self.ledger_path, 12345, task_id,
+            "agent_core.py", old_hash, new_hash,
+        )
+
+        # Reproduce the crash window: the one-use approval is consumed,
+        # but the ledger phase is still PREPARED.
+        approval = load_approval()
+        approval.ROOT = self.root
+        approval.grant(task_id, 12345, "agent_core.py", old_hash, new_hash)
+        self.assertTrue(
+            approval.consume(task_id, 12345, "agent_core.py", old_hash, new_hash)
+        )
+        self.assertFalse(
+            approval.consume(task_id, 12345, "agent_core.py", old_hash, new_hash)
+        )
+
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": task_id, "action": "apply_update",
+        })
+        self.run_monitor()
+
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertIn("PREPARED", record["result"])
+        self.assertIn(old_hash, record["result"])
+        self.assertIn(new_hash, record["result"])
+        self.assertEqual(self.handle_calls, [])
+        self.assertEqual(self.http.post_calls, 1)
 
     def test_interrupted_update_after_approval_consumed_is_manual_review_only(self):
         self.ledger.begin(
