@@ -14,6 +14,7 @@ load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), overrid
 
 from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
+from agent_core import classify_request
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -655,7 +656,9 @@ def chat():
     if not api_key:
         return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
 
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     user_message = payload.get("message")
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
