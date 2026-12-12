@@ -228,8 +228,28 @@ async function addTask(){
   if(!title){addMessage('Sistem','Tulis tugas terlebih dahulu.','bot');return;}
   const button=document.getElementById('addTaskButton'); button.disabled=true;
   try{
-    const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,deadline})});
-    const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menambah tugas');
+    if(dashboardAuthEnabled){
+      const payload={title,deadline};
+      const requested=await fetch('/approvals/tasks',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+      });
+      const pending=await requested.json();
+      if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
+      const detail='Setujui pembuatan tugas ini?\\n\\n'+pending.payload.title+
+        (pending.payload.deadline?'\\nDeadline: '+pending.payload.deadline:'\\nTanpa deadline');
+      if(!confirm(detail)){
+        addMessage('Sistem','Persetujuan dibatalkan. Tidak ada tugas yang disimpan.','bot');
+        return;
+      }
+      const confirmed=await fetch('/approvals/tasks/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+      });
+      const result=await confirmed.json();
+      if(!confirmed.ok) throw new Error(result.error||'Persetujuan gagal');
+    }else{
+      const res=await fetch('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,deadline})});
+      const data=await res.json(); if(!res.ok) throw new Error(data.error||'Gagal menambah tugas');
+    }
     input.value=''; document.getElementById('taskDeadline').value=''; await loadTasks();
   }catch(err){addMessage('Sistem',err.message,'bot');}
   finally{button.disabled=false;}
@@ -654,6 +674,8 @@ def tasks():
 
 @app.post("/tasks")
 def add_task():
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Pembuatan tugas memerlukan persetujuan server-side."}), 409
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
