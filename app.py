@@ -13,9 +13,11 @@ from dotenv import load_dotenv
 load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), override=False)
 
 from dashboard_auth import install_dashboard_security
+from agent_api import agent_api
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
+app.register_blueprint(agent_api)
 
 
 @app.after_request

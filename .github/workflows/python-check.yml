@@ -20,7 +20,9 @@ jobs:
       - name: Install pinned runtime dependencies
         run: python -m pip install -r requirements.txt -c constraints-ci.txt
       - name: Check Python syntax
-        run: python -m py_compile approval_security.py dashboard_auth.py dashboard_auth_setup.py app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py termux_preflight_stage68C.py
+        run: python -m py_compile approval_security.py dashboard_auth.py dashboard_auth_setup.py agent_core.py agent_api.py app.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py termux_preflight_stage68C.py
+      - name: Test Agent Core Flask API integration
+        run: python -m unittest discover -s tests -p 'test_agent_api_integration.py'
       - name: Test Stage68C report recovery
         run: python -m unittest discover -s tests -p 'test_stage68c_*.py'
       - name: Test server-side approval primitives
