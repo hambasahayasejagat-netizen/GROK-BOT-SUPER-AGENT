@@ -34,6 +34,24 @@ def _file_lock(path):
             os.close(fd)
 
 
+@contextmanager
+def _file_lock_at(dir_fd, name):
+    """Lock a per-file update using a trusted, already-open directory descriptor."""
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(name, flags, 0o600, dir_fd=dir_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise RuntimeError("File kunci pembaruan bukan file biasa")
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
