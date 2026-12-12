@@ -15,6 +15,7 @@ This document describes the integrated feature branch architecture. It is not a 
 - `services/memory_store.py`: chat-history and profile-fact persistence, kept separate from learned knowledge.
 - `services/task_store.py`: task JSON persistence and normalization.
 - `knowledge_store.py`: local source-attributed knowledge storage, deduplication, bounded retrieval, and credential filtering.
+- `game_vision_service.py`: private local screenshot validation/storage, safe image resizing for manual Groq vision requests, and bounded local analysis history.
 - `dashboard_auth.py`, `dashboard_auth_setup.py`, and `approval_security.py`: opt-in dashboard authentication, session/CSRF protections, and server-side approval primitives.
 - Bridge modules and Stage68 candidate files: GitHub/Termux bridge, update approval, ledger, and recovery. Candidate files are not necessarily active runtime modules unless imported by the entrypoint.
 
@@ -37,12 +38,24 @@ This document describes the integrated feature branch architecture. It is not a 
 5. The answer and valid HTTPS source references are saved automatically to `knowledge_base.json`, subject to deduplication, size limits, and credential filters.
 6. Ordinary chat can retrieve relevant saved notes locally. It does not perform a new web search for every chat message.
 
+## RollerCoin Game Vision flow
+
+1. The dashboard uploads up to ten PNG/JPEG/WebP screenshots per request; each image is capped at 8 MiB.
+2. The Flask upload route validates actual image signatures and decoded format, then stores random-named originals under the ignored local `game_vision/screenshots/` directory.
+3. Upload does not call Groq or transmit image bytes outside the device.
+4. When the user explicitly presses the analysis button, `POST /game-vision/analyze` selects one image from the newest ten using a zero-based offset.
+5. The selected image is resized to a maximum 768×768 JPEG and sent to the configured Groq vision model. The current default is `qwen/qwen3.8-27b`; chat continues using its separate configured model.
+6. Successful analysis is appended to the private `game_vision/history.json` file, retaining at most 100 entries.
+7. The feature is observation/analysis only. Direct live screen capture requires a separate Android companion and is not implemented by the Flask screenshot flow.
+
 ## Local data boundaries
 
 - `memory.json`: recent chat history.
 - `profile_facts.json`: user-approved durable profile facts.
 - `tasks.json`: task records.
 - `knowledge_base.json`: automatically learned, source-attributed insights.
+- `game_vision/screenshots/`: original RollerCoin screenshots, private and ignored by Git.
+- `game_vision/history.json`: local screenshot-analysis history, capped at 100 entries.
 
 These files are device-local and ignored by Git. Chat history, profile facts, tasks, and learned knowledge must remain separate. Local writes should be atomic and use restrictive file permissions where supported.
 
