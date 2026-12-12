@@ -199,6 +199,24 @@ def save_live_frame(data, live_dir=None):
     return destination
 
 
+def clear_live_frame(live_frame_file=None):
+    """Remove only the latest local frame; refuse symlinked paths."""
+    path = Path(live_frame_file or LIVE_FRAME_FILE)
+    if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
+        raise GameVisionError("Lokasi frame live tidak boleh berupa symbolic link.")
+    if not path.parent.exists():
+        return False
+    if not path.parent.is_dir():
+        raise GameVisionError("Lokasi frame live bukan direktori.")
+    try:
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise GameVisionError("Frame live tidak dapat dihapus dari penyimpanan lokal.") from exc
+
+
 def get_live_frame_info(live_frame_file=None):
     path = Path(live_frame_file or LIVE_FRAME_FILE)
     if (
