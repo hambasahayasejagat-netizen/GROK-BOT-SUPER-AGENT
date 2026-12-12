@@ -92,6 +92,26 @@ class GameVisionServiceTests(unittest.TestCase):
             self.assertEqual(image.format, "JPEG")
             self.assertLessEqual(max(image.size), 768)
 
+    def test_live_frame_accepts_only_bounded_jpeg_and_stores_privately(self):
+        from game_vision_service import get_live_frame_info, save_live_frame
+        frame_dir = self.root / "game_vision" / "live"
+        jpeg = image_bytes("JPEG")
+        path = save_live_frame(jpeg, frame_dir)
+        self.assertEqual(path.name, "latest.jpg")
+        self.assertEqual(path.read_bytes(), jpeg)
+        self.assertEqual(stat.S_IMODE(frame_dir.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(get_live_frame_info(path)["size"], len(jpeg))
+
+    def test_live_frame_rejects_png_and_oversized_payloads(self):
+        from game_vision_service import MAX_LIVE_FRAME_SIZE, save_live_frame
+        with self.assertRaises(GameVisionError):
+            save_live_frame(image_bytes("PNG"), self.root / "live")
+        with self.assertRaises(GameVisionError):
+            save_live_frame(b"\xff\xd8\xff" + b"x" * MAX_LIVE_FRAME_SIZE,
+                            self.root / "live")
+        self.assertFalse((self.root / "live").exists())
+
     def test_history_is_atomic_bounded_and_newest_first(self):
         for index in range(105):
             append_analysis_history(
