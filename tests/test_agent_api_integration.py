@@ -32,6 +32,16 @@ class AgentApiIntegrationTests(unittest.TestCase):
         self.assertEqual(payload["status"], "approval_required")
         self.assertFalse(payload["permitted"])
 
+    def test_plan_rejects_non_object_json(self):
+        response = self.client.post("/agent/plan", json=["Analisis game ini"])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.get_json())
+
+    def test_check_rejects_non_object_json(self):
+        response = self.client.post("/agent/check", json=["task.create"])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.get_json())
+
     def test_blocked_actions_remain_blocked(self):
         response = self.client.post(
             "/agent/check",
