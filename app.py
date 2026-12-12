@@ -76,7 +76,7 @@ PAGE = r"""
     <small>Simpan fakta penting secara manual agar bot menggunakannya pada percakapan berikutnya. Jangan simpan kata sandi atau API key.</small>
     <textarea id="fact" rows="2" placeholder="Contoh: Nama proyek saya GROK BOT SUPER AGENT."></textarea>
     <button id="saveFact" onclick="saveFact()">Simpan Catatan</button>
-    <button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>
+    {% if not dashboard_auth_enabled %}<button class="secondary" onclick="clearFacts()">Hapus Semua Catatan</button>{% endif %}
     <div id="facts"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
