@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from flask import Flask, jsonify, render_template_string, request, session
@@ -38,6 +39,7 @@ from game_vision_service import (
     LIVE_FRAME_FILE,
     LIVE_DIR,
     append_analysis_history,
+    clear_live_frame,
     encode_screenshot_for_vision,
     list_screenshots,
     load_analysis_history,
@@ -87,6 +89,23 @@ def _json_object_payload():
     """Return a JSON object payload, or None for invalid/non-object JSON."""
     payload = request.get_json(silent=True)
     return payload if isinstance(payload, dict) else None
+
+
+def _same_origin_browser_request():
+    """Require browser state-changing requests to originate from this dashboard."""
+    origin = request.headers.get("Origin", "")
+    try:
+        parsed = urlsplit(origin)
+        return (
+            bool(origin)
+            and parsed.scheme == request.scheme
+            and parsed.netloc.lower() == request.host.lower()
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except (TypeError, ValueError):
+        return False
 
 PAGE = r"""
 <!doctype html>
@@ -153,6 +172,7 @@ PAGE = r"""
     <div id="gameVisionLiveStatus" aria-live="polite">Companion belum terhubung.</div>
     <button class="secondary" onclick="refreshGameVisionLiveStatus()">Perbarui Status Live</button>
     <button id="analyzeLiveFrameButton" onclick="analyzeLatestLiveFrame()">Analisis Frame Terbaru</button>
+    <button id="clearLiveFrameButton" class="secondary" onclick="clearLatestLiveFrame()">Hapus Frame Terakhir</button>
     <div id="gameVisionLiveResult" aria-live="polite"></div>
   </section>
   <section style="background:#1b2230;padding:12px;border-radius:12px;margin:12px 0">
@@ -618,6 +638,22 @@ async function refreshGameVisionLiveStatus(){
       ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+(data.frame?'Frame terakhir: '+data.frame.modified_at:'Menunggu frame pertama dari companion.')
       : (data.frame?'Sesi tidak aktif. Frame lokal terakhir: '+data.frame.modified_at:'Companion belum terhubung.');
   }catch(error){status.textContent=error.message;}
+}
+async function clearLatestLiveFrame(){
+  const button=document.getElementById('clearLiveFrameButton');
+  const status=document.getElementById('gameVisionLiveStatus');
+  const result=document.getElementById('gameVisionLiveResult');
+  if(!confirm('Hapus permanen frame layar terakhir dari penyimpanan lokal? Riwayat analisis tidak ikut dihapus.')) return;
+  button.disabled=true;status.textContent='Menghapus frame lokal...';
+  try{
+    const response=await fetch('/game-vision/live/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'Gagal menghapus frame lokal');
+    result.textContent='';
+    status.textContent=data.removed?'Frame terakhir telah dihapus dari penyimpanan lokal.':'Tidak ada frame tersimpan.';
+    await refreshGameVisionLiveStatus();
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
 }
 async function analyzeLatestLiveFrame(){
   const button=document.getElementById('analyzeLiveFrameButton');
@@ -1341,6 +1377,8 @@ def chat():
 
 @app.post("/game-vision/pairing/start")
 def start_game_vision_pairing():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan pairing harus berasal dari dashboard lokal."}), 403
     token = secrets.token_urlsafe(32)
     now = time.monotonic()
     with GAME_VISION_PAIRING_LOCK:
@@ -1358,6 +1396,8 @@ def start_game_vision_pairing():
 
 @app.post("/game-vision/pairing/stop")
 def stop_game_vision_pairing():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan pairing harus berasal dari dashboard lokal."}), 403
     with GAME_VISION_PAIRING_LOCK:
         GAME_VISION_PAIRING_STATE.update({
             "token": None,
@@ -1365,6 +1405,26 @@ def stop_game_vision_pairing():
             "last_frame_at": 0.0,
         })
     return jsonify({"status": "pairing_stopped"})
+
+
+@app.post("/game-vision/live/clear")
+def clear_game_vision_live_frame():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan harus berasal dari dashboard lokal."}), 403
+    with GAME_VISION_PAIRING_LOCK:
+        now = time.monotonic()
+        if GAME_VISION_PAIRING_STATE["token"] and GAME_VISION_PAIRING_STATE["expires_at"] > now:
+            return jsonify({"error": "Hentikan observasi sebelum menghapus frame terakhir."}), 409
+        GAME_VISION_PAIRING_STATE.update({
+            "token": None,
+            "expires_at": 0.0,
+            "last_frame_at": 0.0,
+        })
+        try:
+            removed = clear_live_frame(GAME_VISION_LIVE_FRAME_FILE)
+        except GameVisionError as exc:
+            return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "cleared", "removed": removed})
 
 
 @app.get("/game-vision/live/status")
