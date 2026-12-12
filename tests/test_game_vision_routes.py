@@ -115,7 +115,7 @@ class GameVisionRouteTests(unittest.TestCase):
             remote = self.client.post(
                 "/game-vision/live-frame", data=jpeg_bytes(),
                 content_type="image/jpeg", headers={"X-Game-Vision-Token": token},
-                environ_base={"REMOTE_ADDR": "192.0.2.5"},
+                environ_overrides={"REMOTE_ADDR": "192.0.2.5"},
             )
             self.assertEqual(remote.status_code, 403)
 
