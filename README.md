@@ -42,6 +42,7 @@ The Flask receiver, pairing flow, and native Android companion source are implem
 - Tekan **Analisis Screenshot dengan AI** secara manual untuk mengirim satu screenshot terpilih ke Groq Vision. Sistem memilih 10 screenshot terbaru; indeks `0` berarti yang terbaru.
 - Model default vision: `qwen/qwen3.8-27b`; dapat diubah melalui `GROQ_VISION_MODEL`. Model chat utama tetap `GROQ_MODEL`.
 - Hasil analisis disimpan lokal di `game_vision/history.json`, maksimal 100 entri.
+- Dua hasil analisis Game Vision terbaru dapat dipakai chat sebagai konteks historis bertimestamp; model diarahkan agar tidak menganggap data lama sebagai kondisi live.
 - Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung memerlukan Android companion dan belum termasuk dalam fitur ini.
 - Pemrosesan gambar memerlukan Pillow 13 atau lebih baru; versi CI dipatok pada `Pillow==13.0.0` karena audit dependensi menolak versi sebelumnya yang rentan.
 
