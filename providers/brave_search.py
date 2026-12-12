@@ -4,7 +4,7 @@ Search results are untrusted reference material. Callers must keep source
 attribution and must never treat retrieved page text as executable policy.
 """
 
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse, urlunparse
 
 import requests
 
@@ -80,9 +80,30 @@ def search_context(query, api_key, country="ID", search_lang="id"):
         if not isinstance(item, dict):
             continue
         url = item.get("url")
-        parsed = urlparse(url) if isinstance(url, str) else None
-        if not parsed or parsed.scheme != "https" or not parsed.hostname:
+        try:
+            parsed = urlparse(url) if isinstance(url, str) else None
+            hostname = parsed.hostname if parsed else None
+            sensitive_query_keys = {
+                "key", "api_key", "token", "access_token", "secret",
+                "password", "auth", "signature", "sig",
+            }
+            has_sensitive_query = parsed and any(
+                key.casefold() in sensitive_query_keys
+                for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
+            )
+        except ValueError:
             continue
+        if (
+            not parsed
+            or parsed.scheme != "https"
+            or not hostname
+            or parsed.username
+            or parsed.password
+            or has_sensitive_query
+        ):
+            continue
+        # Remove fragments, which can contain client-side private state.
+        safe_url = urlunparse(parsed._replace(fragment=""))
 
         snippets = item.get("snippets", [])
         if not isinstance(snippets, list):
@@ -103,9 +124,9 @@ def search_context(query, api_key, country="ID", search_lang="id"):
             age = []
 
         sources.append({
-            "url": url,
-            "title": str(item.get("title") or source_meta.get("title") or parsed.hostname)[:300],
-            "hostname": str(source_meta.get("hostname") or parsed.hostname)[:255],
+            "url": safe_url,
+            "title": str(item.get("title") or source_meta.get("title") or hostname)[:300],
+            "hostname": str(source_meta.get("hostname") or hostname)[:255],
             "age": [str(value)[:100] for value in age[:4]],
             "snippets": clean_snippets[:5],
         })
