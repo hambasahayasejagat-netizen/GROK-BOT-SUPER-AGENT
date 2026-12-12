@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import requests
-from flask import Flask, jsonify, render_template_string, request
+from flask import Flask, jsonify, render_template_string, request, session
 from dotenv import load_dotenv
 
 # Load private, device-local dashboard credentials; shell environment takes precedence.
@@ -15,6 +15,7 @@ load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), overrid
 from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
 from agent_core import classify_request
+from approval_security import ApprovalError, ApprovalStore
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -555,6 +556,95 @@ def history():
 def clear_history():
     save_memory([])
     return jsonify({"status": "cleared"})
+
+
+def _approval_store():
+    database = Path(app.instance_path) / "approvals.sqlite3"
+    return ApprovalStore(database)
+
+
+def _approval_session_id():
+    value = session.get("approval_session_id")
+    if not isinstance(value, str) or len(value) < 32:
+        import secrets
+        value = secrets.token_urlsafe(32)
+        session["approval_session_id"] = value
+    return value
+
+
+def _approval_auth_required():
+    if not app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Persetujuan server-side nonaktif karena dashboard auth belum diaktifkan."}), 503
+    if not session.get("authenticated"):
+        return jsonify({"error": "Autentikasi diperlukan."}), 401
+    return None
+
+
+@app.post("/approvals/tasks")
+def request_task_approval():
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    title = payload.get("title")
+    deadline = payload.get("deadline", "")
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({"error": "Judul tugas belum diisi."}), 400
+    title = title.strip()[:240]
+    if not isinstance(deadline, str):
+        return jsonify({"error": "Format deadline tidak valid."}), 400
+    if deadline:
+        try:
+            datetime.strptime(deadline, "%Y-%m-%d")
+        except ValueError:
+            return jsonify({"error": "Tanggal deadline harus menggunakan format YYYY-MM-DD."}), 400
+    if len(load_tasks()) >= 200:
+        return jsonify({"error": "Maksimal 200 tugas."}), 400
+    exact_payload = {"title": title, "deadline": deadline}
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), "task.create", exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/tasks/<operation_id>/confirm")
+def confirm_task_approval(operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    title = exact_payload.get("title")
+    deadline = exact_payload.get("deadline")
+    if (
+        not isinstance(title, str) or not title.strip()
+        or not isinstance(deadline, str)
+    ):
+        return jsonify({"error": "Payload tugas tidak valid."}), 400
+    if len(load_tasks()) >= 200:
+        return jsonify({"error": "Maksimal 200 tugas."}), 400
+    try:
+        approved_payload = _approval_store().consume(
+            operation_id, _approval_session_id(), "task.create", exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 403
+    tasks = load_tasks()
+    tasks.append({
+        "title": approved_payload["title"],
+        "done": False,
+        "priority": "sedang",
+        "deadline": approved_payload["deadline"],
+    })
+    save_tasks(tasks)
+    return jsonify({"status": "approved_and_saved", "tasks": load_tasks()})
 
 
 @app.get("/tasks")
