@@ -204,6 +204,7 @@ class LocalApprovalTests(unittest.TestCase):
         with patch("sys.stdin", TTYInput("")), patch("builtins.input", return_value=phrase), patch("sys.stdout", new_callable=io.StringIO), patch("sys.stderr", new_callable=io.StringIO):
             result = bridge_local_approve.main([
                 "--task-id", "task-local",
+                "--comment-id", "12345",
                 "--filename", "agent_core.py",
                 "--replacement", str(self.replacement),
             ])
