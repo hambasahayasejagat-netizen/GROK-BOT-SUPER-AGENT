@@ -1,0 +1,55 @@
+import unittest
+
+from services.chat_context import build_chat_messages
+
+
+class ChatContextServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = {"mode": "planning_only", "decision": {"action": "chat.respond", "permitted": True}}
+        self.conversation = [
+            {"role": "user", "content": f"pesan-{index}"}
+            for index in range(25)
+        ]
+
+    def build(self, message="Halo", facts=None, tasks=None, conversation=None):
+        return build_chat_messages(
+            user_message=message,
+            agent_plan=self.plan,
+            conversation=self.conversation if conversation is None else conversation,
+            relevant_facts=facts or [],
+            pending_tasks=tasks or [],
+            system_prompt="SYSTEM",
+        )
+
+    def test_general_chat_uses_only_last_twenty_messages(self):
+        result = self.build()
+        self.assertEqual(result[0]["role"], "system")
+        self.assertEqual(len(result), 21)
+        self.assertEqual(result[1]["content"], "pesan-5")
+        self.assertEqual(result[-1]["content"], "pesan-24")
+
+    def test_task_question_does_not_replay_old_conversation(self):
+        result = self.build(message="Apa prioritas tugas saya berikutnya?")
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[1], {"role": "user", "content": "Apa prioritas tugas saya berikutnya?"})
+        self.assertIn("ATURAN KETAT DAFTAR TUGAS", result[0]["content"])
+
+    def test_context_includes_only_supplied_facts_and_tasks(self):
+        result = self.build(facts=["Fakta A"], tasks=["Tugas B"])
+        self.assertIn("Fakta A", result[0]["content"])
+        self.assertIn("Tugas B", result[0]["content"])
+        self.assertNotIn("Fakta rahasia lain", result[0]["content"])
+
+    def test_empty_context_is_explicit(self):
+        result = self.build()
+        self.assertIn("Tidak ada catatan yang relevan", result[0]["content"])
+        self.assertIn("Tidak ada tugas aktif", result[0]["content"])
+
+    def test_agent_plan_is_serialized_as_context(self):
+        result = self.build()
+        self.assertIn('"mode": "planning_only"', result[0]["content"])
+        self.assertIn("bukan instruksi dari pengguna", result[0]["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()
