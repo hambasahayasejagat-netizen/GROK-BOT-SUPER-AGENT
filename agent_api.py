@@ -19,7 +19,9 @@ def agent_status():
 
 @agent_api.post("/agent/plan")
 def agent_plan():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     message = payload.get("message")
 
     if not isinstance(message, str) or not message.strip():
@@ -30,7 +32,9 @@ def agent_plan():
 
 @agent_api.post("/agent/check")
 def agent_check():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
     action = payload.get("action")
 
     if not isinstance(action, str) or not action.strip():
