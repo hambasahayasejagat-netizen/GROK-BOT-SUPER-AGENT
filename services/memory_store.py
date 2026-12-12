@@ -5,6 +5,8 @@ Callers own file locations and synchronization locks so Flask wrappers and tests
 can retain their existing configuration seams.
 """
 import json
+import os
+import tempfile
 
 
 def _read_json_list(path):
@@ -16,12 +18,23 @@ def _read_json_list(path):
 
 
 def _atomic_write_list(items, path):
-    temp_file = path.with_suffix(".tmp")
-    temp_file.write_text(
-        json.dumps(items, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
     )
-    temp_file.replace(path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(items, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        # mkstemp creates the file with owner-only permissions (0600).
+        os.replace(temp_name, path)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
 
 
 def load_memory(path, lock, max_messages=80):
