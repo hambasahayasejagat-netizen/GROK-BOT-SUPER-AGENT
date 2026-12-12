@@ -1,21 +1,22 @@
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from flask import Flask, jsonify
 
-from dashboard_auth import DashboardAuthError, _LOGIN_FAILURES, _LOGIN_FAILURES_LOCK, install_dashboard_security, make_password_hash, verify_password
+from dashboard_auth import DashboardAuthError, install_dashboard_security, make_password_hash, verify_password
 
 
 class DashboardAuthTests(unittest.TestCase):
     def setUp(self):
-        with _LOGIN_FAILURES_LOCK:
-            _LOGIN_FAILURES.clear()
+        self.temp_dir = tempfile.TemporaryDirectory()
         self.password = "correct-horse-battery-staple"
         self.verifier = make_password_hash(self.password)
         self.env = patch.dict(os.environ, {
             "DASHBOARD_PASSWORD_HASH": self.verifier,
             "DASHBOARD_SESSION_SECRET": "S" * 48,
+            "DASHBOARD_AUTH_DB": os.path.join(self.temp_dir.name, "auth.sqlite3"),
         })
         self.env.start()
         self.app = Flask(__name__)
@@ -28,6 +29,7 @@ class DashboardAuthTests(unittest.TestCase):
 
     def tearDown(self):
         self.env.stop()
+        self.temp_dir.cleanup()
 
     def login(self):
         return self.client.post(
@@ -82,6 +84,22 @@ class DashboardAuthTests(unittest.TestCase):
         )
         self.assertEqual(limited.status_code, 429)
         self.assertEqual(limited.headers.get("Retry-After"), "900")
+
+    def test_login_rate_limit_persists_across_app_reinitialization(self):
+        for _ in range(5):
+            response = self.client.post(
+                "/auth/login", json={"password": "wrong-password"},
+                headers={"Origin": "http://localhost"}, base_url="http://localhost",
+            )
+            self.assertEqual(response.status_code, 401)
+        replacement = Flask("replacement-app")
+        install_dashboard_security(replacement)
+        replacement_client = replacement.test_client()
+        blocked = replacement_client.post(
+            "/auth/login", json={"password": self.password},
+            headers={"Origin": "http://localhost"}, base_url="http://localhost",
+        )
+        self.assertEqual(blocked.status_code, 429)
 
     def test_mutation_requires_origin_and_csrf_token(self):
         self.assertEqual(self.login().status_code, 200)
