@@ -358,7 +358,7 @@ def handle(payload, ledger_context=None):
         )
 
         approved = bridge_approval.consume(
-            task_id, filename, expected, new_hash
+            task_id, ledger_context["comment_id"], filename, expected, new_hash
         )
 
         if not approved:
