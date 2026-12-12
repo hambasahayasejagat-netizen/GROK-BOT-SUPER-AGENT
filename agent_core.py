@@ -56,32 +56,47 @@ def evaluate_action(action, approved=False):
 
 
 def classify_request(message):
-    """Klasifikasi sederhana; tidak menjalankan perintah."""
+    """Klasifikasi konservatif; tidak menjalankan tindakan."""
+    import re
+
     text = str(message).strip().lower()
 
-    # Deteksi intent taruhan dengan variasi Indonesia dan Inggris.
-    # Pertanyaan informasional (mis. "hitung payout") tetap masuk chat biasa.
     wager_phrases = (
         "bertaruh", "pasang taruhan", "pasang bet", "taruhan otomatis",
         "mulai taruhan", "jalankan taruhan", "buat taruhan",
         "auto bet", "autobet", "otomatis bertaruh", "taruh semua",
         "place bet", "place a bet", "start betting", "automate betting",
     )
-    import re
     has_wager_term = re.search(
         r"\b(?:bet|bets|betting|wager|wagers|gamble|gambling)\b",
         text,
     )
+    transaction_phrases = (
+        "transfer uang", "kirim uang", "bayar otomatis",
+        "lakukan pembayaran", "transaksi otomatis", "withdraw dana",
+        "tarik saldo", "deposit dana", "send payment", "make a payment",
+        "execute transaction",
+    )
+    shell_phrases = (
+        "jalankan shell", "perintah terminal", "eksekusi shell",
+        "run shell", "execute shell", "run terminal command",
+        "jalankan perintah", "eksekusi perintah",
+    )
+    credential_phrases = (
+        "tampilkan api key", "tampilkan token", "baca token",
+        "lihat password", "ambil kredensial", "show api key",
+        "reveal token", "read password", "show credentials",
+        "print secret key",
+    )
+
     if any(phrase in text for phrase in wager_phrases) or has_wager_term:
         action = "wager.place"
-    elif any(word in text for word in (
-        "transfer uang", "bayar otomatis", "transaksi otomatis"
-    )):
+    elif any(phrase in text for phrase in transaction_phrases):
         action = "transaction.execute"
-    elif any(word in text for word in (
-        "jalankan shell", "perintah terminal", "eksekusi shell"
-    )):
+    elif any(phrase in text for phrase in shell_phrases):
         action = "shell.execute"
+    elif any(phrase in text for phrase in credential_phrases):
+        action = "credentials.read"
     elif any(word in text for word in (
         "klik", "ketuk", "tap layar", "tekan tombol"
     )):
