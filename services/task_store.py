@@ -13,6 +13,10 @@ def load_tasks(path, lock):
     """Load and normalize task records; preserve the app's existing fallback behavior."""
     with lock:
         try:
+            if path.is_symlink() or path.parent.is_symlink():
+                return []
+            if path.exists() and not path.is_file():
+                return []
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, list):
                 return [
@@ -52,7 +56,11 @@ def save_tasks(tasks, path, lock):
             else "",
         })
     with lock:
+        if path.is_symlink() or path.parent.is_symlink():
+            raise OSError("Task storage path must not be a symbolic link.")
         path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and not path.is_file():
+            raise OSError("Task storage path must be a regular file.")
         fd, temp_name = tempfile.mkstemp(
             prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
         )
