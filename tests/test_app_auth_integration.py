@@ -523,6 +523,27 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(len(saved), 5)
 
+    def test_frontend_hides_logout_when_auth_is_disabled(self):
+        env = os.environ.copy()
+        for key in ("DASHBOARD_AUTH_ENABLED", "DASHBOARD_PASSWORD_HASH", "DASHBOARD_SESSION_SECRET"):
+            env.pop(key, None)
+        script = (
+            "import app; "
+            "client = app.app.test_client(); "
+            "response = client.get('/', base_url='http://127.0.0.1'); "
+            "assert response.status_code == 200; "
+            "page = response.get_data(as_text=True); "
+            "assert 'const dashboardAuthEnabled = false;' in page; "
+            "assert 'id=\\"logout\\"' not in page; "
+            "assert 'Hapus Semua Catatan' in page"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
