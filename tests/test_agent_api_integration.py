@@ -7,6 +7,14 @@ class AgentApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
 
+    def test_task_approval_fails_closed_when_dashboard_auth_is_disabled(self):
+        self.assertFalse(app.config.get("DASHBOARD_AUTH_ENABLED"))
+        response = self.client.post(
+            "/approvals/tasks", json={"title": "Harus ditolak", "deadline": ""}
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["status"] if "status" in response.get_json() else None, None)
+
     def test_status_endpoint_is_registered(self):
         response = self.client.get("/agent/status")
         self.assertEqual(response.status_code, 200)
