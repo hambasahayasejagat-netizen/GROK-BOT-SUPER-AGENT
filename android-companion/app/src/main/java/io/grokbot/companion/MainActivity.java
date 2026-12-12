@@ -29,7 +29,6 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         projectionManager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         buildUi();
-        requestNotificationPermissionIfNeeded();
     }
 
     private void buildUi() {
@@ -83,6 +82,16 @@ public final class MainActivity extends Activity {
     }
 
     private void requestCapture() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            statusView.setText("Izinkan notifikasi agar sesi observasi selalu terlihat, lalu tekan Mulai lagi.");
+            requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_NOTIFICATIONS
+            );
+            return;
+        }
         String token = pairingTokenInput.getText().toString().trim();
         if (!token.matches("[A-Za-z0-9_-]{40,60}")) {
             statusView.setText("Kode pasangan tidak valid. Buat kode baru dari dashboard.");
@@ -129,17 +138,6 @@ public final class MainActivity extends Activity {
         service.setAction(ScreenCaptureService.ACTION_STOP);
         startService(service);
         statusView.setText("Perintah berhenti dikirim ke companion.");
-    }
-
-    private void requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    REQUEST_NOTIFICATIONS
-            );
-        }
     }
 
     private LinearLayout.LayoutParams matchWrap() {
