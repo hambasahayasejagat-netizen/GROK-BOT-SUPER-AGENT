@@ -806,7 +806,7 @@ def request_task_mutation_approval(action):
         exact_payload["priority"] = priority
     try:
         pending = _approval_store().create(
-            _approval_session_id(), "task." + action, exact_payload
+            _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
         )
     except ApprovalError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -837,7 +837,7 @@ def confirm_task_mutation_approval(action, operation_id):
         return jsonify({"error": "Tugas berubah sejak permintaan persetujuan; ajukan ulang."}), 409
     try:
         approved = _approval_store().consume(
-            operation_id, _approval_session_id(), "task." + action, exact_payload
+            operation_id, _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
         )
     except ApprovalError as exc:
         return jsonify({"error": str(exc)}), 403
