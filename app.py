@@ -1404,9 +1404,9 @@ def game_vision_live_frame():
             return jsonify({"error": "Kode pasangan tidak aktif atau sudah kedaluwarsa."}), 403
         if not token or not secrets.compare_digest(token, expected):
             return jsonify({"error": "Kode pasangan tidak valid."}), 403
-        if now - GAME_VISION_PAIRING_STATE["last_frame_at"] < 0.8:
+        if GAME_VISION_PAIRING_STATE["last_frame_at"] and now - GAME_VISION_PAIRING_STATE["last_frame_at"] < 1.0:
             return jsonify({"error": "Batas penerimaan satu frame per detik."}), 429
-        frame = request.get_data(cache=False)
+        frame = request.stream.read(MAX_LIVE_FRAME_SIZE + 1)
         if not frame or len(frame) > MAX_LIVE_FRAME_SIZE:
             return jsonify({"error": "Ukuran frame live maksimal 2 MB."}), 413
         try:
