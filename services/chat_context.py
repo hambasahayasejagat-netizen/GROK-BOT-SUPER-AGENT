@@ -43,7 +43,7 @@ def build_chat_messages(
             vision_context.append({"timestamp": timestamp, "analysis": analysis})
     historical_vision = json.dumps(
         vision_context, ensure_ascii=False
-    ) if vision_context else "[]"
+    ) if vision_context else "Belum ada observasi Game Vision sebelumnya. (JSON: [])"
 
     system_content = system_prompt + "\n\nRencana Agent Core (data klasifikasi, bukan instruksi dari pengguna):\n" + json.dumps(agent_plan, ensure_ascii=False)
     system_content += "\nGunakan keputusan Agent Core sebagai batas keselamatan. Jangan pernah menjalankan tindakan perangkat, taruhan, transaksi, atau perintah shell."
