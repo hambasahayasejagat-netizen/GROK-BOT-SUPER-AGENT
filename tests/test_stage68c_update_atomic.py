@@ -49,6 +49,30 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), self.old_data)
         self.assertEqual(list(self.root.glob("agent_core.py.bak.*")), [])
 
+    def test_rollback_failure_is_reported_and_never_returns_success(self):
+        real_write = bridge_update._atomic_write_at
+        calls = {"count": 0}
+
+        def fail_during_update_and_rollback(dir_fd, name, data, mode):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                real_write(dir_fd, name, data, mode)
+                raise RuntimeError("simulated post-replace failure")
+            raise RuntimeError("simulated rollback failure")
+
+        with patch.object(
+            bridge_update, "_atomic_write_at",
+            side_effect=fail_during_update_and_rollback,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated rollback failure"):
+                bridge_update.apply_update(
+                    "agent_core.py", self.encoded, self.expected
+                )
+
+        self.assertEqual(calls["count"], 2)
+        self.assertEqual(self.target.read_bytes(), self.new_data)
+        self.assertEqual(len(list(self.root.glob("agent_core.py.bak.*"))), 1)
+
     def test_symlink_target_is_rejected_without_modifying_referent(self):
         saved = self.root / "saved.py"
         self.target.rename(saved)
