@@ -80,6 +80,24 @@ class BraveSearchProviderTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["hostname"], "valid.example")
 
     @patch("providers.brave_search.requests.get")
+    def test_discards_credential_bearing_urls_and_strips_fragments(self, get):
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            "grounding": {
+                "generic": [
+                    {"url": "https://user:pass@example.org/a", "snippets": ["drop"]},
+                    {"url": "https://safe.example/b?access_token=private", "snippets": ["drop"]},
+                    {"url": "https://safe.example/c#private-state", "snippets": ["keep"]},
+                ]
+            },
+            "sources": {},
+        }
+        get.return_value = response
+        result = search_context("query", "key")
+        self.assertEqual(len(result["sources"]), 1)
+        self.assertEqual(result["sources"][0]["url"], "https://safe.example/c")
+
+    @patch("providers.brave_search.requests.get")
     def test_rejects_malformed_json(self, get):
         response = Mock(status_code=200)
         response.json.side_effect = ValueError("bad json")
