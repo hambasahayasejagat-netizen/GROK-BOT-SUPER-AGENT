@@ -865,8 +865,6 @@ def confirm_fact_approval(action, operation_id):
         facts = load_facts()
         if action == "create" and exact_payload["fact"] not in facts and len(facts) >= MAX_FACTS:
             return jsonify({"error": "Maksimal 100 catatan."}), 400
-        if action == "delete" and exact_payload["fact"] not in facts:
-            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
         try:
             approved_payload = _approval_store().consume(
                 operation_id, _approval_session_id(), "fact." + action, exact_payload
@@ -878,6 +876,8 @@ def confirm_fact_approval(action, operation_id):
                 facts.append(approved_payload["fact"])
                 save_facts(facts)
             return jsonify({"status": "approved_and_saved", "facts": load_facts()})
+        if approved_payload["fact"] not in facts:
+            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
         facts.remove(approved_payload["fact"])
         save_facts(facts)
         return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
