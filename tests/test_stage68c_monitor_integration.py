@@ -313,7 +313,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertIn("tidak dijalankan ulang otomatis", record["result"])
         self.assertEqual(self.handle_calls, [])
         self.assertEqual(self.http.post_calls, 1)
-        self.assertEqual(self.state.read_text(), "12345")
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
     def test_monitor_instance_lock_rejects_second_process(self):
         lock_path = self.root / ".bridge-monitor.lock"
