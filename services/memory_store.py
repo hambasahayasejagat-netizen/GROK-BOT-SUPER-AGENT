@@ -1,0 +1,64 @@
+"""Local persistence helpers for chat history and user profile facts.
+
+These stores intentionally remain separate from automatically learned knowledge.
+Callers own file locations and synchronization locks so Flask wrappers and tests
+can retain their existing configuration seams.
+"""
+import json
+
+
+def _read_json_list(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return []
+
+
+def _atomic_write_list(items, path):
+    temp_file = path.with_suffix(".tmp")
+    temp_file.write_text(
+        json.dumps(items, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temp_file.replace(path)
+
+
+def load_memory(path, lock, max_messages=80):
+    with lock:
+        data = _read_json_list(path)
+        return [
+            item for item in data
+            if isinstance(item, dict)
+            and item.get("role") in ("user", "assistant")
+            and isinstance(item.get("content"), str)
+        ][-max_messages:]
+
+
+def save_memory(messages, path, lock, max_messages=80):
+    safe = messages[-max_messages:]
+    with lock:
+        _atomic_write_list(safe, path)
+
+
+def append_chat_exchange(user_message, assistant_reply, path, lock, max_messages=80):
+    """Append one complete chat exchange atomically against concurrent replies."""
+    with lock:
+        messages = load_memory(path, lock, max_messages)
+        messages.extend([
+            {"role": "user", "content": user_message},
+            {"role": "assistant", "content": assistant_reply},
+        ])
+        save_memory(messages, path, lock, max_messages)
+
+
+def load_facts(path, lock, max_facts=100):
+    with lock:
+        data = _read_json_list(path)
+        return [item[:1000] for item in data if isinstance(item, str)][-max_facts:]
+
+
+def save_facts(facts, path, lock, max_facts=100):
+    safe = facts[-max_facts:]
+    with lock:
+        _atomic_write_list(safe, path)
