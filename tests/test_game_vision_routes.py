@@ -48,6 +48,8 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertIn("analyzeGameScreenshots()", page)
         self.assertIn("startGameVisionPairing()", page)
         self.assertIn("analyzeLatestLiveFrame()", page)
+        self.assertIn("startGameVisionPairing()", page)
+        self.assertIn("stopGameVisionPairing()", page)
         self.assertIn("hanya dikirim ke Groq saat kamu menekan tombol analisis", page)
 
     def test_pairing_accepts_loopback_frame_and_stop_invalidates_token(self):
@@ -81,6 +83,20 @@ class GameVisionRouteTests(unittest.TestCase):
                 headers={"X-Game-Vision-Token": token},
             )
             self.assertEqual(rejected.status_code, 403)
+
+    def test_pairing_token_expires_after_five_minutes(self):
+        with patch("app.time.monotonic", return_value=1000.0):
+            started = self.client.post("/game-vision/pairing/start", json={})
+        token = started.get_json()["token"]
+        with patch("app.time.monotonic", return_value=1301.0):
+            expired = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg",
+                headers={"X-Game-Vision-Token": token},
+            )
+            status = self.client.get("/game-vision/live/status")
+        self.assertEqual(expired.status_code, 403)
+        self.assertFalse(status.get_json()["active"])
 
     def test_live_frame_rejects_wrong_token_non_jpeg_and_non_loopback_peer(self):
         with patch("app.GAME_VISION_LIVE_DIR", self.live_dir):
