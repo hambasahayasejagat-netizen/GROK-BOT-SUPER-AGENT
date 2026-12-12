@@ -22,6 +22,12 @@ class JsonObjectValidationTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("Format JSON", response.get_json()["error"])
 
+    def test_dashboard_skips_csrf_bootstrap_when_auth_is_disabled(self):
+        self.assertFalse(app.config["DASHBOARD_AUTH_ENABLED"])
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("const dashboardAuthEnabled = false;", response.get_data(as_text=True))
+
     def test_chat_rejects_array_payload_before_api_call(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-only-key"}):
             with patch("app.requests.post") as outbound:
