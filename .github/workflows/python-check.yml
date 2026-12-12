@@ -28,5 +28,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_approval_security.py'
       - name: Test dashboard authentication and CSRF
         run: python -m unittest discover -s tests -p 'test_dashboard_auth.py'
+      - name: Test Flask dashboard auth integration
+        run: python -m unittest discover -s tests -p 'test_app_auth_integration.py'
       - name: Run non-destructive runtime preflight
         run: python termux_preflight_stage68C.py
