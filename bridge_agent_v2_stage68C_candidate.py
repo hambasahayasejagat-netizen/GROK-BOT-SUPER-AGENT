@@ -810,6 +810,11 @@ def _monitor_loop():
 
         time.sleep(INTERVAL)
 
+def monitor():
+    with _monitor_instance_lock(ROOT / ".bridge-monitor.lock"):
+        _monitor_loop()
+
+
 if __name__ == "__main__":
     try:
         monitor()
@@ -817,6 +822,3 @@ if __name__ == "__main__":
         log("Bridge V2 dihentikan dengan aman.")
 
 
-def monitor():
-    with _monitor_instance_lock(ROOT / ".bridge-monitor.lock"):
-        _monitor_loop()
