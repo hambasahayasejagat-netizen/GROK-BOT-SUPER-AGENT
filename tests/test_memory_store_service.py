@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import threading
 import unittest
@@ -55,7 +57,8 @@ class MemoryStoreServiceTests(unittest.TestCase):
             {"role": "user", "content": "latest"},
             {"role": "assistant", "content": "reply"},
         ])
-        self.assertFalse(self.memory.with_suffix(".tmp").exists())
+        self.assertEqual(list(self.directory.glob("memory.json.*.tmp")), [])
+        self.assertEqual(stat.S_IMODE(self.memory.stat().st_mode), 0o600)
 
     def test_facts_are_filtered_bounded_and_separate(self):
         self.facts.write_text(json.dumps(["a" * 1200, 4, "valid"]), encoding="utf-8")
