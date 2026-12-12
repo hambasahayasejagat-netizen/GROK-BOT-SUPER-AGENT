@@ -39,9 +39,10 @@ def _locked_store():
             os.close(fd)
 
 
-def _valid(task_id, filename, old_hash, new_hash):
+def _valid(task_id, comment_id, filename, old_hash, new_hash):
     return (
         isinstance(task_id, str) and _ID_RE.fullmatch(task_id)
+        and type(comment_id) is int and 0 < comment_id < 10**20
         and isinstance(filename, str) and filename in ALLOWED_FILES
         and isinstance(old_hash, str) and _HASH_RE.fullmatch(old_hash)
         and isinstance(new_hash, str) and _HASH_RE.fullmatch(new_hash)
@@ -102,8 +103,8 @@ def _load(path):
         if (
             not isinstance(key, str) or not _ID_RE.fullmatch(key)
             or not isinstance(item, dict)
-            or set(item) != {"filename", "old_hash", "new_hash", "created_at", "expires_at"}
-            or not _valid(key, item.get("filename"), item.get("old_hash"), item.get("new_hash"))
+            or set(item) != {"comment_id", "filename", "old_hash", "new_hash", "created_at", "expires_at"}
+            or not _valid(key, item.get("comment_id"), item.get("filename"), item.get("old_hash"), item.get("new_hash"))
             or type(item.get("created_at")) not in (int, float)
             or type(item.get("expires_at")) not in (int, float)
             or not math.isfinite(item.get("created_at"))
@@ -142,9 +143,9 @@ def _prune(approvals, now):
     return bool(expired)
 
 
-def grant(task_id, filename, old_hash, new_hash):
+def grant(task_id, comment_id, filename, old_hash, new_hash):
     """Create or replace a time-limited, one-use approval."""
-    if not _valid(task_id, filename, old_hash, new_hash):
+    if not _valid(task_id, comment_id, filename, old_hash, new_hash):
         raise ValueError("Data persetujuan tidak valid")
     now = time.time()
     with _locked_store() as path:
@@ -157,6 +158,7 @@ def grant(task_id, filename, old_hash, new_hash):
                 _save(path, approvals)
             raise RuntimeError("Batas penyimpanan persetujuan tercapai")
         approvals[task_id] = {
+            "comment_id": comment_id,
             "filename": filename,
             "old_hash": old_hash,
             "new_hash": new_hash,
@@ -167,7 +169,7 @@ def grant(task_id, filename, old_hash, new_hash):
     return True
 
 
-def consume(task_id, filename, old_hash, new_hash):
+def consume(task_id, comment_id, filename, old_hash, new_hash):
     """Atomically consume a matching approval; concurrent calls cannot reuse it."""
     if not _valid(task_id, filename, old_hash, new_hash):
         return False
@@ -181,7 +183,8 @@ def consume(task_id, filename, old_hash, new_hash):
                 _save(path, approvals)
             return False
         if (
-            item["filename"] != filename
+            item["comment_id"] != comment_id
+            or item["filename"] != filename
             or item["old_hash"] != old_hash
             or item["new_hash"] != new_hash
         ):
