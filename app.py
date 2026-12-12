@@ -1352,6 +1352,7 @@ def analyze_game_screenshots():
             api_key=api_key,
             model=GROQ_VISION_MODEL,
             endpoint=GROQ_URL,
+            max_completion_tokens=1200,
         )
         history_count = append_analysis_history(
             make_history_entry(selected.name, offset, len(files), analysis),
