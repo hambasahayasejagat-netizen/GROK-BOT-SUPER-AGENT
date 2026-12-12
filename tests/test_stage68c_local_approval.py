@@ -145,7 +145,7 @@ class LocalApprovalTests(unittest.TestCase):
         def swap_directory_after_fd_open(dir_fd, name):
             self.root.rename(moved)
             self.root.mkdir()
-            (self.root / "agent_core.py").write_text("VALUE = 999\\n", encoding="utf-8")
+            (self.root / "agent_core.py").write_text("VALUE = 999\n", encoding="utf-8")
             with real_lock(dir_fd, name):
                 yield
 
@@ -160,8 +160,8 @@ class LocalApprovalTests(unittest.TestCase):
         grant.assert_called_once_with(
             "task-local", "agent_core.py", self.old_hash, self.new_hash
         )
-        self.assertEqual((moved / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 1\\n")
-        self.assertEqual((self.root / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 999\\n")
+        self.assertEqual((moved / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 1\n")
+        self.assertEqual((self.root / "agent_core.py").read_text(encoding="utf-8"), "VALUE = 999\n")
 
     def test_confirmation_binds_old_and_new_hashes_at_prompt_time(self):
         phrase = self.phrase()
