@@ -29,6 +29,7 @@ class ApprovalStoreHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "approvals.json"
             item = {
+                "comment_id": 12345,
                 "filename": "README.md",
                 "old_hash": "a" * 64,
                 "new_hash": "b" * 64,
