@@ -201,7 +201,12 @@ def save_live_frame(data, live_dir=None):
 
 def get_live_frame_info(live_frame_file=None):
     path = Path(live_frame_file or LIVE_FRAME_FILE)
-    if path.is_symlink() or not path.is_file():
+    if (
+        path.is_symlink()
+        or path.parent.is_symlink()
+        or path.parent.parent.is_symlink()
+        or not path.is_file()
+    ):
         return None
     try:
         stat_result = path.stat()
@@ -220,6 +225,10 @@ def get_live_frame_info(live_frame_file=None):
 
 def _read_history(path):
     path = Path(path)
+    if path.is_symlink() or path.parent.is_symlink():
+        raise GameVisionStoreError(
+            "Riwayat Game Vision tidak boleh berupa symbolic link; data tidak diubah."
+        )
     if not path.exists():
         return []
     try:
