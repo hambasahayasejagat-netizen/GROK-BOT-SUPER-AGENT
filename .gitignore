@@ -18,4 +18,4 @@ tasks.tmp
 /.dashboard-auth.env
 /.dashboard-auth.env.*.tmp
 knowledge_base.json
-knowledge_base.tmp
+knowledge_base.tmp\nknowledge_base.json.*.tmp
