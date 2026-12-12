@@ -118,7 +118,7 @@ class ApprovalStore:
         """Atomically consume only when session, action and exact payload match."""
         payload_json = _canonical_payload(payload)
         current_time = int(time.time() if now is None else now)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT * FROM pending_approvals WHERE operation_id = ?",
