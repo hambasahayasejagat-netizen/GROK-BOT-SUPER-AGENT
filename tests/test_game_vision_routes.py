@@ -27,6 +27,16 @@ class GameVisionRouteTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_dashboard_exposes_manual_local_game_vision_controls(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('id="uploadGameScreenshot"', page)
+        self.assertIn('id="gameVisionStatus"', page)
+        self.assertIn("uploadGameScreenshots()", page)
+        self.assertIn("analyzeGameScreenshots()", page)
+        self.assertIn("hanya dikirim ke Groq saat kamu menekan tombol analisis", page)
+
     def test_upload_stores_locally_without_calling_groq(self):
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
             "app.complete_chat"
