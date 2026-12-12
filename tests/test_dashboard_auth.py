@@ -4,11 +4,13 @@ from unittest.mock import patch
 
 from flask import Flask, jsonify
 
-from dashboard_auth import DashboardAuthError, install_dashboard_security, make_password_hash, verify_password
+from dashboard_auth import DashboardAuthError, _LOGIN_FAILURES, _LOGIN_FAILURES_LOCK, install_dashboard_security, make_password_hash, verify_password
 
 
 class DashboardAuthTests(unittest.TestCase):
     def setUp(self):
+        with _LOGIN_FAILURES_LOCK:
+            _LOGIN_FAILURES.clear()
         self.password = "correct-horse-battery-staple"
         self.verifier = make_password_hash(self.password)
         self.env = patch.dict(os.environ, {
@@ -66,6 +68,20 @@ class DashboardAuthTests(unittest.TestCase):
         )
         self.assertEqual(wrong.status_code, 401)
         self.assertEqual(self.login().status_code, 200)
+
+    def test_login_rate_limit_after_five_failed_attempts(self):
+        for _ in range(5):
+            response = self.client.post(
+                "/auth/login", json={"password": "wrong-password"},
+                headers={"Origin": "http://localhost"}, base_url="http://localhost",
+            )
+            self.assertEqual(response.status_code, 401)
+        limited = self.client.post(
+            "/auth/login", json={"password": self.password},
+            headers={"Origin": "http://localhost"}, base_url="http://localhost",
+        )
+        self.assertEqual(limited.status_code, 429)
+        self.assertEqual(limited.headers.get("Retry-After"), "900")
 
     def test_mutation_requires_origin_and_csrf_token(self):
         self.assertEqual(self.login().status_code, 200)
