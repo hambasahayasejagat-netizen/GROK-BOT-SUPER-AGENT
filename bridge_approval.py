@@ -171,7 +171,7 @@ def grant(task_id, comment_id, filename, old_hash, new_hash):
 
 def consume(task_id, comment_id, filename, old_hash, new_hash):
     """Atomically consume a matching approval; concurrent calls cannot reuse it."""
-    if not _valid(task_id, filename, old_hash, new_hash):
+    if not _valid(task_id, comment_id, filename, old_hash, new_hash):
         return False
     now = time.time()
     with _locked_store() as path:
