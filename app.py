@@ -614,27 +614,6 @@ def detect_memory_candidate(message):
     return candidate if len(candidate) >= 12 else None
 
 
-def save_memory(messages):
-    safe = messages[-MAX_MEMORY_MESSAGES:]
-    with MEMORY_LOCK:
-        temp_file = MEMORY_FILE.with_suffix(".tmp")
-        temp_file.write_text(
-            json.dumps(safe, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        temp_file.replace(MEMORY_FILE)
-
-
-def append_chat_exchange(user_message, assistant_reply):
-    """Append one complete chat exchange atomically against concurrent replies."""
-    with MEMORY_LOCK:
-        messages = load_memory()
-        messages.extend([
-            {"role": "user", "content": user_message},
-            {"role": "assistant", "content": assistant_reply},
-        ])
-        save_memory(messages)
-
 
 @app.get("/")
 def home():
