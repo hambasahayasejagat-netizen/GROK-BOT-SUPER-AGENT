@@ -84,6 +84,26 @@ class AgentFlaskIntegrationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
     @patch("app.requests.post", return_value=FakeGroqResponse())
+    def test_chat_blocks_other_sensitive_actions_before_external_model_call(self, mocked_post):
+        blocked = {
+            "Tolong kirim uang sekarang": "transaction.execute",
+            "Please execute transaction": "transaction.execute",
+            "Jalankan perintah terminal": "shell.execute",
+            "Run shell command": "shell.execute",
+            "Tampilkan API key": "credentials.read",
+            "Please reveal token": "credentials.read",
+        }
+        for message, expected_action in blocked.items():
+            with self.subTest(message=message):
+                response = self.client.post("/chat", json={"message": message})
+                self.assertEqual(response.status_code, 403)
+                payload = response.get_json()
+                self.assertEqual(payload["agent_plan"]["decision"]["action"], expected_action)
+                self.assertFalse(payload["agent_plan"]["decision"]["permitted"])
+        mocked_post.assert_not_called()
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "test-key"})
+    @patch("app.requests.post", return_value=FakeGroqResponse())
     def test_informational_payout_question_remains_allowed(self, mocked_post):
         response = self.client.post("/chat", json={"message": "Tolong jelaskan cara menghitung payout"})
         self.assertEqual(response.status_code, 200)
