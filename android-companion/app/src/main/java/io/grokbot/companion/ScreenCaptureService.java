@@ -1,5 +1,6 @@
 package io.grokbot.companion;
 
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -77,7 +78,7 @@ public final class ScreenCaptureService extends Service {
         int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0);
         Intent resultData = getResultData(intent);
         pairingToken = intent.getStringExtra(EXTRA_PAIRING_TOKEN);
-        if (resultCode != RESULT_OK || resultData == null
+        if (resultCode != Activity.RESULT_OK || resultData == null
                 || pairingToken == null
                 || !pairingToken.matches("[A-Za-z0-9_-]{40,60}")) {
             stopSelf();
