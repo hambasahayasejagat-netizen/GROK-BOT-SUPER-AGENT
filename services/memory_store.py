@@ -11,6 +11,10 @@ import tempfile
 
 def _read_json_list(path):
     try:
+        if path.is_symlink() or path.parent.is_symlink():
+            return []
+        if path.exists() and not path.is_file():
+            return []
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
     except (FileNotFoundError, json.JSONDecodeError, OSError):
@@ -18,7 +22,11 @@ def _read_json_list(path):
 
 
 def _atomic_write_list(items, path):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise OSError("Local storage path must not be a symbolic link.")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and not path.is_file():
+        raise OSError("Local storage path must be a regular file.")
     fd, temp_name = tempfile.mkstemp(
         prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
     )
