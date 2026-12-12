@@ -512,6 +512,12 @@ def find_existing_report(delivery_marker, source_id, task_id):
             raise RuntimeError("Isi komentar tidak valid")
         lines = body.splitlines()
         if marker_line in lines:
+            author = comment.get("user")
+            if (
+                not isinstance(author, dict)
+                or author.get("login") != "hambasahayasejagat-netizen"
+            ):
+                raise RuntimeError("Delivery marker berasal dari akun yang tidak tepercaya")
             if source_line not in lines or task_line not in lines:
                 raise RuntimeError("Konflik identitas delivery marker")
             matches.append(comment)
