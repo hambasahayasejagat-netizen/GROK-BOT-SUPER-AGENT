@@ -235,13 +235,16 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertEqual(confirmed.get_json()["status"], "approved_and_cleared")
                 self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), [])
 
+                # Restore the exact approved snapshot to isolate replay protection
+                # from the expected stale-snapshot rejection after a successful clear.
+                memory_path.write_text(json.dumps(changed), encoding="utf-8")
                 replay = self.client.post(
                     f"/approvals/history/clear/{pending['operation_id']}/confirm",
                     json={"payload": pending["payload"]}, headers=headers,
                     base_url="http://127.0.0.1",
                 )
                 self.assertEqual(replay.status_code, 403)
-                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), [])
+                self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), changed)
 
     def test_task_status_priority_delete_require_one_time_approval(self):
         import json
