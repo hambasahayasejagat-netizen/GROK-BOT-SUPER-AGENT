@@ -16,6 +16,12 @@ def png_bytes():
     return buffer.getvalue()
 
 
+def jpeg_bytes():
+    buffer = BytesIO()
+    Image.new("RGB", (30, 20), (20, 80, 160)).save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
 class GameVisionRouteTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
@@ -23,6 +29,11 @@ class GameVisionRouteTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.screens = self.root / "screenshots"
         self.history = self.root / "history.json"
+        self.live_dir = self.root / "live"
+        with app.GAME_VISION_PAIRING_LOCK:
+            app.GAME_VISION_PAIRING_STATE.update({
+                "token": None, "expires_at": 0.0, "last_frame_at": 0.0,
+            })
 
     def tearDown(self):
         self.temp.cleanup()
@@ -35,7 +46,75 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertIn('id="gameVisionStatus"', page)
         self.assertIn("uploadGameScreenshots()", page)
         self.assertIn("analyzeGameScreenshots()", page)
+        self.assertIn("startGameVisionPairing()", page)
+        self.assertIn("analyzeLatestLiveFrame()", page)
         self.assertIn("hanya dikirim ke Groq saat kamu menekan tombol analisis", page)
+
+    def test_pairing_accepts_loopback_frame_and_stop_invalidates_token(self):
+        with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
+            "app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"
+        ):
+            started = self.client.post("/game-vision/pairing/start", json={})
+            self.assertEqual(started.status_code, 200)
+            token = started.get_json()["token"]
+            self.assertEqual(len(token), 43)
+
+            frame = self.client.post(
+                "/game-vision/live-frame",
+                data=jpeg_bytes(),
+                content_type="image/jpeg",
+                headers={"X-Game-Vision-Token": token},
+            )
+            self.assertEqual(frame.status_code, 202)
+            self.assertTrue((self.live_dir / "latest.jpg").exists())
+
+            status = self.client.get("/game-vision/live/status")
+            self.assertTrue(status.get_json()["active"])
+            self.assertIsNotNone(status.get_json()["frame"])
+
+            stopped = self.client.post("/game-vision/pairing/stop", json={})
+            self.assertEqual(stopped.status_code, 200)
+            self.assertFalse(self.client.get("/game-vision/live/status").get_json()["active"])
+            rejected = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg",
+                headers={"X-Game-Vision-Token": token},
+            )
+            self.assertEqual(rejected.status_code, 403)
+
+    def test_live_frame_rejects_wrong_token_non_jpeg_and_non_loopback_peer(self):
+        with patch("app.GAME_VISION_LIVE_DIR", self.live_dir):
+            token = self.client.post("/game-vision/pairing/start", json={}).get_json()["token"]
+            wrong = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg", headers={"X-Game-Vision-Token": "wrong"},
+            )
+            self.assertEqual(wrong.status_code, 403)
+            wrong_type = self.client.post(
+                "/game-vision/live-frame", data=png_bytes(),
+                content_type="image/png", headers={"X-Game-Vision-Token": token},
+            )
+            self.assertEqual(wrong_type.status_code, 415)
+            remote = self.client.post(
+                "/game-vision/live-frame", data=jpeg_bytes(),
+                content_type="image/jpeg", headers={"X-Game-Vision-Token": token},
+                environ_base={"REMOTE_ADDR": "192.0.2.5"},
+            )
+            self.assertEqual(remote.status_code, 403)
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
+    def test_analyze_live_frame_is_manual_and_persists_history(self):
+        from game_vision_service import save_live_frame
+        save_live_frame(jpeg_bytes(), self.live_dir)
+        with patch("app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"), patch(
+            "app.GAME_VISION_HISTORY_FILE", self.history
+        ), patch("app.complete_chat", return_value="Saldo R terlihat.") as complete:
+            response = self.client.post("/game-vision/analyze-live", json={})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["analysis"], "Saldo R terlihat.")
+        self.assertEqual(complete.call_args.kwargs["model"], "qwen/qwen3.8-27b")
+        self.assertEqual(complete.call_args.kwargs["max_completion_tokens"], 1200)
+        self.assertTrue(self.history.exists())
 
     def test_upload_stores_locally_without_calling_groq(self):
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
