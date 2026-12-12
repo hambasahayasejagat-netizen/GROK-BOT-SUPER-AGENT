@@ -1,6 +1,6 @@
 """Loopback dashboard authentication and CSRF primitives.
 
-Not installed by app.py yet: integration requires local secret provisioning.
+Installed by app.py only when DASHBOARD_AUTH_ENABLED=1; local secret provisioning is required before activation.
 """
 import base64
 import hashlib
