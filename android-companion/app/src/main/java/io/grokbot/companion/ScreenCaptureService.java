@@ -27,6 +27,7 @@ import android.view.WindowManager;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.concurrent.ExecutorService;
@@ -278,7 +279,7 @@ public final class ScreenCaptureService extends Service {
     private void sendFrame(byte[] jpeg) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(LOCAL_FRAME_URL).openConnection();
+            connection = (HttpURLConnection) new URL(LOCAL_FRAME_URL).openConnection(Proxy.NO_PROXY);
             connection.setConnectTimeout(2000);
             connection.setReadTimeout(2000);
             connection.setRequestMethod("POST");
