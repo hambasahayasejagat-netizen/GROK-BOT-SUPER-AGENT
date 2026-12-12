@@ -38,6 +38,7 @@ class BraveSearchProviderTests(unittest.TestCase):
         self.assertEqual(args[0], BRAVE_CONTEXT_URL)
         self.assertEqual(kwargs["headers"]["X-Subscription-Token"], "secret-test-key")
         self.assertEqual(kwargs["timeout"], 30)
+        self.assertFalse(kwargs["allow_redirects"])
 
     def test_rejects_empty_or_oversized_query_before_network(self):
         with patch("providers.brave_search.requests.get") as get:
