@@ -36,7 +36,7 @@ MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 MEMORY_FILE = Path(__file__).with_name("memory.json")
 FACTS_FILE = Path(__file__).with_name("profile_facts.json")
 TASKS_FILE = Path(__file__).with_name("tasks.json")
-MEMORY_LOCK = threading.Lock()
+MEMORY_LOCK = threading.RLock()
 MAX_MEMORY_MESSAGES = 80
 MAX_FACTS = 100
 
@@ -781,23 +781,26 @@ def confirm_task_approval(operation_id):
         or not isinstance(deadline, str)
     ):
         return jsonify({"error": "Payload tugas tidak valid."}), 400
-    if len(load_tasks()) >= 200:
-        return jsonify({"error": "Maksimal 200 tugas."}), 400
-    try:
-        approved_payload = _approval_store().consume(
-            operation_id, _approval_session_id(), "task.create", exact_payload
-        )
-    except ApprovalError as exc:
-        return jsonify({"error": str(exc)}), 403
-    tasks = load_tasks()
-    tasks.append({
-        "title": approved_payload["title"],
-        "done": False,
-        "priority": "sedang",
-        "deadline": approved_payload["deadline"],
-    })
-    save_tasks(tasks)
-    return jsonify({"status": "approved_and_saved", "tasks": load_tasks()})
+    # Serialize the capacity check, one-time approval consumption, and write.
+    # RLock allows the existing load/save helpers to keep their own lock.
+    with MEMORY_LOCK:
+        if len(load_tasks()) >= 200:
+            return jsonify({"error": "Maksimal 200 tugas."}), 400
+        try:
+            approved_payload = _approval_store().consume(
+                operation_id, _approval_session_id(), "task.create", exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        tasks = load_tasks()
+        tasks.append({
+            "title": approved_payload["title"],
+            "done": False,
+            "priority": "sedang",
+            "deadline": approved_payload["deadline"],
+        })
+        save_tasks(tasks)
+        return jsonify({"status": "approved_and_saved", "tasks": load_tasks()})
 
 
 @app.post("/approvals/facts/<action>")
@@ -917,23 +920,26 @@ def confirm_task_mutation_approval(action, operation_id):
         return jsonify({"error": "Status tugas tidak valid."}), 400
     if action == "priority" and exact_payload.get("priority") not in ("tinggi", "sedang", "rendah"):
         return jsonify({"error": "Prioritas tugas tidak valid."}), 400
-    tasks = load_tasks()
-    if index < 0 or index >= len(tasks) or tasks[index] != snapshot:
-        return jsonify({"error": "Tugas berubah sejak permintaan persetujuan; ajukan ulang."}), 409
-    try:
-        approved = _approval_store().consume(
-            operation_id, _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
-        )
-    except ApprovalError as exc:
-        return jsonify({"error": str(exc)}), 403
-    if action == "status":
-        tasks[index]["done"] = approved["done"]
-    elif action == "priority":
-        tasks[index]["priority"] = approved["priority"]
-    else:
-        tasks.pop(index)
-    save_tasks(tasks)
-    return jsonify({"status": "approved_and_" + ("deleted" if action == "delete" else "updated"), "tasks": load_tasks()})
+    # Keep the snapshot check, approval consumption, and read-modify-write
+    # in one critical section so concurrent task updates cannot overwrite each other.
+    with MEMORY_LOCK:
+        tasks = load_tasks()
+        if index < 0 or index >= len(tasks) or tasks[index] != snapshot:
+            return jsonify({"error": "Tugas berubah sejak permintaan persetujuan; ajukan ulang."}), 409
+        try:
+            approved = _approval_store().consume(
+                operation_id, _approval_session_id(), ("task.delete" if action == "delete" else "task.update"), exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        if action == "status":
+            tasks[index]["done"] = approved["done"]
+        elif action == "priority":
+            tasks[index]["priority"] = approved["priority"]
+        else:
+            tasks.pop(index)
+        save_tasks(tasks)
+        return jsonify({"status": "approved_and_" + ("deleted" if action == "delete" else "updated"), "tasks": load_tasks()})
 
 
 @app.get("/tasks")
