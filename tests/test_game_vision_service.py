@@ -48,6 +48,7 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertTrue(all(Path(name).stem.isalnum() and len(Path(name).stem) == 32 for name in names))
         self.assertEqual({Path(name).suffix for name in names}, {".png", ".jpg", ".webp"})
         self.assertEqual(stat.S_IMODE(self.screens.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.screens.parent.stat().st_mode), 0o700)
         self.assertTrue(all(stat.S_IMODE((self.screens / name).stat().st_mode) == 0o600 for name in names))
 
     def test_rejects_more_than_ten_uploads_before_writing(self):
@@ -102,6 +103,7 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertEqual(history[0]["file"], "104.jpg")
         self.assertEqual(history[-1]["file"], "5.jpg")
         self.assertEqual(stat.S_IMODE(self.history.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.history.parent.stat().st_mode), 0o700)
         self.assertEqual(list(self.history.parent.glob("history.json.*.tmp")), [])
 
     def test_corrupt_history_fails_closed_without_overwriting(self):
