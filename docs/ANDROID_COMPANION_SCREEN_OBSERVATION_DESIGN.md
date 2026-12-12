@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This document defines the next phase for direct RollerCoin screen observation. The current Flask Game Vision feature remains screenshot-based. Live screen observation is a separate Android companion and is not active until that app is implemented, installed, and explicitly authorized on the device.
+This document defines the next phase for direct RollerCoin screen observation. The Flask pairing receiver and native Android companion source are now implemented in the feature branch. Live screen observation is still inactive until the debug APK is installed and the user explicitly starts a MediaProjection session on the device.
 
 The companion is observation-only. It must never click, tap, type, place bets, make purchases, or control RollerCoin.
 
@@ -58,15 +58,15 @@ The Flask app should retain only the latest live frame in the ignored local `gam
 - The companion must fail closed if the Flask endpoint is unavailable or pairing expires.
 - No screenshots, tokens, or user data are added to Git.
 
-## Implementation milestones
+## Implementation status and remaining validation
 
-1. Add a small Android application module with a clear start/stop UI and foreground notification.
-2. Implement a one-time local pairing flow in Flask and the companion.
-3. Implement MediaProjection lifecycle and a bounded JPEG frame buffer.
-4. Add loopback-only frame reception and local latest-frame storage in Flask.
-5. Connect the manual frame-analysis button to the existing Groq Vision provider.
-6. Add unit tests for pairing expiry, payload limits, and frame validation; add Android instrumentation tests for consent, service lifecycle, and stop cleanup.
-7. Verify on the actual Xiaomi Android 13 device, including MIUI battery/background restrictions, before treating live observation as complete.
+1. Native Android companion source, start/stop UI, foreground notification, and MediaProjection lifecycle are implemented in `android-companion/`.
+2. Five-minute local pairing token and loopback-only Flask frame receiver are implemented.
+3. Frames are downscaled and sent at no more than one per second; a bounded sender prevents queue growth when Termux is unavailable.
+4. Manual frame analysis reuses the existing Groq Vision provider and local history.
+5. JVM frame-rate limiter tests and Flask pairing/frame tests are included. Android instrumentation tests for real consent and service lifecycle remain future work.
+6. GitHub Actions builds a debug APK artifact; it is not a Play Store release.
+7. Verify on the actual Xiaomi Android 13 device, including MIUI battery/background restrictions and localhost connectivity, before treating live observation as complete.
 
 ## Explicitly not included
 
