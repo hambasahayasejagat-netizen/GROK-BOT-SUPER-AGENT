@@ -84,7 +84,7 @@ class FakeRequests:
         self.comments.append({
             "id": 90000 + self.post_calls,
             "body": body,
-            "user": {"login": "bot"},
+            "user": {"login": "hambasahayasejagat-netizen"},
         })
         return FakeResponse({})
 
@@ -220,7 +220,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
                 first_state.append(self.state.read_text())
                 raise self.http.ConnectionError("temporary network loss")
             self.http.comments.append({
-                "id": 90002, "body": body, "user": {"login": "bot"}
+                "id": 90002, "body": body, "user": {"login": "hambasahayasejagat-netizen"}
             })
             return FakeResponse({})
 
@@ -241,7 +241,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         def behavior(body):
             if self.http.post_calls == 1:
                 self.http.comments.append({
-                    "id": 90001, "body": body, "user": {"login": "bot"}
+                    "id": 90001, "body": body, "user": {"login": "hambasahayasejagat-netizen"}
                 })
                 first_state.append(self.state.read_text())
                 raise self.http.ConnectionError("response lost after acceptance")
