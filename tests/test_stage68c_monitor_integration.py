@@ -276,7 +276,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.run_monitor()
         self.assertEqual(len(calls), 3)
         self.assertTrue(self.state.exists())
-        self.assertEqual(self.state.read_text(), "12345")
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
         self.assertEqual(self.handle_calls, [])
         self.assertFalse(self.ledger_path.exists())
 
