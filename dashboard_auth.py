@@ -8,6 +8,7 @@ import hmac
 import os
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from datetime import timedelta
@@ -22,6 +23,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 AUTH_ENDPOINTS = frozenset({"dashboard_login"})
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
+_LOGIN_DATABASE_LOCK = threading.RLock()
 
 
 class DashboardAuthError(ValueError):
@@ -134,42 +136,43 @@ def _rate_limit_database():
 
 def _reserve_login_attempt(client_key):
     """Atomically reserve one of five attempts in a persistent 15-minute window."""
-    now = time.time()
-    connection = _rate_limit_database()
-    try:
-        connection.execute("BEGIN IMMEDIATE")
-        connection.execute(
-            "DELETE FROM login_rate_limits WHERE window_started < ?",
-            (now - LOGIN_FAILURE_WINDOW_SECONDS,),
-        )
-        row = connection.execute(
-            "SELECT window_started, attempts FROM login_rate_limits WHERE client_key = ?",
-            (client_key,),
-        ).fetchone()
-        if row is None or now - row[0] >= LOGIN_FAILURE_WINDOW_SECONDS or now < row[0]:
+    with _LOGIN_DATABASE_LOCK:
+        now = time.time()
+        connection = _rate_limit_database()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                """INSERT INTO login_rate_limits(client_key, window_started, attempts)
-                   VALUES (?, ?, 1)
-                   ON CONFLICT(client_key) DO UPDATE SET
-                     window_started=excluded.window_started, attempts=1""",
-                (client_key, now),
+                "DELETE FROM login_rate_limits WHERE window_started < ?",
+                (now - LOGIN_FAILURE_WINDOW_SECONDS,),
             )
-            allowed = True
-        elif row[1] >= LOGIN_FAILURE_LIMIT:
-            allowed = False
-        else:
-            connection.execute(
-                "UPDATE login_rate_limits SET attempts = attempts + 1 WHERE client_key = ?",
+            row = connection.execute(
+                "SELECT window_started, attempts FROM login_rate_limits WHERE client_key = ?",
                 (client_key,),
-            )
-            allowed = True
-        connection.commit()
-        return allowed
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+            ).fetchone()
+            if row is None or now - row[0] >= LOGIN_FAILURE_WINDOW_SECONDS or now < row[0]:
+                connection.execute(
+                    """INSERT INTO login_rate_limits(client_key, window_started, attempts)
+                       VALUES (?, ?, 1)
+                       ON CONFLICT(client_key) DO UPDATE SET
+                         window_started=excluded.window_started, attempts=1""",
+                    (client_key, now),
+                )
+                allowed = True
+            elif row[1] >= LOGIN_FAILURE_LIMIT:
+                allowed = False
+            else:
+                connection.execute(
+                    "UPDATE login_rate_limits SET attempts = attempts + 1 WHERE client_key = ?",
+                    (client_key,),
+                )
+                allowed = True
+            connection.commit()
+            return allowed
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
 
 def _clear_login_failures(client_key):
