@@ -22,6 +22,15 @@ class AgentApiIntegrationTests(unittest.TestCase):
             "/approvals/facts/delete", json={"index": 0}
         )
         self.assertEqual(fact_delete.status_code, 503)
+        for action, payload in (
+            ("status", {"index": 0, "done": True}),
+            ("priority", {"index": 0, "priority": "tinggi"}),
+            ("delete", {"index": 0}),
+        ):
+            response = self.client.post(
+                f"/approvals/tasks/{action}", json=payload
+            )
+            self.assertEqual(response.status_code, 503)
 
     def test_status_endpoint_is_registered(self):
         response = self.client.get("/agent/status")
