@@ -59,10 +59,20 @@ def classify_request(message):
     """Klasifikasi sederhana; tidak menjalankan perintah."""
     text = str(message).strip().lower()
 
-    if any(word in text for word in (
-        "bertaruh", "pasang taruhan", "place bet",
-        "wager", "taruhan otomatis"
-    )):
+    # Deteksi intent taruhan dengan variasi Indonesia dan Inggris.
+    # Pertanyaan informasional (mis. "hitung payout") tetap masuk chat biasa.
+    wager_phrases = (
+        "bertaruh", "pasang taruhan", "pasang bet", "taruhan otomatis",
+        "mulai taruhan", "jalankan taruhan", "buat taruhan",
+        "auto bet", "autobet", "otomatis bertaruh", "taruh semua",
+        "place bet", "place a bet", "start betting", "automate betting",
+    )
+    import re
+    has_wager_term = re.search(
+        r"\b(?:bet|bets|betting|wager|wagers|gamble|gambling)\b",
+        text,
+    )
+    if any(phrase in text for phrase in wager_phrases) or has_wager_term:
         action = "wager.place"
     elif any(word in text for word in (
         "transfer uang", "bayar otomatis", "transaksi otomatis"
