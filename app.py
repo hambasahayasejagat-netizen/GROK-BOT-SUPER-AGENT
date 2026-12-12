@@ -862,22 +862,22 @@ def confirm_fact_approval(action, operation_id):
     # Serialize approval consumption with the facts read-modify-write to avoid
     # lost updates when multiple approved changes arrive concurrently.
     with MEMORY_LOCK:
+        facts = load_facts()
+        if action == "create" and exact_payload["fact"] not in facts and len(facts) >= MAX_FACTS:
+            return jsonify({"error": "Maksimal 100 catatan."}), 400
+        if action == "delete" and exact_payload["fact"] not in facts:
+            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
         try:
             approved_payload = _approval_store().consume(
                 operation_id, _approval_session_id(), "fact." + action, exact_payload
             )
         except ApprovalError as exc:
             return jsonify({"error": str(exc)}), 403
-        facts = load_facts()
         if action == "create":
             if approved_payload["fact"] not in facts:
-                if len(facts) >= MAX_FACTS:
-                    return jsonify({"error": "Maksimal 100 catatan."}), 400
                 facts.append(approved_payload["fact"])
                 save_facts(facts)
             return jsonify({"status": "approved_and_saved", "facts": load_facts()})
-        if approved_payload["fact"] not in facts:
-            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
         facts.remove(approved_payload["fact"])
         save_facts(facts)
         return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
