@@ -43,16 +43,16 @@ class ApprovalStoreHardeningTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_non_finite_expiry_is_rejected(self):
-        raw = '{"approvals":{"task":{"filename":"README.md","old_hash":"' + 'a' * 64 + '","new_hash":"' + 'b' * 64 + '","created_at":1,"expires_at":NaN}}}'
+        raw = '{"approvals":{"task":{"comment_id":12345,"filename":"README.md","old_hash":"' + 'a' * 64 + '","new_hash":"' + 'b' * 64 + '","created_at":1,"expires_at":NaN}}}'
         self._load_raw(raw)
 
     def test_boolean_timestamp_is_rejected(self):
-        item = {"filename": "README.md", "old_hash": "a" * 64, "new_hash": "b" * 64, "created_at": True, "expires_at": 200}
+        item = {"comment_id": 12345, "filename": "README.md", "old_hash": "a" * 64, "new_hash": "b" * 64, "created_at": True, "expires_at": 200}
         self._load_raw(json.dumps({"approvals": {"task": item}}))
 
     def test_expiry_must_follow_creation_and_respect_ttl(self):
         for created, expires in ((200, 100), (1, 1 + bridge_approval.TTL_SECONDS + 1)):
-            item = {"filename": "README.md", "old_hash": "a" * 64, "new_hash": "b" * 64, "created_at": created, "expires_at": expires}
+            item = {"comment_id": 12345, "filename": "README.md", "old_hash": "a" * 64, "new_hash": "b" * 64, "created_at": created, "expires_at": expires}
             self._load_raw(json.dumps({"approvals": {"task": item}}))
 
 
