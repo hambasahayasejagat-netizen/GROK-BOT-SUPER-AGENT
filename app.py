@@ -236,18 +236,38 @@ async function loadTasks(){
     });
   }catch(err){area.textContent=err.message;}
 }
-async function updateTaskPriority(index,priority){
-  const res=await fetch('/tasks/'+index+'/priority',{
-    method:'PATCH',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({priority})
-  });
-  const data=await res.json();
-  if(!res.ok){
-    addMessage('Sistem',data.error||'Gagal mengubah prioritas.','bot');
-    return;
+async function requestTaskMutation(action,payload,confirmation){
+  if(!dashboardAuthEnabled){
+    let url='/tasks/'+payload.index,options;
+    if(action==='status') options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:payload.done})};
+    else if(action==='priority') options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({priority:payload.priority}),url:url+'/priority'};
+    else options={method:'DELETE'};
+    const response=await fetch(options.url||url,options);
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||'Perubahan tugas gagal');
+    return result;
   }
-  await loadTasks();
+  const requested=await fetch('/approvals/tasks/'+action,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+  });
+  const pending=await requested.json();
+  if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
+  const detail=confirmation+'\\n\\n'+pending.payload.task.title;
+  if(action==='status') detail+='\\nStatus baru: '+(pending.payload.done?'Selesai':'Belum selesai');
+  if(action==='priority') detail+='\\nPrioritas baru: '+pending.payload.priority;
+  if(!confirm(detail)) throw new Error('Persetujuan dibatalkan. Tidak ada perubahan yang disimpan.');
+  const confirmed=await fetch('/approvals/tasks/'+action+'/'+encodeURIComponent(pending.operation_id)+'/confirm',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:pending.payload})
+  });
+  const result=await confirmed.json();
+  if(!confirmed.ok) throw new Error(result.error||'Persetujuan tugas gagal');
+  return result;
+}
+async function updateTaskPriority(index,priority){
+  try{
+    await requestTaskMutation('priority',{index,priority},'Setujui perubahan prioritas tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
 }
 async function addTask(){
   const input=document.getElementById('taskInput'); const title=input.value.trim();
@@ -282,15 +302,17 @@ async function addTask(){
   finally{button.disabled=false;}
 }
 async function toggleTask(index,done){
-  const res=await fetch('/tasks/'+index,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done})});
-  const data=await res.json(); if(!res.ok){addMessage('Sistem',data.error||'Gagal memperbarui tugas.','bot');return;}
-  await loadTasks();
+  try{
+    await requestTaskMutation('status',{index,done},'Setujui perubahan status tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');await loadTasks();}
 }
 async function deleteTask(index){
   if(!confirm('Hapus tugas ini?')) return;
-  const res=await fetch('/tasks/'+index,{method:'DELETE'}); const data=await res.json();
-  if(!res.ok){addMessage('Sistem',data.error||'Gagal menghapus tugas.','bot');return;}
-  await loadTasks();
+  try{
+    await requestTaskMutation('delete',{index},'Setujui penghapusan tugas?');
+    await loadTasks();
+  }catch(err){addMessage('Sistem',err.message,'bot');}
 }
 async function loadMemory(){
   try{
@@ -756,6 +778,79 @@ def confirm_fact_approval(action, operation_id):
     return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
 
 
+@app.post("/approvals/tasks/<action>")
+def request_task_mutation_approval(action):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"status", "priority", "delete"}:
+        return jsonify({"error": "Aksi tugas tidak didukung."}), 404
+    payload = _json_object_payload()
+    if payload is None:
+        return jsonify({"error": "Format JSON harus berupa objek."}), 400
+    index = payload.get("index")
+    tasks = load_tasks()
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(tasks):
+        return jsonify({"error": "Tugas tidak ditemukan."}), 404
+    task_snapshot = dict(tasks[index])
+    exact_payload = {"index": index, "task": task_snapshot}
+    if action == "status":
+        done = payload.get("done")
+        if not isinstance(done, bool):
+            return jsonify({"error": "Status tugas harus true atau false."}), 400
+        exact_payload["done"] = done
+    elif action == "priority":
+        priority = payload.get("priority")
+        if priority not in ("tinggi", "sedang", "rendah"):
+            return jsonify({"error": "Prioritas harus tinggi, sedang, atau rendah."}), 400
+        exact_payload["priority"] = priority
+    try:
+        pending = _approval_store().create(
+            _approval_session_id(), "task." + action, exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "approval_pending", **pending}), 202
+
+
+@app.post("/approvals/tasks/<action>/<operation_id>/confirm")
+def confirm_task_mutation_approval(action, operation_id):
+    denied = _approval_auth_required()
+    if denied:
+        return denied
+    if action not in {"status", "priority", "delete"}:
+        return jsonify({"error": "Aksi tugas tidak didukung."}), 404
+    body = _json_object_payload()
+    if body is None or not isinstance(body.get("payload"), dict):
+        return jsonify({"error": "Payload persetujuan harus berupa objek."}), 400
+    exact_payload = body["payload"]
+    index = exact_payload.get("index")
+    snapshot = exact_payload.get("task")
+    if isinstance(index, bool) or not isinstance(index, int) or not isinstance(snapshot, dict):
+        return jsonify({"error": "Payload tugas tidak valid."}), 400
+    if action == "status" and not isinstance(exact_payload.get("done"), bool):
+        return jsonify({"error": "Status tugas tidak valid."}), 400
+    if action == "priority" and exact_payload.get("priority") not in ("tinggi", "sedang", "rendah"):
+        return jsonify({"error": "Prioritas tugas tidak valid."}), 400
+    tasks = load_tasks()
+    if index < 0 or index >= len(tasks) or tasks[index] != snapshot:
+        return jsonify({"error": "Tugas berubah sejak permintaan persetujuan; ajukan ulang."}), 409
+    try:
+        approved = _approval_store().consume(
+            operation_id, _approval_session_id(), "task." + action, exact_payload
+        )
+    except ApprovalError as exc:
+        return jsonify({"error": str(exc)}), 403
+    if action == "status":
+        tasks[index]["done"] = approved["done"]
+    elif action == "priority":
+        tasks[index]["priority"] = approved["priority"]
+    else:
+        tasks.pop(index)
+    save_tasks(tasks)
+    return jsonify({"status": "approved_and_" + ("deleted" if action == "delete" else "updated"), "tasks": load_tasks()})
+
+
 @app.get("/tasks")
 def tasks():
     return jsonify({"tasks": load_tasks()})
@@ -790,6 +885,8 @@ def add_task():
 
 @app.patch("/tasks/<int:index>")
 def update_task(index):
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Perubahan status tugas memerlukan persetujuan server-side."}), 409
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
@@ -806,6 +903,8 @@ def update_task(index):
 
 @app.patch("/tasks/<int:index>/priority")
 def update_task_priority(index):
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Perubahan prioritas tugas memerlukan persetujuan server-side."}), 409
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
@@ -822,6 +921,8 @@ def update_task_priority(index):
 
 @app.delete("/tasks/<int:index>")
 def delete_task(index):
+    if app.config.get("DASHBOARD_AUTH_ENABLED"):
+        return jsonify({"error": "Penghapusan tugas memerlukan persetujuan server-side."}), 409
     tasks = load_tasks()
     if index < 0 or index >= len(tasks):
         return jsonify({"error": "Tugas tidak ditemukan."}), 404
