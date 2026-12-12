@@ -37,11 +37,7 @@ def write_local_config(path, password, confirmation, rotate=False):
         f"DASHBOARD_SESSION_SECRET={session_secret}\n"
     )
 
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_name(path.name + "." + secrets.token_hex(8) + ".tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     fd = os.open(temp_path, flags, 0o600)
