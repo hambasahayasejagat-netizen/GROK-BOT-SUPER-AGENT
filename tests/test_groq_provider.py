@@ -28,6 +28,22 @@ class GroqProviderTests(unittest.TestCase):
         self.assertFalse(kwargs["allow_redirects"])
 
     @patch("providers.groq_client.requests.post")
+    def test_vision_can_use_max_completion_tokens_without_changing_chat_default(self, post):
+        response = Mock(status_code=200)
+        response.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+        post.return_value = response
+        complete_chat([], "key", "vision-model", "https://api.example.org/chat",
+                      max_completion_tokens=512)
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["max_completion_tokens"], 512)
+        self.assertNotIn("max_tokens", payload)
+
+        complete_chat([], "key", "chat-model", "https://api.example.org/chat")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["max_tokens"], 1200)
+        self.assertNotIn("max_completion_tokens", payload)
+
+    @patch("providers.groq_client.requests.post")
     def test_non_success_status_including_redirect_raises_http_error(self, post):
         post.return_value = Mock(status_code=302)
         with self.assertRaises(GroqHTTPError) as caught:
