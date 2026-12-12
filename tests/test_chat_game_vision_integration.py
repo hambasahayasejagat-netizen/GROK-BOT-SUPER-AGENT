@@ -18,17 +18,26 @@ class ChatGameVisionIntegrationTests(unittest.TestCase):
             },
         }
 
-    def _post_chat(self, history_result):
+    def _post_chat(self, history_result=None, history_error=None):
+        if history_error is not None:
+            history_patch = patch("app.load_analysis_history", side_effect=history_error)
+        else:
+            history_patch = patch(
+                "app.load_analysis_history",
+                return_value=history_result or [],
+            )
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key"}):
             with patch("app.create_plan", return_value=self.plan), \
                     patch("app.load_memory", return_value=[]), \
                     patch("app.load_facts", return_value=[]), \
                     patch("app.load_tasks", return_value=[]), \
                     patch("app.search_insights", return_value=[]), \
-                    patch("app.load_analysis_history", side_effect=history_result), \
+                    history_patch, \
                     patch("app.complete_chat", return_value="Balasan uji.") as complete, \
                     patch("app.append_chat_exchange"):
-                response = self.client.post("/chat", json={"message": "Bagaimana kondisi RollerCoin?"})
+                response = self.client.post(
+                    "/chat", json={"message": "Bagaimana kondisi RollerCoin?"}
+                )
                 messages = complete.call_args.kwargs["messages"]
         return response, messages
 
