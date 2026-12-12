@@ -5,6 +5,7 @@ Not installed by app.py yet: integration requires local secret provisioning.
 import base64
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 import sqlite3
@@ -70,6 +71,21 @@ def _loopback_host(host):
         return urlsplit("//" + host).hostname in {"127.0.0.1", "localhost", "::1"}
     except (TypeError, ValueError):
         return False
+
+
+def _loopback_client(remote_addr):
+    """Require the TCP peer itself to be loopback; Host headers are client-controlled."""
+    try:
+        address = ipaddress.ip_address(remote_addr)
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        return address.is_loopback
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_loopback_request():
+    return _loopback_host(request.host) and _loopback_client(request.remote_addr)
 
 
 def _same_origin():
@@ -222,7 +238,7 @@ document.getElementById('login').addEventListener('submit',async e=>{
     def login():
         if request.method == "GET":
             return login_html
-        if not _loopback_host(request.host) or not _same_origin():
+        if not _is_loopback_request() or not _same_origin():
             return jsonify({"error": "Permintaan login ditolak."}), 403
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -252,7 +268,7 @@ document.getElementById('login').addEventListener('submit',async e=>{
 
     @app.before_request
     def require_dashboard_auth():
-        if not _loopback_host(request.host):
+        if not _is_loopback_request():
             return jsonify({"error": "Dashboard hanya menerima koneksi loopback."}), 403
         if request.endpoint == "health" or request.endpoint in AUTH_ENDPOINTS:
             return None

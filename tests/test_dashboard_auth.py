@@ -136,6 +136,22 @@ class DashboardAuthTests(unittest.TestCase):
     def test_non_loopback_host_is_rejected(self):
         self.assertEqual(self.client.get("/", base_url="http://example.com").status_code, 403)
 
+    def test_spoofed_loopback_host_from_non_loopback_peer_is_rejected(self):
+        response = self.client.get(
+            "/",
+            base_url="http://127.0.0.1",
+            environ_base={"REMOTE_ADDR": "192.0.2.10"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_ipv4_mapped_ipv6_loopback_peer_is_accepted(self):
+        response = self.client.get(
+            "/",
+            base_url="http://localhost",
+            environ_base={"REMOTE_ADDR": "::ffff:127.0.0.1"},
+        )
+        self.assertEqual(response.status_code, 302)
+
 
 if __name__ == "__main__":
     unittest.main()
