@@ -15,7 +15,10 @@ from PIL import Image, UnidentifiedImageError
 BASE_DIR = Path(__file__).resolve().parent / "game_vision"
 SCREENSHOT_DIR = BASE_DIR / "screenshots"
 HISTORY_FILE = BASE_DIR / "history.json"
+LIVE_DIR = BASE_DIR / "live"
+LIVE_FRAME_FILE = LIVE_DIR / "latest.jpg"
 MAX_SCREENSHOT_SIZE = 8 * 1024 * 1024
+MAX_LIVE_FRAME_SIZE = 2 * 1024 * 1024
 MAX_SCREENSHOTS_PER_UPLOAD = 10
 MAX_ANALYSIS_SCREENSHOTS = 10
 MAX_GAME_HISTORY = 100
@@ -178,6 +181,41 @@ def encode_screenshot_for_vision(image_path):
         raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise GameVisionError("Screenshot tidak dapat diproses untuk analisis.") from exc
+
+
+def save_live_frame(data, live_dir=None):
+    """Store one validated JPEG frame locally; never sends it to an external service."""
+    if not isinstance(data, bytes) or not data or len(data) > MAX_LIVE_FRAME_SIZE:
+        raise GameVisionError("Live frame kosong atau melebihi batas 2 MB.")
+    image_format = _validate_image(data)
+    if image_format != "JPEG":
+        raise GameVisionError("Live frame harus berupa JPEG.")
+    target = Path(live_dir or LIVE_DIR)
+    if target.parent.name == "game_vision":
+        _ensure_private_directory(target.parent)
+    target = _ensure_private_directory(target)
+    destination = target / "latest.jpg"
+    _write_private_atomic(destination, data)
+    return destination
+
+
+def get_live_frame_info(live_frame_file=None):
+    path = Path(live_frame_file or LIVE_FRAME_FILE)
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        stat_result = path.stat()
+        if stat_result.st_size < 1 or stat_result.st_size > MAX_LIVE_FRAME_SIZE:
+            return None
+        return {
+            "name": path.name,
+            "size": stat_result.st_size,
+            "modified_at": datetime.fromtimestamp(
+                stat_result.st_mtime, timezone.utc
+            ).isoformat(),
+        }
+    except OSError:
+        return None
 
 
 def _read_history(path):
