@@ -125,11 +125,11 @@ class LocalApprovalTests(unittest.TestCase):
     def test_local_approval_uses_directory_fd_lock_and_target_read(self):
         real_lock = bridge_update._file_lock_at
         real_read = bridge_update._read_regular_at
-        with patch.object(bridge_update, "_file_lock_at", wraps=real_lock) as lock, \\
-             patch.object(bridge_update, "_read_regular_at", wraps=real_read) as read:
-            bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, self.phrase()
-            )
+        with patch.object(bridge_update, "_file_lock_at", wraps=real_lock) as lock:
+            with patch.object(bridge_update, "_read_regular_at", wraps=real_read) as read:
+                bridge_local_approve.prepare_approval(
+                    "task-local", "agent_core.py", self.replacement, self.phrase()
+                )
         lock.assert_called_once()
         self.assertEqual(lock.call_args.args[1], ".agent_core.py.bridge-update.lock")
         read.assert_called_once()
@@ -149,11 +149,11 @@ class LocalApprovalTests(unittest.TestCase):
             with real_lock(dir_fd, name):
                 yield
 
-        with patch.object(bridge_update, "_file_lock_at", side_effect=swap_directory_after_fd_open), \\
-             patch.object(bridge_approval, "grant") as grant:
-            result = bridge_local_approve.prepare_approval(
-                "task-local", "agent_core.py", self.replacement, self.phrase()
-            )
+        with patch.object(bridge_update, "_file_lock_at", side_effect=swap_directory_after_fd_open):
+            with patch.object(bridge_approval, "grant") as grant:
+                result = bridge_local_approve.prepare_approval(
+                    "task-local", "agent_core.py", self.replacement, self.phrase()
+                )
 
         self.assertEqual(result["old_sha256"], self.old_hash)
         self.assertEqual(result["new_sha256"], self.new_hash)
