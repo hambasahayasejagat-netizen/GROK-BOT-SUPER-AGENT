@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "io.grokbot.companion"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.grokbot.companion"
