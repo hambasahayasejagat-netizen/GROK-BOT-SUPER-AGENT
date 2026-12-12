@@ -1222,13 +1222,18 @@ def research():
             model=MODEL,
             endpoint=GROQ_URL,
         )
-        learned = save_insight(
-            title=query[:240],
-            content=answer[:4000],
-            sources=[item.get("url", "") for item in sources],
-            category="web_research",
-            confidence=0.65,
-        )
+        try:
+            learned = save_insight(
+                title=query[:240],
+                content=answer[:4000],
+                sources=[item.get("url", "") for item in sources],
+                category="web_research",
+                confidence=0.65,
+            )
+            learning_status = {"status": learned.get("status"), "count": learned.get("count")}
+        except (KnowledgeStoreError, ValueError, OSError):
+            # Keep the researched answer available even if local learning storage fails.
+            learning_status = {"status": "not_saved", "count": None}
         return jsonify({
             "query": query,
             "answer": answer,
@@ -1241,7 +1246,7 @@ def research():
                 }
                 for item in sources
             ],
-            "learning": {"status": learned.get("status"), "count": learned.get("count")},
+            "learning": learning_status,
         })
     except BraveSearchError as exc:
         return jsonify({"error": "Riset web gagal diproses.", "provider_status": exc.status_code}), 502
