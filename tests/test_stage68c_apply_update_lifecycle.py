@@ -80,7 +80,7 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
 
     def approve(self):
         bridge_approval.grant(
-            self.task_id, "agent_core.py", self.old_hash, self.new_hash
+            self.task_id, self.comment_id, "agent_core.py", self.old_hash, self.new_hash
         )
 
     def test_real_handler_persists_phases_and_applies_exact_update(self):
