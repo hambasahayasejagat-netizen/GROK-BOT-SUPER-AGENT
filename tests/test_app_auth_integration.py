@@ -470,7 +470,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                     thread.join(timeout=15)
                 self.assertTrue(all(not thread.is_alive() for thread in threads))
                 self.assertEqual(sorted(outcomes), [200, 200])
-                self.assertEqual(
+                self.assertCountEqual(
                     json.loads(facts_path.read_text(encoding="utf-8")),
                     ["Catatan bersamaan A", "Catatan bersamaan B"],
                 )
