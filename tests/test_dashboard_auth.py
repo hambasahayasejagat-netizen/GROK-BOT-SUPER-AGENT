@@ -1,11 +1,12 @@
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from flask import Flask, jsonify
 
-from dashboard_auth import DashboardAuthError, install_dashboard_security, make_password_hash, verify_password
+from dashboard_auth import DashboardAuthError, _reserve_login_attempt, install_dashboard_security, make_password_hash, verify_password
 
 
 class DashboardAuthTests(unittest.TestCase):
@@ -84,6 +85,11 @@ class DashboardAuthTests(unittest.TestCase):
         )
         self.assertEqual(limited.status_code, 429)
         self.assertEqual(limited.headers.get("Retry-After"), "900")
+
+    def test_concurrent_attempt_reservation_never_exceeds_limit(self):
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(lambda _: _reserve_login_attempt("127.0.0.1"), range(12)))
+        self.assertEqual(sum(results), 5)
 
     def test_login_rate_limit_persists_across_app_reinitialization(self):
         for _ in range(5):
