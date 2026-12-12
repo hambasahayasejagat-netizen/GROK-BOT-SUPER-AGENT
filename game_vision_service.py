@@ -182,8 +182,8 @@ def encode_screenshot_for_vision(image_path):
 
 def _read_history(path):
     path = Path(path)
-    if path.is_symlink():
-        raise GameVisionStoreError("Riwayat Game Vision tidak boleh berupa symbolic link.")
+    if path.is_symlink() or path.parent.is_symlink():
+        raise GameVisionStoreError("Riwayat Game Vision dan direktori induknya tidak boleh berupa symbolic link.")
     if not path.exists():
         return []
     if not path.is_file():
