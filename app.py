@@ -813,23 +813,24 @@ def request_fact_approval(action):
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
-    facts = load_facts()
-    if action == "create":
-        fact = payload.get("fact")
-        if not isinstance(fact, str) or not fact.strip():
-            return jsonify({"error": "Catatan belum diisi."}), 400
-        exact_payload = {"fact": fact.strip()[:1000]}
-    else:
-        index = payload.get("index")
-        if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(facts):
-            return jsonify({"error": "Catatan tidak ditemukan."}), 404
-        exact_payload = {"fact": facts[index]}
-    try:
-        pending = _approval_store().create(
-            _approval_session_id(), "fact." + action, exact_payload
-        )
-    except ApprovalError as exc:
-        return jsonify({"error": str(exc)}), 400
+    with MEMORY_LOCK:
+        facts = load_facts()
+        if action == "create":
+            fact = payload.get("fact")
+            if not isinstance(fact, str) or not fact.strip():
+                return jsonify({"error": "Catatan belum diisi."}), 400
+            exact_payload = {"fact": fact.strip()[:1000]}
+        else:
+            index = payload.get("index")
+            if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(facts):
+                return jsonify({"error": "Catatan tidak ditemukan."}), 404
+            exact_payload = {"fact": facts[index]}
+        try:
+            pending = _approval_store().create(
+                _approval_session_id(), "fact." + action, exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 400
     return jsonify({"status": "approval_pending", **pending}), 202
 
 
@@ -847,23 +848,28 @@ def confirm_fact_approval(action, operation_id):
     fact = exact_payload.get("fact")
     if not isinstance(fact, str) or not fact.strip() or len(fact) > 1000:
         return jsonify({"error": "Payload catatan tidak valid."}), 400
-    try:
-        approved_payload = _approval_store().consume(
-            operation_id, _approval_session_id(), "fact." + action, exact_payload
-        )
-    except ApprovalError as exc:
-        return jsonify({"error": str(exc)}), 403
-    facts = load_facts()
-    if action == "create":
+    # Serialize approval consumption with the facts read-modify-write to avoid
+    # lost updates when multiple approved changes arrive concurrently.
+    with MEMORY_LOCK:
+        try:
+            approved_payload = _approval_store().consume(
+                operation_id, _approval_session_id(), "fact." + action, exact_payload
+            )
+        except ApprovalError as exc:
+            return jsonify({"error": str(exc)}), 403
+        facts = load_facts()
+        if action == "create":
+            if approved_payload["fact"] not in facts:
+                if len(facts) >= MAX_FACTS:
+                    return jsonify({"error": "Maksimal 100 catatan."}), 400
+                facts.append(approved_payload["fact"])
+                save_facts(facts)
+            return jsonify({"status": "approved_and_saved", "facts": load_facts()})
         if approved_payload["fact"] not in facts:
-            facts.append(approved_payload["fact"])
-            save_facts(facts)
-        return jsonify({"status": "approved_and_saved", "facts": load_facts()})
-    if approved_payload["fact"] not in facts:
-        return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
-    facts.remove(approved_payload["fact"])
-    save_facts(facts)
-    return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
+            return jsonify({"error": "Catatan sudah tidak tersedia; tidak ada yang dihapus."}), 409
+        facts.remove(approved_payload["fact"])
+        save_facts(facts)
+        return jsonify({"status": "approved_and_deleted", "facts": load_facts()})
 
 
 @app.post("/approvals/tasks/<action>")
