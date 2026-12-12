@@ -235,8 +235,8 @@ async function addTask(){
       });
       const pending=await requested.json();
       if(!requested.ok) throw new Error(pending.error||'Gagal meminta persetujuan tugas');
-      const detail='Setujui pembuatan tugas ini?\\n\\n'+pending.payload.title+
-        (pending.payload.deadline?'\\nDeadline: '+pending.payload.deadline:'\\nTanpa deadline');
+      const detail='Setujui pembuatan tugas ini?\n\n'+pending.payload.title+
+        (pending.payload.deadline?'\nDeadline: '+pending.payload.deadline:'\nTanpa deadline');
       if(!confirm(detail)){
         addMessage('Sistem','Persetujuan dibatalkan. Tidak ada tugas yang disimpan.','bot');
         return;
