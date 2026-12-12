@@ -13,7 +13,7 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse, urlunparse
 
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "knowledge_base.json"
@@ -52,10 +52,19 @@ def _normalize_sources(sources):
     for source in sources[:MAX_SOURCES]:
         if not isinstance(source, str):
             continue
-        parsed = urlparse(source.strip())
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        candidate = source.strip()
+        parsed = urlparse(candidate)
+        sensitive_query_keys = {"key", "api_key", "token", "access_token", "secret", "password", "auth", "signature", "sig"}
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or any(key.casefold() in sensitive_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True))
+        ):
             continue
-        normalized.append(source.strip())
+        # Fragments are not sent to servers and may contain private client-side data.
+        normalized.append(urlunparse(parsed._replace(fragment="")))
     return list(dict.fromkeys(normalized))
 
 
