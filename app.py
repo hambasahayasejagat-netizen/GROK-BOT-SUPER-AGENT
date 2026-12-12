@@ -700,9 +700,7 @@ def confirm_history_clear_approval(operation_id):
             )
         except ApprovalError as exc:
             return jsonify({"error": str(exc)}), 403
-        temp_file = MEMORY_FILE.with_suffix(".tmp")
-        temp_file.write_text("[]", encoding="utf-8")
-        temp_file.replace(MEMORY_FILE)
+        save_memory([])
     return jsonify({"status": "approved_and_cleared", "messages": []})
 
 
