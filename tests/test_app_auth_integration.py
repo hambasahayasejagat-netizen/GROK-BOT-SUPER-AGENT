@@ -432,5 +432,61 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         self.assertIn("async function logoutDashboard", page)
 
 
+    def test_concurrent_task_creation_cannot_exceed_capacity(self):
+        import json
+        import tempfile
+        import threading
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            tasks_path = Path(directory) / "tasks.json"
+            initial = [
+                {"title": f"Task {index}", "done": False, "priority": "sedang", "deadline": ""}
+                for index in range(199)
+            ]
+            tasks_path.write_text(json.dumps(initial), encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            session_id = "shared-concurrent-test-session"
+            pending = [
+                store.create(session_id, "task.create", {"title": title, "deadline": ""})
+                for title in ("Concurrent A", "Concurrent B")
+            ]
+            barrier = threading.Barrier(2)
+
+            def confirm(item):
+                client = self.dashboard.app.test_client()
+                login = client.post(
+                    "/auth/login", json={"password": self.password},
+                    headers={"Origin": "http://127.0.0.1"},
+                    base_url="http://127.0.0.1",
+                )
+                if login.status_code != 200:
+                    return login.status_code
+                token = client.get(
+                    "/auth/csrf", base_url="http://127.0.0.1"
+                ).get_json()["csrf_token"]
+                barrier.wait(timeout=10)
+                response = client.post(
+                    f"/approvals/tasks/{item['operation_id']}/confirm",
+                    json={"payload": item["payload"]},
+                    headers={"Origin": "http://127.0.0.1", "X-CSRF-Token": token},
+                    base_url="http://127.0.0.1",
+                )
+                return response.status_code
+
+            with patch.object(self.dashboard, "TASKS_FILE", tasks_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ), patch.object(self.dashboard, "_approval_session_id", return_value=session_id):
+                threads = [threading.Thread(target=confirm, args=(item,)) for item in pending]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=15)
+                self.assertTrue(all(not thread.is_alive() for thread in threads))
+                # Both requests are submitted simultaneously; only one can use slot 200.
+                self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 200)
+
+
 if __name__ == "__main__":
     unittest.main()
