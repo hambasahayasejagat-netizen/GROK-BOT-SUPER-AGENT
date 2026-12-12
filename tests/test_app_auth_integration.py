@@ -176,6 +176,91 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertEqual(replay.status_code, 403)
                 self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 1)
 
+    def test_fact_approval_create_delete_is_session_bound_and_one_time(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            facts_path = Path(directory) / "facts.json"
+            facts_path.write_text(json.dumps(["Catatan lama"]), encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            with patch.object(self.dashboard, "FACTS_FILE", facts_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ):
+                self.assertEqual(self.login().status_code, 200)
+                token = self.csrf()
+                headers = {"Origin": "http://127.0.0.1", "X-CSRF-Token": token}
+                original = json.loads(facts_path.read_text(encoding="utf-8"))
+
+                bypass = self.client.post(
+                    "/facts", json={"fact": "Tidak boleh langsung"},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(bypass.status_code, 409)
+                self.assertEqual(json.loads(facts_path.read_text(encoding="utf-8")), original)
+
+                requested = self.client.post(
+                    "/approvals/facts/create", json={"fact": "Catatan baru"},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(requested.status_code, 202)
+                create_pending = requested.get_json()
+                self.assertEqual(json.loads(facts_path.read_text(encoding="utf-8")), original)
+
+                altered = self.client.post(
+                    f"/approvals/facts/create/{create_pending['operation_id']}/confirm",
+                    json={"payload": {"fact": "Payload diubah"}},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(altered.status_code, 403)
+                self.assertEqual(json.loads(facts_path.read_text(encoding="utf-8")), original)
+
+                created = self.client.post(
+                    f"/approvals/facts/create/{create_pending['operation_id']}/confirm",
+                    json={"payload": create_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(created.status_code, 200)
+                self.assertEqual(created.get_json()["status"], "approved_and_saved")
+                self.assertEqual(
+                    json.loads(facts_path.read_text(encoding="utf-8")),
+                    ["Catatan lama", "Catatan baru"],
+                )
+
+                delete_requested = self.client.post(
+                    "/approvals/facts/delete", json={"index": 0},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(delete_requested.status_code, 202)
+                delete_pending = delete_requested.get_json()
+                self.assertEqual(
+                    json.loads(facts_path.read_text(encoding="utf-8")),
+                    ["Catatan lama", "Catatan baru"],
+                )
+                deleted = self.client.post(
+                    f"/approvals/facts/delete/{delete_pending['operation_id']}/confirm",
+                    json={"payload": delete_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(deleted.status_code, 200)
+                self.assertEqual(deleted.get_json()["status"], "approved_and_deleted")
+                self.assertEqual(
+                    json.loads(facts_path.read_text(encoding="utf-8")),
+                    ["Catatan baru"],
+                )
+                replay = self.client.post(
+                    f"/approvals/facts/delete/{delete_pending['operation_id']}/confirm",
+                    json={"payload": delete_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(replay.status_code, 403)
+                self.assertEqual(
+                    json.loads(facts_path.read_text(encoding="utf-8")),
+                    ["Catatan baru"],
+                )
+
     def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
         self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
         self.assertEqual(self.login().status_code, 200)
