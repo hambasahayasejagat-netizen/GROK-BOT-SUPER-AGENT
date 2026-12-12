@@ -615,16 +615,29 @@ def delete_fact(index):
 
 @app.post("/chat")
 def chat():
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
-
     payload = request.get_json(silent=True) or {}
     user_message = payload.get("message")
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
     user_message = user_message.strip()[:6000]
     agent_plan = create_plan(user_message)
+    decision = agent_plan["decision"]
+
+    # Enforce Agent Core decisions before any external model request.
+    if not decision["permitted"]:
+        if decision["status"] == "blocked":
+            return jsonify({
+                "error": "Permintaan diblokir oleh kebijakan keamanan Agent Core.",
+                "agent_plan": agent_plan,
+            }), 403
+        return jsonify({
+            "error": "Tindakan ini memerlukan persetujuan eksplisit; chat tidak dapat menyetujuinya.",
+            "agent_plan": agent_plan,
+        }), 409
+
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
 
     memory = load_memory()
     conversation = memory + [{"role": "user", "content": user_message}]
