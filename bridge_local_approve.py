@@ -84,13 +84,7 @@ def prepare_approval(task_id, filename, replacement_path, confirmation):
     try:
         lock_name = f".{filename}.bridge-update.lock"
         with bridge_update._file_lock_at(root_fd, lock_name):
-            old_data, target_mode = bridge_update._read_regular_at(root_fd, filename)
-            target_info = os.stat(filename, dir_fd=root_fd, follow_symlinks=False)
-            if not stat.S_ISREG(target_info.st_mode):
-                raise ValueError("File target harus berupa file biasa")
-            if (candidate_info.st_dev, candidate_info.st_ino) == (target_info.st_dev, target_info.st_ino):
-                raise ValueError("File pengganti harus berbeda dari file target")
-
+            old_data, _ = bridge_update._read_regular_at(root_fd, filename)
             old_hash = hashlib.sha256(old_data).hexdigest()
             new_hash = hashlib.sha256(new_data).hexdigest()
             if old_hash == new_hash:
