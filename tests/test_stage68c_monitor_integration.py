@@ -27,7 +27,7 @@ def load_ledger():
 def load_functions(namespace):
     names = {
         "classify_result", "find_existing_report", "_reject_duplicate_json_keys", "_reject_json_constant",
-        "reconcile_pending_reports", "report", "monitor",
+        "reconcile_pending_reports", "report", "monitor", "_monitor_loop", "_monitor_instance_lock",
         "_read_cursor", "_save_cursor",
     }
     nodes = [
@@ -127,6 +127,8 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
 
         self.ns = {
             "ROOT": self.root,
+            "contextlib": __import__("contextlib"),
+            "fcntl": __import__("fcntl"),
             "STATE": self.state,
             "INTERVAL": 0,
             "ISSUE": 1,
@@ -298,6 +300,28 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.handle_contexts, [{
             "ledger_path": self.ledger_path, "comment_id": 12345,
         }])
+
+    def test_missing_cursor_recovers_running_ledger_record(self):
+        self.ledger.begin(
+            self.ledger_path, 12345, "integration-task", "health_check"
+        )
+        self.state.unlink()
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertIn("tidak dijalankan ulang otomatis", record["result"])
+        self.assertEqual(self.handle_calls, [])
+        self.assertEqual(self.http.post_calls, 1)
+        self.assertEqual(self.state.read_text(), "12345")
+
+    def test_monitor_instance_lock_rejects_second_process(self):
+        lock_path = self.root / ".bridge-monitor.lock"
+        with self.ns["_monitor_instance_lock"](lock_path):
+            with self.assertRaisesRegex(RuntimeError, "Monitor lain"):
+                with self.ns["_monitor_instance_lock"](lock_path):
+                    pass
+
     def test_real_ledger_serializes_concurrent_duplicate_begin(self):
         results = []
         barrier = threading.Barrier(3)
