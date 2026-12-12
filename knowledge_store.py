@@ -76,6 +76,10 @@ def _normalize_sources(sources):
 
 
 def _read(path):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise KnowledgeStoreError("Knowledge store path must not be a symbolic link.")
+    if path.exists() and not path.is_file():
+        raise KnowledgeStoreError("Knowledge store path must be a regular file.")
     if not path.exists():
         return []
     try:
@@ -89,7 +93,11 @@ def _read(path):
 
 
 def _write_atomic(path, entries):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise KnowledgeStoreError("Knowledge store path must not be a symbolic link.")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and not path.is_file():
+        raise KnowledgeStoreError("Knowledge store path must be a regular file.")
     fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
