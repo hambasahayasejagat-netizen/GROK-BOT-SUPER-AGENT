@@ -108,11 +108,14 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
         self.assertNotEqual(enabled_without_secrets.returncode, 0)
         self.assertIn("DASHBOARD_PASSWORD_HASH", enabled_without_secrets.stderr)
 
-    def test_frontend_has_csrf_fetch_wrapper_and_logout(self):
-        page = self.dashboard.PAGE
+    def test_frontend_enables_csrf_bootstrap_when_auth_is_enabled(self):
+        self.assertTrue(self.dashboard.app.config["DASHBOARD_AUTH_ENABLED"])
+        response = self.client.get("/", base_url="http://127.0.0.1")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn("const dashboardAuthEnabled = true;", page)
         self.assertIn("X-CSRF-Token", page)
         self.assertIn("async function logoutDashboard", page)
-        self.assertIn("DASHBOARD_AUTH_ENABLED", open(self.dashboard.__file__, encoding="utf-8").read())
 
 
 if __name__ == "__main__":
