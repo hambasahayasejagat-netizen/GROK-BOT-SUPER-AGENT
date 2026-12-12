@@ -185,6 +185,52 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.handle_calls, [])
         self.assertEqual(self.http.post_calls, 1)
 
+    def test_interrupted_update_before_approval_consumption_is_manual_review_only(self):
+        self.ledger.begin(
+            self.ledger_path, 12345, "integration-update-prepared", "apply_update"
+        )
+        old_hash = "c" * 64
+        new_hash = "d" * 64
+        self.ledger.prepare_update(
+            self.ledger_path, 12345, "integration-update-prepared",
+            "agent_core.py", old_hash, new_hash,
+        )
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": "integration-update-prepared", "action": "apply_update",
+        })
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertIn("PREPARED", record["result"])
+        self.assertIn(old_hash, record["result"])
+        self.assertIn(new_hash, record["result"])
+        self.assertEqual(self.handle_calls, [])
+
+    def test_interrupted_update_after_approval_consumed_is_manual_review_only(self):
+        self.ledger.begin(
+            self.ledger_path, 12345, "integration-update-consumed", "apply_update"
+        )
+        old_hash = "e" * 64
+        new_hash = "f" * 64
+        self.ledger.prepare_update(
+            self.ledger_path, 12345, "integration-update-consumed",
+            "agent_core.py", old_hash, new_hash,
+        )
+        self.ledger.set_phase(
+            self.ledger_path, 12345, "integration-update-consumed",
+            "APPROVAL_CONSUMED",
+        )
+        self.comments[0]["body"] = "GROK-CMD: " + json.dumps({
+            "id": "integration-update-consumed", "action": "apply_update",
+        })
+        self.run_monitor()
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "NEEDS_REVIEW")
+        self.assertIn("APPROVAL_CONSUMED", record["result"])
+        self.assertIn(old_hash, record["result"])
+        self.assertIn(new_hash, record["result"])
+        self.assertEqual(self.handle_calls, [])
+
     def test_interrupted_update_after_replace_is_manual_review_only(self):
         self.ledger.begin(
             self.ledger_path, 12345, "integration-update", "apply_update"
