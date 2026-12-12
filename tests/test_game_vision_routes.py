@@ -49,9 +49,44 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertIn("analyzeGameScreenshots()", page)
         self.assertIn("startGameVisionPairing()", page)
         self.assertIn("analyzeLatestLiveFrame()", page)
+        self.assertIn("clearLatestLiveFrame()", page)
         self.assertIn("startGameVisionPairing()", page)
         self.assertIn("stopGameVisionPairing()", page)
         self.assertIn("hanya dikirim ke Groq saat kamu menekan tombol analisis", page)
+
+    def test_pairing_start_and_stop_require_exact_same_origin(self):
+        missing = self.client.post("/game-vision/pairing/start", json={})
+        cross_origin = self.client.post(
+            "/game-vision/pairing/start", json={},
+            headers={"Origin": "https://attacker.example"},
+        )
+        malformed = self.client.post(
+            "/game-vision/pairing/start", json={},
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(cross_origin.status_code, 403)
+        self.assertEqual(malformed.status_code, 403)
+        self.assertIsNone(app_module.GAME_VISION_PAIRING_STATE["token"])
+
+        started = self.client.post(
+            "/game-vision/pairing/start", json={},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(started.status_code, 200)
+        token = started.get_json()["token"]
+        rejected_stop = self.client.post(
+            "/game-vision/pairing/stop", json={},
+            headers={"Origin": "http://attacker.example"},
+        )
+        self.assertEqual(rejected_stop.status_code, 403)
+        self.assertEqual(app_module.GAME_VISION_PAIRING_STATE["token"], token)
+        accepted_stop = self.client.post(
+            "/game-vision/pairing/stop", json={},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(accepted_stop.status_code, 200)
+        self.assertIsNone(app_module.GAME_VISION_PAIRING_STATE["token"])
 
     def test_pairing_accepts_loopback_frame_and_stop_invalidates_token(self):
         with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
