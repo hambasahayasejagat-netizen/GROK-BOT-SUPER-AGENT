@@ -176,6 +176,96 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertEqual(replay.status_code, 403)
                 self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 1)
 
+    def test_task_status_priority_delete_require_one_time_approval(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from approval_security import ApprovalStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            tasks_path = Path(directory) / "tasks.json"
+            initial = [{"title": "Tugas uji", "done": False, "priority": "sedang", "deadline": ""}]
+            tasks_path.write_text(json.dumps(initial), encoding="utf-8")
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", ttl_seconds=60)
+            with patch.object(self.dashboard, "TASKS_FILE", tasks_path), patch.object(
+                self.dashboard, "_approval_store", return_value=store
+            ):
+                self.assertEqual(self.login().status_code, 200)
+                headers = {"Origin": "http://127.0.0.1", "X-CSRF-Token": self.csrf()}
+
+                bypasses = [
+                    ("PATCH", "/tasks/0", {"done": True}),
+                    ("PATCH", "/tasks/0/priority", {"priority": "tinggi"}),
+                    ("DELETE", "/tasks/0", None),
+                ]
+                for method, path, payload in bypasses:
+                    response = self.client.open(
+                        path, method=method, json=payload, headers=headers,
+                        base_url="http://127.0.0.1",
+                    )
+                    self.assertEqual(response.status_code, 409)
+                    self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), initial)
+
+                status_request = self.client.post(
+                    "/approvals/tasks/status", json={"index": 0, "done": True},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(status_request.status_code, 202)
+                status_pending = status_request.get_json()
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), initial)
+
+                changed = [dict(initial[0], title="Tugas telah berubah")]
+                tasks_path.write_text(json.dumps(changed), encoding="utf-8")
+                stale = self.client.post(
+                    f"/approvals/tasks/status/{status_pending['operation_id']}/confirm",
+                    json={"payload": status_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(stale.status_code, 409)
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), changed)
+
+                tasks_path.write_text(json.dumps(initial), encoding="utf-8")
+                status_request = self.client.post(
+                    "/approvals/tasks/status", json={"index": 0, "done": True},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                status_pending = status_request.get_json()
+                status_confirmed = self.client.post(
+                    f"/approvals/tasks/status/{status_pending['operation_id']}/confirm",
+                    json={"payload": status_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(status_confirmed.status_code, 200)
+                self.assertTrue(json.loads(tasks_path.read_text(encoding="utf-8"))[0]["done"])
+
+                priority_request = self.client.post(
+                    "/approvals/tasks/priority", json={"index": 0, "priority": "tinggi"},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                priority_pending = priority_request.get_json()
+                priority_confirmed = self.client.post(
+                    f"/approvals/tasks/priority/{priority_pending['operation_id']}/confirm",
+                    json={"payload": priority_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(priority_confirmed.status_code, 200)
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8"))[0]["priority"], "tinggi")
+
+                delete_request = self.client.post(
+                    "/approvals/tasks/delete", json={"index": 0},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                delete_pending = delete_request.get_json()
+                self.assertEqual(len(json.loads(tasks_path.read_text(encoding="utf-8"))), 1)
+                delete_confirmed = self.client.post(
+                    f"/approvals/tasks/delete/{delete_pending['operation_id']}/confirm",
+                    json={"payload": delete_pending["payload"]},
+                    headers=headers, base_url="http://127.0.0.1",
+                )
+                self.assertEqual(delete_confirmed.status_code, 200)
+                self.assertEqual(delete_confirmed.get_json()["status"], "approved_and_deleted")
+                self.assertEqual(json.loads(tasks_path.read_text(encoding="utf-8")), [])
+
     def test_fact_approval_create_delete_is_session_bound_and_one_time(self):
         import json
         import tempfile
