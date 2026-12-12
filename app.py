@@ -504,9 +504,9 @@ async function uploadGameScreenshots(){
     const response=await fetch('/game-vision/upload',{method:'POST',body:form});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Upload screenshot gagal');
-    status.textContent=data.count+' screenshot berhasil disimpan secara lokal.';
     input.value='';
     await loadGameVisionStatus();
+    status.textContent=data.count+' screenshot berhasil disimpan secara lokal.';
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
 }
