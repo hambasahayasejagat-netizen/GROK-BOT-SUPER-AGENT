@@ -1,6 +1,8 @@
 """Local JSON persistence helpers for task records."""
 
 import json
+import os
+import tempfile
 
 
 MAX_TASKS = 200
@@ -50,6 +52,20 @@ def save_tasks(tasks, path, lock):
             else "",
         })
     with lock:
-        temp_file = path.with_suffix(".tmp")
-        temp_file.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
-        temp_file.replace(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(
+            prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(safe, handle, ensure_ascii=False, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            # mkstemp creates an owner-only file (0600).
+            os.replace(temp_name, path)
+        except Exception:
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+            raise
