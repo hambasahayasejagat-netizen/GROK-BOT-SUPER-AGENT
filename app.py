@@ -14,6 +14,7 @@ load_dotenv(dotenv_path=Path(__file__).with_name(".dashboard-auth.env"), overrid
 
 from dashboard_auth import install_dashboard_security
 from agent_api import agent_api
+from agent_core import classify_request
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
@@ -665,13 +666,13 @@ def delete_fact(index):
 
 @app.post("/chat")
 def chat():
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
-
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
+
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY belum diatur pada environment perangkat/server."}), 503
     user_message = payload.get("message")
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "Pesan belum diisi."}), 400
@@ -710,7 +711,12 @@ def chat():
         reply = data["choices"][0]["message"]["content"]
         conversation.append({"role": "assistant", "content": reply})
         save_memory(conversation)
-        return jsonify({"reply": reply, "memory_suggestion": detect_memory_candidate(user_message)})
+        agent_decision = classify_request(user_message)
+        return jsonify({
+            "reply": reply,
+            "memory_suggestion": detect_memory_candidate(user_message),
+            "agent_decision": agent_decision,
+        })
     except requests.Timeout:
         return jsonify({"error": "Waktu tunggu habis. Coba lagi."}), 504
     except (requests.RequestException, ValueError, KeyError, IndexError):
