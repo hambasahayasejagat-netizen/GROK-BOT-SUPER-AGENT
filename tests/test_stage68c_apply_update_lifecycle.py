@@ -50,8 +50,8 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
         bridge_approval.ROOT = self.root
         self.ledger_path = self.root / "ledger.json"
         self.target = self.root / "agent_core.py"
-        self.old_data = b"VALUE = 1\\n"
-        self.new_data = b"VALUE = 2\\n"
+        self.old_data = b"VALUE = 1\n"
+        self.new_data = b"VALUE = 2\n"
         self.target.write_bytes(self.old_data)
         self.old_hash = hashlib.sha256(self.old_data).hexdigest()
         self.new_hash = hashlib.sha256(self.new_data).hexdigest()
