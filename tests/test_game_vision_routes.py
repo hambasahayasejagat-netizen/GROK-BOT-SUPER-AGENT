@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import app as app_module
 from app import app
 
 
@@ -30,8 +31,8 @@ class GameVisionRouteTests(unittest.TestCase):
         self.screens = self.root / "screenshots"
         self.history = self.root / "history.json"
         self.live_dir = self.root / "live"
-        with app.GAME_VISION_PAIRING_LOCK:
-            app.GAME_VISION_PAIRING_STATE.update({
+        with app_module.GAME_VISION_PAIRING_LOCK:
+            app_module.GAME_VISION_PAIRING_STATE.update({
                 "token": None, "expires_at": 0.0, "last_frame_at": 0.0,
             })
 
