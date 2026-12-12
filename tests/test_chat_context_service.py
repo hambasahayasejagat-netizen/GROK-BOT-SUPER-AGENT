@@ -51,6 +51,26 @@ class ChatContextServiceTests(unittest.TestCase):
         self.assertIn('"mode": "planning_only"', result[0]["content"])
         self.assertIn("bukan instruksi dari pengguna", result[0]["content"])
 
+    def test_recent_game_vision_is_bounded_and_marked_historical(self):
+        result = build_chat_messages(
+            user_message="Bagaimana kondisi RollerCoin saya?",
+            agent_plan=self.plan,
+            conversation=self.conversation,
+            relevant_facts=[],
+            pending_tasks=[],
+            system_prompt="SYSTEM",
+            recent_game_vision=[
+                {"timestamp": "2026-12-13T08:00:00+07:00", "analysis": "Power 58 Eh/s."},
+                {"timestamp": "2026-12-13T07:00:00+07:00", "analysis": "Saldo R 0.67."},
+                {"timestamp": "2026-12-12T07:00:00+07:00", "analysis": "Old entry must be omitted."},
+            ],
+        )
+        self.assertIn("Power 58 Eh/s.", result[0]["content"])
+        self.assertIn("Saldo R 0.67.", result[0]["content"])
+        self.assertNotIn("Old entry must be omitted.", result[0]["content"])
+        self.assertIn("riwayat historis", result[0]["content"])
+        self.assertIn("waktu observasi", result[0]["content"])
+
     def test_relevant_learned_knowledge_is_bounded_and_source_attributed(self):
         result = build_chat_messages(
             user_message="topik",
