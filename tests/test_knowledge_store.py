@@ -86,6 +86,30 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["title"], "Python asyncio")
 
+    def test_search_uses_exact_tokens_and_ignores_common_stop_words(self):
+        save_insight(
+            "Education systems", "Educational content and learning methods.",
+            ["https://example.org/education"], path=self.path,
+        )
+        save_insight(
+            "Cat behavior", "Domestic cats communicate in several ways.",
+            ["https://example.org/cats"], path=self.path,
+        )
+        self.assertEqual(search_insights("cat", path=self.path)[0]["title"], "Cat behavior")
+        self.assertEqual(search_insights("yang dan untuk", path=self.path), [])
+
+    def test_search_weights_title_matches_above_body_only_matches(self):
+        save_insight(
+            "General reference", "Python supports asynchronous programming.",
+            ["https://example.org/general"], path=self.path,
+        )
+        save_insight(
+            "Python reference", "A general programming guide.",
+            ["https://example.org/python"], path=self.path,
+        )
+        results = search_insights("Python", path=self.path)
+        self.assertEqual(results[0]["title"], "Python reference")
+
     def test_corrupt_store_fails_closed_without_overwriting(self):
         self.path.write_text("{broken", encoding="utf-8")
         with self.assertRaises(KnowledgeStoreError):
