@@ -634,9 +634,14 @@ async function refreshGameVisionLiveStatus(){
     const response=await fetch('/game-vision/live/status');
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Gagal membaca status live');
+    const frameAge=data.frame
+      ? 'Frame tersimpan '+(data.frame.age_seconds<60
+          ? data.frame.age_seconds+' detik'
+          : Math.floor(data.frame.age_seconds/60)+' menit')+' lalu ('+data.frame.modified_at+').'
+      : 'Belum ada frame tersimpan.';
     status.textContent=data.active
-      ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+(data.frame?'Frame terakhir: '+data.frame.modified_at:'Menunggu frame pertama dari companion.')
-      : (data.frame?'Sesi tidak aktif. Frame lokal terakhir: '+data.frame.modified_at:'Companion belum terhubung.');
+      ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+frameAge
+      : (data.frame?'Sesi tidak aktif. '+frameAge:'Companion belum terhubung. '+frameAge);
   }catch(error){status.textContent=error.message;}
 }
 async function clearLatestLiveFrame(){
@@ -664,8 +669,10 @@ async function analyzeLatestLiveFrame(){
     const response=await fetch('/game-vision/analyze-live',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Analisis frame live gagal');
-    status.textContent='Analisis frame live selesai.';
-    result.textContent=data.analysis||'Tidak ada hasil analisis.';
+    const age=Number(data.frame_age_seconds)||0;
+    const ageLabel=age<60?age+' detik':Math.floor(age/60)+' menit';
+    status.textContent='Analisis frame tersimpan ('+ageLabel+' lalu; '+data.frame_modified_at+').';
+    result.textContent='Waktu frame: '+data.frame_modified_at+' | Usia saat dianalisis: '+ageLabel+' lalu.\\n\\n'+(data.analysis||'Tidak ada hasil analisis.');
     await loadGameVisionHistory();
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
@@ -1524,12 +1531,18 @@ def analyze_latest_live_frame():
             max_completion_tokens=1200,
         )
         history_count = append_analysis_history(
-            make_history_entry("live-frame.jpg", 0, 1, analysis),
+            make_history_entry(
+                "live-frame.jpg", 0, 1, analysis,
+                frame_modified_at=frame_info["modified_at"],
+                frame_age_seconds=frame_info["age_seconds"],
+            ),
             GAME_VISION_HISTORY_FILE,
         )
         return jsonify({
             "status": "analyzed",
             "analysis": analysis,
+            "frame_modified_at": frame_info["modified_at"],
+            "frame_age_seconds": frame_info["age_seconds"],
             "history_count": history_count,
         })
     except GameVisionError as exc:
