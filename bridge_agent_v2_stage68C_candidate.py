@@ -416,8 +416,9 @@ def classify_result(action, result):
         return "NEEDS_REVIEW"
 
     if action == "runtime_preflight":
-        markers = [line for line in lines if line.startswith("DIAGNOSTIC:")]
-        return "SUCCEEDED" if markers == ["DIAGNOSTIC: COMPLETE"] else "NEEDS_REVIEW"
+        diagnostic_complete = "DIAGNOSTIC: COMPLETE" in lines
+        runtime_passed = "RUNTIME_RESULT: PASS" in lines
+        return "SUCCEEDED" if diagnostic_complete and runtime_passed else "NEEDS_REVIEW"
 
     if action == "read_file":
         if "FILE: tidak ditemukan" in lines:
