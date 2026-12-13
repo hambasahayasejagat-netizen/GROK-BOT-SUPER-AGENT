@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
 
 REPO_URLS = {
@@ -23,6 +24,108 @@ SOURCES = {
     "bridge_approval.py": "bridge_approval.py",
     "bridge_runtime_diagnostic.py": "bridge_runtime_diagnostic.py",
 }
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+
+
+def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
+    fd = os.open(path, os.O_RDONLY | _NOFOLLOW | _CLOEXEC | getattr(os, "O_NONBLOCK", 0))
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        raise RuntimeError(f"Target bukan file biasa: {path.name}")
+    return fd, info
+
+
+def _write_new_file(path: Path, data: bytes, mode: int = 0o600) -> tuple[int, int]:
+    """Create a new regular file exclusively, never following a pre-existing symlink."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _CLOEXEC
+    fd = os.open(path, flags, mode)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        raise RuntimeError(f"File baru bukan file biasa: {path.name}")
+    try:
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("Penulisan file tidak lengkap")
+            view = view[written:]
+        os.fsync(fd)
+        os.fchmod(fd, mode)
+        return info.st_dev, info.st_ino
+    except Exception:
+        os.close(fd)
+        _unlink_if_same(path, info.st_dev, info.st_ino)
+        raise
+
+
+def _unlink_if_same(path: Path, device: int, inode: int) -> None:
+    """Remove only the exact regular-file inode created by this process."""
+    try:
+        current = path.lstat()
+        if stat.S_ISREG(current.st_mode) and (current.st_dev, current.st_ino) == (device, inode):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _atomic_replace(path: Path, data: bytes, mode: int) -> None:
+    temporary = path.with_name(path.name + ".install-tmp")
+    try:
+        device, inode = _write_new_file(temporary, data, mode)
+        os.replace(temporary, path)
+        # The rename consumed our temporary entry; no cleanup is needed.
+    except Exception:
+        if "device" in locals() and "inode" in locals():
+            _unlink_if_same(temporary, device, inode)
+        raise
+
+
+def _make_backup_dir(root: Path) -> Path:
+    parent = root / "bridge_v2_install_backups"
+    try:
+        parent.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    info = parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+        raise RuntimeError("Folder backup bukan direktori privat yang aman")
+    os.chmod(parent, 0o700)
+    backup = Path(tempfile.mkdtemp(prefix="install-", dir=parent))
+    os.chmod(backup, 0o700)
+    return backup
+
+
+def _backup_existing(root: Path, backup_dir: Path, target: str) -> bool:
+    source = root / target
+    try:
+        fd, info = _open_regular_read(source)
+    except FileNotFoundError:
+        if source.is_symlink():
+            raise RuntimeError(f"Target instalasi berupa symlink: {target}")
+        return False
+    try:
+        if info.st_size > 2_000_000:
+            raise RuntimeError(f"File lokal terlalu besar untuk backup: {target}")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, 2_000_001 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 2_000_000:
+                raise RuntimeError(f"File lokal terlalu besar untuk backup: {target}")
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        saved = backup_dir / target
+        dev, ino = _write_new_file(saved, data, 0o600)
+        os.chmod(saved, 0o600)
+        return True
+    finally:
+        os.close(fd)
 
 
 def run_git(root: Path, *args: str) -> str:
@@ -46,7 +149,7 @@ def process_matches(root: Path) -> list[int]:
         if pid in (os.getpid(), os.getppid()):
             continue
         try:
-            raw = (entry / "cmdline").read_bytes().split(b"\0")
+            raw = (entry / "cmdline").read_bytes().split(b"\\0")
             args = [part.decode("utf-8", "replace") for part in raw if part]
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
@@ -65,8 +168,7 @@ def stop_legacy(root: Path) -> None:
             pass
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        remaining = process_matches(root)
-        if not remaining:
+        if not process_matches(root):
             return
         time.sleep(0.25)
     raise RuntimeError("Bridge lama belum berhenti; kandidat tidak dijalankan.")
@@ -75,10 +177,25 @@ def stop_legacy(root: Path) -> None:
 def restore(backups: Path, root: Path) -> None:
     for target in SOURCES.values():
         saved = backups / target
-        if saved.exists():
-            shutil.copy2(saved, root / target)
-        else:
-            (root / target).unlink(missing_ok=True)
+        try:
+            fd, info = _open_regular_read(saved)
+        except FileNotFoundError:
+            destination = root / target
+            if destination.exists() or destination.is_symlink():
+                current_fd, current_info = _open_regular_read(destination)
+                os.close(current_fd)
+                destination.unlink()
+            continue
+        try:
+            chunks = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            _atomic_replace(root / target, b"".join(chunks), 0o600)
+        finally:
+            os.close(fd)
 
 
 def main() -> int:
@@ -94,41 +211,35 @@ def main() -> int:
 
     print("Mengambil source resmi dari origin/main...")
     run_git(root, "fetch", "--no-tags", "origin", "main")
-    payloads = {}
-    for source, target in SOURCES.items():
-        payloads[target] = run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
+    payloads = {
+        target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
+        for source, target in SOURCES.items()
+    }
 
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup_dir = root / "bridge_v2_install_backups" / timestamp
-    backup_dir.mkdir(parents=True, mode=0o700)
-    os.chmod(backup_dir.parent, 0o700)
-    os.chmod(backup_dir, 0o700)
-
+    backup_dir = _make_backup_dir(root)
     for target in SOURCES.values():
-        current = root / target
-        if current.exists() or current.is_symlink():
-            if current.is_symlink() or not current.is_file():
-                raise RuntimeError(f"Target instalasi bukan file biasa: {target}")
-            shutil.copy2(current, backup_dir / target)
+        _backup_existing(root, backup_dir, target)
 
+    process = None
     try:
         for target, data in payloads.items():
             destination = root / target
-            temporary = root / (target + ".install-tmp")
-            mode = destination.stat().st_mode & 0o777 if destination.exists() else 0o600
-            with temporary.open("wb") as stream:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.chmod(temporary, mode)
-            os.replace(temporary, destination)
+            try:
+                fd, info = _open_regular_read(destination)
+            except FileNotFoundError:
+                if destination.is_symlink():
+                    raise RuntimeError(f"Target instalasi berupa symlink: {target}")
+                mode = 0o600
+            else:
+                mode = stat.S_IMODE(info.st_mode)
+                os.close(fd)
+            _atomic_replace(destination, data, mode)
 
         for target in SOURCES.values():
             subprocess.run(
                 [sys.executable, "-m", "py_compile", str(root / target)],
                 check=True, stdin=subprocess.DEVNULL,
             )
-        # Import check is performed before stopping the working legacy monitor.
         subprocess.run(
             [sys.executable, "-c",
              "import requests, dotenv, bridge_update, bridge_approval, "
@@ -150,20 +261,12 @@ def main() -> int:
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError("Bridge V2 berhenti saat startup; periksa bridge_v2.log.")
-            try:
-                log_text = log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
-            except OSError:
-                log_text = ""
+            log_text = log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
             if "Polling GitHub setiap" in log_text:
                 started = True
                 break
             time.sleep(0.5)
         if not started:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
             raise RuntimeError("Startup Bridge V2 belum terkonfirmasi dalam 25 detik.")
 
         print("INSTALL_STATUS: SUCCESS")
@@ -173,7 +276,12 @@ def main() -> int:
         return 0
 
     except Exception as exc:
-        # If V2 did not reach its polling loop, restore all previous files.
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
         restore(backup_dir, root)
         legacy = root / "bridge_agent.py"
         if legacy.is_file() and not process_matches(root):
