@@ -167,7 +167,7 @@ Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeab
 2. Jalankan satu preflight Termux yang menjaga semua file lokal dan data pengguna.
 3. Verifikasi health endpoint, pairing, penerimaan frame, analisis manual, dan penghentian sesi.
 4. Setelah backend cocok, lanjutkan instalasi APK melalui persetujuan Android.
-5. Jalankan uji penerimaan pada perangkat Xiaomi/MIUI dan dokumentasikan hasilnya.
+5. Jalankan uji penerimaan pada perangkat Xiaomi/MIUI mengikuti [protokol uji Android Companion](ANDROID_COMPANION_ACCEPTANCE.md) dan dokumentasikan hasilnya.
 6. Setelah runtime stabil, lanjutkan peningkatan Agent Core, riset/knowledge, dan pembelajaran terkontrol.
 
 ## 10. Ringkasan
