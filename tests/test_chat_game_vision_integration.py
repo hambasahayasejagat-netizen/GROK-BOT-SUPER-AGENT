@@ -96,9 +96,9 @@ class ChatTaskQueryRegressionTests(unittest.TestCase):
         }
 
     def _ask(self, message, tasks):
-        with patch("app.create_plan", return_value=self.plan), \\
-                patch("app.load_tasks", return_value=tasks), \\
-                patch("app.append_chat_exchange") as append, \\
+        with patch("app.create_plan", return_value=self.plan), \
+                patch("app.load_tasks", return_value=tasks), \
+                patch("app.append_chat_exchange") as append, \
                 patch("app.complete_chat") as provider:
             response = self.client.post("/chat", json={"message": message})
         provider.assert_not_called()
