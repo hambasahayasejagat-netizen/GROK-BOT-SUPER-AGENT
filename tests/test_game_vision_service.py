@@ -102,7 +102,11 @@ class GameVisionServiceTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), jpeg)
         self.assertEqual(stat.S_IMODE(frame_dir.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertEqual(get_live_frame_info(path)["size"], len(jpeg))
+        info = get_live_frame_info(path)
+        self.assertEqual(info["size"], len(jpeg))
+        self.assertIn("modified_at", info)
+        self.assertIsInstance(info["age_seconds"], int)
+        self.assertGreaterEqual(info["age_seconds"], 0)
 
     def test_clear_live_frame_removes_only_local_frame_and_is_idempotent(self):
         from game_vision_service import save_live_frame
