@@ -31,9 +31,6 @@ class ChatAgentClassificationTests(unittest.TestCase):
     @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
     @patch("app.append_chat_exchange")
     @patch("app.requests.post")
-    @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
-    @patch("app.append_chat_exchange")
-    @patch("app.requests.post")
     def test_chat_gates_task_mutations_and_memory_writes(
         self, post, append_exchange
     ):
@@ -54,6 +51,9 @@ class ChatAgentClassificationTests(unittest.TestCase):
         post.assert_not_called()
         append_exchange.assert_not_called()
 
+    @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
+    @patch("app.append_chat_exchange")
+    @patch("app.requests.post")
     def test_chat_requires_approval_before_external_model_call(
         self, post, append_exchange
     ):
