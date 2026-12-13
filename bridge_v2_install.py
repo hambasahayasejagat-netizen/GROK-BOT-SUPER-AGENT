@@ -305,18 +305,24 @@ def restore(backups: Path, root: Path) -> None:
             os.close(fd)
 
 
-def validate_runtime(root: Path) -> str:
-    """Run the installed read-only runtime check before stopping any active bridge."""
+def validate_bridge_runtime(root: Path) -> str:
+    """Validate Bridge-only imports without requiring the separate Flask/Game Vision app.
+
+    Pillow and the local Flask /health endpoint belong to the main application
+    diagnostic, not to the GitHub polling Bridge. A stopped Flask app or an
+    older app-only Pillow package must not block a safe Bridge handoff.
+    """
     result = subprocess.run(
         [sys.executable, "-c",
-         "from bridge_runtime_diagnostic import runtime_preflight; "
-         "print(runtime_preflight('installer-preflight'))"],
+         "import requests, dotenv, bridge_update, bridge_approval, "
+         "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate; "
+         "print('BRIDGE_RUNTIME_RESULT: PASS')"],
         cwd=root, check=True, capture_output=True, text=True,
         timeout=10, stdin=subprocess.DEVNULL,
     )
     output = result.stdout.strip()
-    if "RUNTIME_RESULT: PASS" not in output:
-        raise RuntimeError("Runtime preflight gagal; Bridge aktif tidak dihentikan. " + output[-1200:])
+    if "BRIDGE_RUNTIME_RESULT: PASS" not in output:
+        raise RuntimeError("Bridge runtime preflight gagal; Bridge aktif tidak dihentikan. " + output[-1200:])
     return output
 
 
@@ -370,7 +376,7 @@ def main() -> int:
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
 
-        validate_runtime(root)
+        validate_bridge_runtime(root)
 
         if active_script:
             stop_bridge(root, active_script)
