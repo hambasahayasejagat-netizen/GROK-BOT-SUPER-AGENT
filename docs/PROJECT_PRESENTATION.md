@@ -126,12 +126,10 @@ Kunci API dibaca dari environment variable lokal. Jangan memasukkan token atau A
 
 ### Bukti CI dan batas pembuktiannya
 
-- Tes Python pada branch utama sebelumnya lulus pada Python 3.12 dan 3.13.
-- Workflow Android Companion sebelumnya berhasil membangun APK debug.
-- PR #63, #64, #66, #67, #69, #70, #71, dan #72 memiliki hasil CI Python sukses pada head yang terakhir diperiksa.
-- PR #68, #71, dan #72 juga memiliki hasil build Android serta unit test sukses.
-- PR #71 mengurangi pembaruan notifikasi foreground berulang saat frame diterima.
-- PR #72 membatasi ukuran virtual display menjadi maksimum 768 px sebelum alokasi bitmap dan menambahkan empat tes JVM untuk perhitungan dimensinya.
+- PR #74 menggabungkan kandidat perubahan Android dari PR #71/#72 dengan pengujian FrameRateLimiter; Python CI dan Android build/unit tests pada head yang diperiksa lulus.
+- PR #76 mengintegrasikan metadata usia frame dan tes bahwa live-frame tidak otomatis memanggil Groq, bersama classifier Agent Core bilingual dan HTTP safety guards. CI gabungan pada commit integrasi awal lulus di Python 3.12 dan 3.13; perubahan dokumentasi pada PR #76 kemudian memicu validasi ulang.
+- PR #75 juga lulus Python CI, tetapi cakupannya sudah disatukan ke kandidat integrasi #76.
+- PR #64 lulus Python CI dan menjadi kandidat Bridge installer terpisah.
 - Hasil CI hanya membuktikan kode dan tes yang dijalankan workflow pada commit terkait; hasil itu tidak membuktikan deployment atau runtime di perangkat Xiaomi.
 
 ### Kandidat perubahan yang belum masuk `main`
@@ -140,18 +138,19 @@ Snapshot pemeriksaan: **13 Desember 2026**. Semua PR berikut masih Draft/open da
 
 | PR | Cakupan | Catatan integrasi |
 |---|---|---|
-| #63 | Tes HTTP untuk guard Agent Core | Kandidat tes keselamatan API |
-| #64 | Pemisahan dependensi Bridge installer dari Flask/Pillow | Kandidat utama Bridge; jangan gabungkan #61/#62 terpisah karena tumpang tindih |
-| #67 | Klasifikasi intent kontrol Android bahasa Inggris dan Indonesia | Kandidat bilingual; cakupan English PR #65 sudah tercakup, jadi jangan gabungkan #65 terpisah |
-| #68 | Tes unit Android FrameRateLimiter | Build Android dan tes Python lulus pada head yang diperiksa |
-| #69 | Metadata usia frame Game Vision sampai ke respons, riwayat, dashboard, dan konteks chat | CI Python lulus; masih menunggu integrasi |
-| #66 | Tes bahwa penerimaan live-frame tidak memicu analisis AI otomatis | Integrasikan setelah #69, lalu jalankan ulang CI pada basis terbaru |
-| #70 | Dokumen presentasi dan arsitektur proyek ini | Perubahan dokumentasi; status PR tetap Draft |
-| #71 | Mengurangi pembaruan notifikasi foreground setiap frame sukses | Python 3.12/3.13 dan Android build/unit tests lulus; perlu verifikasi perangkat |
-| #72 | Membatasi resolusi virtual display sebelum alokasi bitmap | Python 3.12/3.13 dan Android build/unit tests lulus; perlu verifikasi kualitas frame pada perangkat |
+| #64 | Bridge V2 installer dan diagnostik runtime yang terpisah dari prasyarat Flask/Pillow | CI Python lulus; pemasangan/penggantian Bridge pada Termux tetap perlu persetujuan dan uji perangkat |
+| #70 | Dokumentasi presentasi dan protokol penerimaan Android | Konten dokumentasi disalin ke kandidat integrasi #76; PR sumber tetap terbuka |
+| #74 | Pengurangan notifikasi per frame, optimasi resolusi capture, dan tes FrameRateLimiter | Python CI serta Android build/unit tests lulus; perilaku Xiaomi/MIUI belum diuji |
+| #76 | Integrasi Game Vision frame-age, tes live-frame non-analisis otomatis, Agent Core bilingual, dan HTTP safety guards; juga memuat dokumentasi presentasi dan protokol penerimaan perangkat | CI gabungan awal lulus pada Python 3.12/3.13; CI perlu diperiksa ulang setelah commit dokumentasi terakhir |
 
-Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeable dari GitHub bukan pengganti review dan tidak menjamin bebas konflik setelah PR lain diintegrasikan. Urutan dependensi harus dipertahankan, terutama #69 sebelum #66. PR #71 dan #72 sama-sama mengubah `ScreenCaptureService.java`; tinjau ulang konflik dan jalankan CI setelah integrasi salah satunya sebelum menggabungkan yang lain.
+PR #73, #75, #67, #69, #66, #63, #71, dan #72 adalah sumber perubahan yang cakupannya sudah disatukan pada kandidat integrasi terkait; jangan menggabungkan PR sumber tersebut secara terpisah tanpa meninjau ulang dependensi dan duplikasi. PR #76 dan PR #74 tetap kandidat terpisah yang belum digabung.
 
+### Status runtime perangkat terakhir
+
+Laporan diagnostik Termux melalui GitHub Issue #1 menunjukkan Python 3.13.13, Flask 3.1.3, Requests 2.34.2, dan Pillow 12.2.0. Endpoint Flask `127.0.0.1:5000/health` belum dapat dijangkau saat pemeriksaan, dan Pillow 12.2.0 belum memenuhi persyaratan proyek `Pillow>=13,<14`. Karena itu, runtime Flask/Game Vision pada perangkat belum lulus preflight. Diagnostik Bridge V2 terpisah melaporkan Bridge aktif; kegagalan health Flask tidak berarti Bridge polling berhenti.
+
+Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeable dari GitHub bukan pengganti review dan tidak menjamin bebas konflik setelah PR lain diintegrasikan. Tidak ada PR yang digabung otomatis dalam alur ini.
+ 
 ## 8. Yang belum boleh diklaim selesai
 
 - Deployment versi backend terbaru ke Termux.
