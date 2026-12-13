@@ -12,9 +12,11 @@ ISSUE = 1
 
 
 class FakeResponse:
-    def __init__(self, body, next_url=None):
+    def __init__(self, body, next_url=None, links=None):
         self.status_code = 200
-        self.links = {"next": {"url": next_url}} if next_url else {}
+        self.links = links if links is not None else (
+            {"next": {"url": next_url}} if next_url else {}
+        )
         self.raw = json.dumps(body).encode("utf-8")
 
     def raise_for_status(self):
@@ -157,6 +159,36 @@ class IncrementalCommentPollingTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in comments], [3, 4, 5, 6])
         self.assertEqual(len(http.calls), 2)
         self.assertIsNone(http.calls[1][1]["params"])
+
+
+    def test_ascending_api_pages_jump_to_last_and_walk_back_to_cursor(self):
+        page_last = BASE + "/repos/owner/repo/issues/1/comments?page=11"
+        page_ten = BASE + "/repos/owner/repo/issues/1/comments?page=10"
+        page_nine = BASE + "/repos/owner/repo/issues/1/comments?page=9"
+        http = FakeRequests([
+            FakeResponse(
+                [{"id": value, "body": f"comment-{value}"} for value in range(1, 101)],
+                links={"last": {"url": page_last}},
+            ),
+            FakeResponse(
+                [{"id": value, "body": f"comment-{value}"} for value in range(1001, 1027)],
+                links={"prev": {"url": page_ten}},
+            ),
+            FakeResponse(
+                [{"id": value, "body": f"comment-{value}"} for value in range(901, 1001)],
+                links={"prev": {"url": page_nine}},
+            ),
+        ])
+        get_comments = load_get_comments(http)
+
+        comments = get_comments(after_id=950)
+
+        self.assertEqual([item["id"] for item in comments], list(range(951, 1027)))
+        self.assertEqual(len(http.calls), 3)
+        self.assertEqual(http.calls[1][0], page_last)
+        self.assertEqual(http.calls[2][0], page_ten)
+        self.assertIsNone(http.calls[1][1]["params"])
+        self.assertIsNone(http.calls[2][1]["params"])
 
     def test_mixed_order_within_page_is_rejected(self):
         http = FakeRequests([
