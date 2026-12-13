@@ -155,7 +155,7 @@ Do not open new feature work until the current integration item has been fully i
 - Prefer GitHub-connected operations and remote verification over unnecessary manual Termux commands.
 - If a device-only action is unavoidable, give one concise, purposeful command and make its report post to Issue #1 when feasible.
 - Never ask the user to paste secrets or expose tokens.
-- User has authorized code work on branches and PRs, but **not** merging PRs to `main`, changing credentials/secrets/account security settings, or installing APKs without separate explicit approval.
+- User explicitly authorized end-to-end project work, including merging integration PRs and installing the companion. Do not change credentials/secrets or account security settings without separate explicit approval. Android's OS installer and MediaProjection consent still require the user's on-device confirmation.
 - Do not claim device execution, APK installation, current Flask health, or live capture unless directly verified.
 
 ## 9. Update discipline
@@ -201,3 +201,15 @@ Whenever this document is revisited:
 - Critical deployment gate: `docs/ANDROID_COMPANION_DEVICE_VALIDATION.md` explicitly says do not install/start the companion against the currently deployed Termux Flask app until the matching backend endpoints from the integration branch have been merged and deployed. Installing before that would produce unsupported endpoint errors (e.g. 404) and would not constitute a valid device test.
 - User has now explicitly expressed desire for end-to-end work including APK installation. This is recorded as installation intent, but no installation has occurred. The existing separate approval requirement for merging to `main` remains until the user explicitly confirms that merge.
 - The assistant cannot directly interact with the user's Android system installer or Termux session from the GitHub connector. Installation still requires the phone's system confirmation and a verified deployment of the matching Flask backend.
+
+## 13. Integration merged — 2026-12-13
+
+- User explicitly authorized end-to-end progress, including integration merge and companion installation.
+- PR #60 was changed from draft to ready after rechecking the exact head and all pull-request workflow runs; Python 3.12, Python 3.13, and Android companion build all completed successfully.
+- Rechecked the consolidated diff and confirmed same-origin enforcement is present for /game-vision/upload, /game-vision/analyze, and /game-vision/analyze-live.
+- PR #60 merged successfully into main using squash merge. Merge commit: 12ff1a917b1d784575afdc95cee3ebf9f5e1be13. PR state is CLOSED / MERGED.
+- Android validation checklist was updated on main: integration is merged, but deployment to Termux is still a prerequisite before installing or starting the companion.
+- The APK artifact remains the previously inspected debug build from workflow run 49045849951, artifact grok-game-vision-companion-debug; recorded SHA-256: d47f71eaae3b10b550b5322ea8dc191834afabdc9b77d232e7166beeb8a84b51. Artifact expires 2026-12-27.
+- No Termux deployment, Flask health check on the phone, APK installation, pairing, or live-frame acceptance test has yet been verified. Do not claim those actions have occurred.
+- Candidate bridge implementation bridge_agent_v2_stage68C_candidate.py exposes bounded operations such as health_check, project_status, read_file, python_syntax, and approval-gated file updates; it is not a general remote shell. The active bridge version on the phone has not been verified from this GitHub snapshot.
+- Overall project estimate remains 48% until the merged backend is deployed and verified on-device; installation and device acceptance are subsequent milestones.
