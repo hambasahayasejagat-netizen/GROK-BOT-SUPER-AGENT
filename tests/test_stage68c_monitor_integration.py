@@ -36,7 +36,7 @@ def load_functions(namespace):
     names = {
         "classify_result", "find_existing_report", "_reject_duplicate_json_keys", "_reject_json_constant",
         "reconcile_pending_reports", "report", "monitor", "_monitor_loop", "_monitor_instance_lock",
-        "_read_cursor", "_save_cursor",
+        "bootstrap_cursor", "_read_cursor", "_save_cursor",
     }
     nodes = [
         node for node in TREE.body
@@ -368,11 +368,15 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.sleep = StopAfterCycles(2)
         self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
         self.run_monitor()
-        self.assertEqual(len(calls), 3)
+        # One failed bootstrap + one successful bootstrap + two polling cycles.
+        self.assertEqual(len(calls), 4)
         self.assertTrue(self.state.exists())
         self.assertGreaterEqual(int(self.state.read_text()), 12345)
-        self.assertEqual(self.handle_calls, [])
-        self.assertFalse(self.ledger_path.exists())
+        self.assertEqual(len(self.handle_calls), 1)
+        record = self.ledger.get(self.ledger_path, 12345)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(record["report_status"], "SENT")
+        self.assertEqual(self.http.post_calls, 1)
 
     def test_malformed_comment_does_not_advance_cursor(self):
         self.comments = [{

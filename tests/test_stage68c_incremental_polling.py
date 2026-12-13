@@ -98,6 +98,26 @@ class IncrementalCommentPollingTests(unittest.TestCase):
         self.assertEqual(http.calls[0][1]["params"]["direction"], "desc")
         self.assertEqual(http.calls[0][1]["params"]["sort"], "created")
 
+    def test_bootstrap_cursor_keeps_latest_page_commands_pending(self):
+        with open(SOURCE_PATH, encoding="utf-8") as stream:
+            tree = ast.parse(stream.read(), filename=SOURCE_PATH)
+        node = next(
+            item for item in tree.body
+            if isinstance(item, ast.FunctionDef) and item.name == "bootstrap_cursor"
+        )
+        module = ast.Module(body=[node], type_ignores=[])
+        ast.fix_missing_locations(module)
+        namespace = {}
+        exec(compile(module, SOURCE_PATH, "exec"), namespace)
+        bootstrap_cursor = namespace["bootstrap_cursor"]
+
+        page = comments_descending(1001, 100)
+        self.assertEqual(bootstrap_cursor(page), 901)
+        self.assertGreater(page[0]["id"], bootstrap_cursor(page))
+        self.assertEqual(bootstrap_cursor([]), 0)
+        with self.assertRaisesRegex(ValueError, "ID komentar bootstrap"):
+            bootstrap_cursor([{"id": True}])
+
     def test_incremental_poll_stops_at_cursor_and_returns_ascending_ids(self):
         page_two = BASE + "/repos/owner/repo/issues/1/comments?page=2"
         page_three = BASE + "/repos/owner/repo/issues/1/comments?page=3"
