@@ -304,6 +304,21 @@ def restore(backups: Path, root: Path) -> None:
             os.close(fd)
 
 
+def validate_runtime(root: Path) -> str:
+    """Run the installed read-only runtime check before stopping any active bridge."""
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "from bridge_runtime_diagnostic import runtime_preflight; "
+         "print(runtime_preflight('installer-preflight'))"],
+        cwd=root, check=True, capture_output=True, text=True,
+        timeout=10, stdin=subprocess.DEVNULL,
+    )
+    output = result.stdout.strip()
+    if "RUNTIME_RESULT: PASS" not in output.splitlines():
+        raise RuntimeError("Runtime preflight gagal; Bridge aktif tidak dihentikan. " + output[-1200:])
+    return output
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent
     if not (root / ".git").exists():
@@ -353,6 +368,8 @@ def main() -> int:
              "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate"],
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
+
+        validate_runtime(root)
 
         if active_script:
             stop_bridge(root, active_script)
