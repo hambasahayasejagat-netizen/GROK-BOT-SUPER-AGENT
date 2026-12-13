@@ -179,8 +179,28 @@ def process_matches(root: Path, script_names=("bridge_agent.py",)) -> list[int]:
     return found
 
 
-def stop_legacy(root: Path) -> None:
-    pids = process_matches(root)
+def running_bridge_scripts(root: Path) -> list[str]:
+    scripts = []
+    proc = Path("/proc")
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid in (os.getpid(), os.getppid()):
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes().split(b"\\0")
+            args = [part.decode("utf-8", "replace") for part in raw if part]
+            cwd = (entry / "cwd").resolve()
+        except (OSError, PermissionError):
+            continue
+        if cwd == root and args and Path(args[-1]).name in {"bridge_agent.py", "bridge_agent_v2.py"}:
+            scripts.append(Path(args[-1]).name)
+    return sorted(set(scripts))
+
+
+def stop_bridge(root: Path, script_name: str) -> None:
+    pids = process_matches(root, (script_name,))
     for pid in pids:
         try:
             os.kill(pid, signal.SIGTERM)
@@ -188,10 +208,10 @@ def stop_legacy(root: Path) -> None:
             pass
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        if not process_matches(root):
+        if not process_matches(root, (script_name,)):
             return
         time.sleep(0.25)
-    raise RuntimeError("Bridge lama belum berhenti; kandidat tidak dijalankan.")
+    raise RuntimeError(f"{script_name} belum berhenti; kandidat tidak dijalankan.")
 
 
 def restore(backups: Path, root: Path) -> None:
@@ -238,8 +258,10 @@ def main() -> int:
         for source, target in SOURCES.items()
     }
 
-    if process_matches(root, ("bridge_agent_v2.py",)):
-        raise RuntimeError("Bridge V2 sudah berjalan; installer menolak membuat proses duplikat.")
+    active_scripts = running_bridge_scripts(root)
+    if len(active_scripts) > 1:
+        raise RuntimeError("Lebih dari satu Bridge terdeteksi; installer menolak perubahan.")
+    active_script = active_scripts[0] if active_scripts else None
 
     backup_dir = _make_backup_dir(root)
     for target in SOURCES.values():
@@ -272,7 +294,8 @@ def main() -> int:
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
 
-        stop_legacy(root)
+        if active_script:
+            stop_bridge(root, active_script)
         log_path = root / "bridge_v2.log"
         with _open_append_log(log_path) as log:
             process = subprocess.Popen(
@@ -308,11 +331,12 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 process.kill()
         restore(backup_dir, root)
-        legacy = root / "bridge_agent.py"
-        if legacy.is_file() and not process_matches(root):
-            with _open_append_log(root / "bridge.log") as log:
+        previous_bridge = root / active_script if active_script else None
+        if previous_bridge and previous_bridge.is_file() and not process_matches(root, (active_script,)):
+            previous_log = root / ("bridge_v2.log" if active_script == "bridge_agent_v2.py" else "bridge.log")
+            with _open_append_log(previous_log) as log:
                 subprocess.Popen(
-                    [sys.executable, str(legacy)], cwd=root,
+                    [sys.executable, str(previous_bridge)], cwd=root,
                     stdin=subprocess.DEVNULL, stdout=log,
                     stderr=subprocess.STDOUT, start_new_session=True,
                 )
