@@ -245,8 +245,18 @@ def process_matches(root: Path, script_names=("bridge_agent.py",)) -> list[int]:
     return found
 
 
-def running_bridge_scripts(root: Path) -> list[str]:
+def _bridge_scripts_from_processes(processes, root: Path) -> list[str]:
+    """Preserve one entry per matching process so duplicate instances are visible."""
     scripts = []
+    for raw_cmdline, cwd in processes:
+        script = _bridge_script_name(raw_cmdline, cwd, root)
+        if script:
+            scripts.append(script)
+    return scripts
+
+
+def running_bridge_scripts(root: Path) -> list[str]:
+    processes = []
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
@@ -258,10 +268,8 @@ def running_bridge_scripts(root: Path) -> list[str]:
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
             continue
-        script = _bridge_script_name(raw, cwd, root)
-        if script:
-            scripts.append(script)
-    return sorted(set(scripts))
+        processes.append((raw, cwd))
+    return _bridge_scripts_from_processes(processes, root)
 
 
 def stop_bridge(root: Path, script_name: str) -> None:
