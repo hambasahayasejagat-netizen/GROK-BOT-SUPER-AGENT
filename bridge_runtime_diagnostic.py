@@ -23,7 +23,7 @@ def _module_version(module_name, distribution_name):
 
 def _version_in_range(value, minimum, maximum_exclusive):
     """Accept stable numeric versions within a declared inclusive/exclusive range."""
-    match = re.fullmatch(r"(\\d+)\\.(\\d+)(?:\\.(\\d+))?", value)
+    match = re.fullmatch(r"(\d+)\.(\d+)(?:\.(\d+))?", value)
     if not match:
         return False
     parsed = tuple(int(part or 0) for part in match.groups())
@@ -67,7 +67,9 @@ def runtime_preflight(task_id):
         f"FLASK: {flask_version}\n"
         f"REQUESTS: {requests_version}\n"
         f"PILLOW: {pillow_version}\n"
-        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires 13.x)'}\n"
+        f"FLASK_COMPATIBLE: {'PASS' if flask_ok else 'FAIL (requires >=3.0,<4.0)'}\n"
+        f"REQUESTS_COMPATIBLE: {'PASS' if requests_ok else 'FAIL (requires >=2.31,<3.0)'}\n"
+        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires >=13.0,<14.0)'}\n"
         f"FLASK_HEALTH: {health_detail}\n"
         f"RUNTIME_RESULT: {'PASS' if checks_ok else 'FAIL'}"
     )
