@@ -128,8 +128,10 @@ Kunci API dibaca dari environment variable lokal. Jangan memasukkan token atau A
 
 - Tes Python pada branch utama sebelumnya lulus pada Python 3.12 dan 3.13.
 - Workflow Android Companion sebelumnya berhasil membangun APK debug.
-- PR #63, #64, #66, #67, #69, dan #70 memiliki hasil CI Python sukses pada head yang terakhir diperiksa.
-- PR #68 juga memiliki hasil build Android sukses, selain tes Python.
+- PR #63, #64, #66, #67, #69, #70, #71, dan #72 memiliki hasil CI Python sukses pada head yang terakhir diperiksa.
+- PR #68, #71, dan #72 juga memiliki hasil build Android serta unit test sukses.
+- PR #71 mengurangi pembaruan notifikasi foreground berulang saat frame diterima.
+- PR #72 membatasi ukuran virtual display menjadi maksimum 768 px sebelum alokasi bitmap dan menambahkan empat tes JVM untuk perhitungan dimensinya.
 - Hasil CI hanya membuktikan kode dan tes yang dijalankan workflow pada commit terkait; hasil itu tidak membuktikan deployment atau runtime di perangkat Xiaomi.
 
 ### Kandidat perubahan yang belum masuk `main`
@@ -144,9 +146,11 @@ Snapshot pemeriksaan: **13 Desember 2026**. Semua PR berikut masih Draft/open da
 | #68 | Tes unit Android FrameRateLimiter | Build Android dan tes Python lulus pada head yang diperiksa |
 | #69 | Metadata usia frame Game Vision sampai ke respons, riwayat, dashboard, dan konteks chat | CI Python lulus; masih menunggu integrasi |
 | #66 | Tes bahwa penerimaan live-frame tidak memicu analisis AI otomatis | Integrasikan setelah #69, lalu jalankan ulang CI pada basis terbaru |
-| #70 | Dokumen presentasi dan arsitektur proyek ini | Perubahan dokumentasi |
+| #70 | Dokumen presentasi dan arsitektur proyek ini | Perubahan dokumentasi; status PR tetap Draft |
+| #71 | Mengurangi pembaruan notifikasi foreground setiap frame sukses | Python 3.12/3.13 dan Android build/unit tests lulus; perlu verifikasi perangkat |
+| #72 | Membatasi resolusi virtual display sebelum alokasi bitmap | Python 3.12/3.13 dan Android build/unit tests lulus; perlu verifikasi kualitas frame pada perangkat |
 
-Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeable dari GitHub bukan pengganti review dan tidak menjamin bebas konflik setelah PR lain diintegrasikan. Urutan dependensi harus dipertahankan, terutama #69 sebelum #66.
+Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeable dari GitHub bukan pengganti review dan tidak menjamin bebas konflik setelah PR lain diintegrasikan. Urutan dependensi harus dipertahankan, terutama #69 sebelum #66. PR #71 dan #72 sama-sama mengubah `ScreenCaptureService.java`; tinjau ulang konflik dan jalankan CI setelah integrasi salah satunya sebelum menggabungkan yang lain.
 
 ## 8. Yang belum boleh diklaim selesai
 
