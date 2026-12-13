@@ -51,6 +51,30 @@ class ChatGameVisionIntegrationTests(unittest.TestCase):
         self.assertIn("2026-12-13T08:00:00+07:00", messages[0]["content"])
         self.assertIn("bukan kondisi terkini", messages[0]["content"])
 
+    def test_chat_includes_frame_capture_time_and_age_metadata(self):
+        response, messages = self._post_chat(history_result=[{
+            "timestamp": "2026-12-13T08:05:00+07:00",
+            "frame_modified_at": "2026-12-13T08:00:00+07:00",
+            "frame_age_seconds": 300,
+            "analysis": "Power terlihat 58 Eh/s.",
+        }])
+        content = messages[0]["content"]
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("2026-12-13T08:05:00+07:00", content)
+        self.assertIn("2026-12-13T08:00:00+07:00", content)
+        self.assertIn("300", content)
+        self.assertIn("waktu analisis AI", content)
+        self.assertIn("usia frame", content)
+
+    def test_legacy_history_without_frame_metadata_is_supported(self):
+        response, messages = self._post_chat(history_result=[{
+            "timestamp": "2026-12-12T08:05:00+07:00",
+            "analysis": "Power lama.",
+        }])
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Power lama.", messages[0]["content"])
+        self.assertIn("waktu pengambilan tidak diketahui", messages[0]["content"])
+
     def test_corrupt_game_vision_history_does_not_break_chat(self):
         response, messages = self._post_chat(
             history_error=GameVisionStoreError("corrupt history")
