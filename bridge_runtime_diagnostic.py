@@ -1,7 +1,5 @@
 """Fixed, read-only Termux runtime diagnostics for the local Flask service."""
 import platform
-import re
-import sys
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 
@@ -27,7 +25,7 @@ def runtime_preflight(task_id):
     flask_version = _module_version("flask", "Flask")
     requests_version = _module_version("requests", "requests")
     pillow_version = _module_version("PIL", "Pillow")
-    pillow_ok = bool(re.match(r"^13(?:\\.|$)", pillow_version))
+    pillow_ok = pillow_version.split(".", 1)[0] == "13"
 
     health_ok = False
     health_detail = "FAIL (unavailable)"
