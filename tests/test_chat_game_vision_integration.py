@@ -128,7 +128,7 @@ class ChatTaskQueryRegressionTests(unittest.TestCase):
         response, _ = self._ask("Apa judul tugas aktif saya?", tasks)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["reply"], (
-            "Tugas yang belum selesai berdasarkan daftar tugas tersimpan:\\n"
+            "Tugas yang belum selesai berdasarkan daftar tugas tersimpan:\n"
             "1. Tes Deadline Bot — prioritas sedang, deadline 2026-12-11"
         ))
 
