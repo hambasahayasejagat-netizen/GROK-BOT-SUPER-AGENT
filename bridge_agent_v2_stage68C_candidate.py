@@ -160,21 +160,16 @@ def _is_trusted_pagination_url(value):
 
 
 def get_comments(after_id=None):
-    """Fetch only comments newer than a durable cursor, with bounded pagination.
+    """Fetch comments newer than a durable cursor with bounded bidirectional paging.
 
-    Bootstrap (after_id=None) reads only the newest page. Normal polling walks
-    backward from the newest page until it reaches the saved comment ID, then
-    returns the new comments in ascending ID order for deterministic processing.
+    GitHub may expose ascending page order even when direction=desc is requested.
+    In that case, jump to rel=last and walk rel=prev until the saved cursor is met.
     """
     if after_id is not None and (type(after_id) is not int or after_id < 0):
         raise ValueError("Cursor komentar tidak valid")
 
     url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
-    params = {
-        "per_page": 100,
-        "sort": "created",
-        "direction": "desc",
-    }
+    params = {"per_page": 100, "sort": "created", "direction": "desc"}
     result = []
     total_bytes = 0
     max_comments = 1000
@@ -182,9 +177,11 @@ def get_comments(after_id=None):
     max_page_bytes = 8_000_000
     max_body_bytes = 65_536
     pages = 0
-    previous_id = None
     ordering = None
-    reached_cursor = False
+    previous_id = None
+    previous_page_min = None
+    reverse_pages = False
+    first_page_seen = False
 
     while url:
         pages += 1
@@ -210,7 +207,7 @@ def get_comments(after_id=None):
                 if total_bytes + page_size > max_total_bytes:
                     raise RuntimeError("Total data komentar baru GitHub melebihi batas")
                 page_chunks.append(chunk)
-            next_url = response.links.get("next", {}).get("url")
+            links = response.links
         finally:
             response.close()
         total_bytes += page_size
@@ -243,22 +240,48 @@ def get_comments(after_id=None):
         elif page_ids and ordering is None:
             ordering = "desc"
 
+        # The observed GitHub endpoint can paginate oldest-to-newest despite
+        # direction=desc. Discover rel=last once, then walk backward efficiently.
+        if (
+            after_id is not None
+            and not first_page_seen
+            and ordering == "asc"
+        ):
+            first_page_seen = True
+            last_url = links.get("last", {}).get("url")
+            if last_url is not None and last_url != url:
+                if not _is_trusted_pagination_url(last_url):
+                    raise RuntimeError("URL pagination GitHub tidak tepercaya")
+                url = last_url
+                params = None
+                reverse_pages = True
+                previous_page_min = None
+                continue
+        first_page_seen = True
+
+        if reverse_pages and page_ids:
+            page_min = min(page_ids)
+            page_max = max(page_ids)
+            if previous_page_min is not None and page_max >= previous_page_min:
+                raise RuntimeError("Urutan pagination balik komentar GitHub tidak valid")
+            previous_page_min = page_min
+        elif not reverse_pages:
+            for comment_id in page_ids:
+                if previous_id is not None:
+                    if ordering == "asc" and comment_id <= previous_id:
+                        raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
+                    if ordering == "desc" and comment_id >= previous_id:
+                        raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
+                previous_id = comment_id
+
+        reached_cursor = False
         for comment in page:
             comment_id = comment["id"]
-            if previous_id is not None:
-                if ordering == "asc" and comment_id <= previous_id:
-                    raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
-                if ordering == "desc" and comment_id >= previous_id:
-                    raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
-            previous_id = comment_id
-
             body = comment.get("body")
             if not isinstance(body, str):
                 raise RuntimeError("Isi komentar GitHub tidak valid")
-            body_size = len(body.encode("utf-8"))
-            if body_size > max_body_bytes:
+            if len(body.encode("utf-8")) > max_body_bytes:
                 raise RuntimeError("Komentar GitHub melebihi batas ukuran")
-
             if after_id is None or comment_id > after_id:
                 result.append(comment)
                 if len(result) > max_comments:
@@ -266,17 +289,18 @@ def get_comments(after_id=None):
             else:
                 reached_cursor = True
 
-        if next_url is not None and not _is_trusted_pagination_url(next_url):
-            raise RuntimeError("URL pagination GitHub tidak tepercaya")
         if after_id is None:
             break
-        # Descending pages can stop as soon as the saved cursor is reached.
-        # Ascending pages must continue to the last page to collect newer IDs.
-        if ordering == "desc" and reached_cursor:
+        if reached_cursor:
             break
-        if next_url is None:
+
+        relation = "prev" if reverse_pages else "next"
+        page_url = links.get(relation, {}).get("url")
+        if page_url is None:
             break
-        url = next_url
+        if not _is_trusted_pagination_url(page_url):
+            raise RuntimeError("URL pagination GitHub tidak tepercaya")
+        url = page_url
         params = None
 
     return sorted(result, key=lambda x: x["id"])
