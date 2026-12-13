@@ -59,6 +59,21 @@ class AgentApiIntegrationTests(unittest.TestCase):
         self.assertEqual(payload["status"], "approval_required")
         self.assertFalse(payload["permitted"])
 
+    def test_check_never_accepts_client_approval_for_mutations(self):
+        for action in (
+            "task.create", "task.update", "task.delete",
+            "memory.write", "memory.delete",
+        ):
+            with self.subTest(action=action):
+                response = self.client.post(
+                    "/agent/check",
+                    json={"action": action, "approved": True},
+                )
+                self.assertEqual(response.status_code, 200)
+                decision = response.get_json()
+                self.assertEqual(decision["status"], "approval_required")
+                self.assertFalse(decision["permitted"])
+
     def test_plan_rejects_non_object_json(self):
         response = self.client.post("/agent/plan", json=["Analisis game ini"])
         self.assertEqual(response.status_code, 400)
