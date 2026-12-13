@@ -57,7 +57,7 @@ def make_record():
 
 def harness(records, comments, report_impl=None):
     namespace = {
-        "get_comments": lambda after_id=None: [item for item in comments if after_id is None or item.get("id", 0) > after_id],
+        "get_comments": lambda after_id=None: comments,
         "hashlib": hashlib,
         "RuntimeError": RuntimeError, "json": json,
     }
