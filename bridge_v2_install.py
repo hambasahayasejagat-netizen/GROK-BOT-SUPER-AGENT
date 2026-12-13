@@ -54,6 +54,7 @@ def _write_new_file(path: Path, data: bytes, mode: int = 0o600) -> tuple[int, in
             view = view[written:]
         os.fsync(fd)
         os.fchmod(fd, mode)
+        os.close(fd)
         return info.st_dev, info.st_ino
     except Exception:
         os.close(fd)
