@@ -167,28 +167,29 @@ class InstallerFilesystemTests(unittest.TestCase):
 
 
     @patch.object(installer.subprocess, "run")
-    def test_runtime_preflight_blocks_install_before_bridge_handoff(self, run_mock):
+    def test_bridge_preflight_does_not_require_app_pillow_or_flask_health(self, run_mock):
         from subprocess import CompletedProcess
         run_mock.return_value = CompletedProcess(
             args=[], returncode=0,
-            stdout="DIAGNOSTIC: COMPLETE\\nPILLOW_COMPATIBLE: FAIL\\nRUNTIME_RESULT: FAIL\\n",
+            stdout="BRIDGE_RUNTIME_RESULT: PASS\\n",
             stderr="",
         )
-        with self.assertRaisesRegex(RuntimeError, "Bridge aktif tidak dihentikan"):
-            installer.validate_runtime(Path("/repo"))
+        result = installer.validate_bridge_runtime(Path("/repo"))
+        self.assertIn("BRIDGE_RUNTIME_RESULT: PASS", result)
+        command = run_mock.call_args.args[0]
+        self.assertIn("import requests, dotenv", command)
+        self.assertNotIn("runtime_preflight(", command)
+        self.assertNotIn("Pillow", command)
+        self.assertNotIn("127.0.0.1:5000", command)
         self.assertEqual(run_mock.call_count, 1)
         self.assertTrue(run_mock.call_args.kwargs["check"])
 
     @patch.object(installer.subprocess, "run")
-    def test_runtime_preflight_accepts_healthy_compatible_runtime(self, run_mock):
-        from subprocess import CompletedProcess
-        run_mock.return_value = CompletedProcess(
-            args=[], returncode=0,
-            stdout="DIAGNOSTIC: COMPLETE\\nPILLOW_COMPATIBLE: PASS\\nRUNTIME_RESULT: PASS\\n",
-            stderr="",
-        )
-        result = installer.validate_runtime(Path("/repo"))
-        self.assertIn("RUNTIME_RESULT: PASS", result)
+    def test_bridge_preflight_rejects_missing_bridge_dependencies(self, run_mock):
+        from subprocess import CalledProcessError
+        run_mock.side_effect = CalledProcessError(1, ["python", "-c"])
+        with self.assertRaises(CalledProcessError):
+            installer.validate_bridge_runtime(Path("/repo"))
 
     def test_process_identity_accepts_absolute_bridge_script_path(self):
         name = installer._bridge_script_name(
