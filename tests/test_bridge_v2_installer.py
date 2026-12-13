@@ -13,7 +13,7 @@ class InstallerFilesystemTests(unittest.TestCase):
         # Keep fetched Bridge payloads pinned to the exact source tree reviewed by CI.
         self.assertEqual(
             installer.INSTALL_REF,
-            "8c530013334ffc36b767816c6cbe816adb3715d3",
+            "298d39900ef0de5aa11a9d53f53f514e9779b4bc",
         )
 
     def test_exclusive_writer_never_follows_existing_symlink(self):
