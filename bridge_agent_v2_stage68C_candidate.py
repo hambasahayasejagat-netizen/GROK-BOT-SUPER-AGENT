@@ -255,6 +255,22 @@ def get_comments(after_id=None):
 
     return sorted(result, key=lambda x: x["id"])
 
+def bootstrap_cursor(comments):
+    """Start immediately before the oldest item in the fetched page.
+
+    This lets the first poll process commands already present at startup instead
+    of silently treating the entire newest page as previously consumed.
+    """
+    if not isinstance(comments, list):
+        raise ValueError("Daftar komentar bootstrap tidak valid")
+    if not comments:
+        return 0
+    ids = [item.get("id") for item in comments if isinstance(item, dict)]
+    if len(ids) != len(comments) or any(type(value) is not int or value <= 0 for value in ids):
+        raise ValueError("ID komentar bootstrap tidak valid")
+    return min(ids) - 1
+
+
 def report(message, delivery_marker, source_id, task_id):
     url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
     body = (
@@ -657,7 +673,7 @@ def _monitor_loop():
                 initial_comments = get_comments()
                 if not isinstance(initial_comments, list):
                     raise RuntimeError("Daftar komentar awal tidak valid")
-                last_id = max((c["id"] for c in initial_comments), default=0)
+                last_id = bootstrap_cursor(initial_comments)
                 _save_cursor(STATE, last_id)
             break
         except requests.RequestException as exc:
