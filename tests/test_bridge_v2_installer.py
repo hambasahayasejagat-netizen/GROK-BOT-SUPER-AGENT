@@ -176,7 +176,7 @@ class InstallerFilesystemTests(unittest.TestCase):
         )
         result = installer.validate_bridge_runtime(Path("/repo"))
         self.assertIn("BRIDGE_RUNTIME_RESULT: PASS", result)
-        command = run_mock.call_args.args[0]
+        command = run_mock.call_args.args[0][-1]
         self.assertIn("import requests, dotenv", command)
         self.assertNotIn("runtime_preflight(", command)
         self.assertNotIn("Pillow", command)
