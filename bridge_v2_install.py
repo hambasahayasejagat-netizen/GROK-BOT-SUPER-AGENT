@@ -111,6 +111,17 @@ def _read_log_tail(path: Path, limit: int = 12000) -> str:
         os.close(fd)
 
 
+def _read_log_since(path: Path, offset: int, limit: int = 12000) -> str:
+    """Read only bytes appended after a known log offset, handling log truncation."""
+    fd, info = _open_regular_read(path)
+    try:
+        start = offset if info.st_size >= offset else 0
+        os.lseek(fd, start, os.SEEK_SET)
+        return os.read(fd, limit).decode("utf-8", "replace")
+    finally:
+        os.close(fd)
+
+
 def _make_backup_dir(root: Path) -> Path:
     parent = root / "bridge_v2_install_backups"
     try:
@@ -400,6 +411,8 @@ def main() -> int:
             stop_bridge(root, active_script)
         log_path = root / "bridge_v2.log"
         with _open_append_log(log_path) as log:
+            # Ignore stale startup markers left by earlier Bridge instances.
+            startup_log_offset = os.fstat(log.fileno()).st_size
             process = subprocess.Popen(
                 [sys.executable, str(root / "bridge_agent_v2.py")],
                 cwd=root, stdin=subprocess.DEVNULL,
@@ -411,7 +424,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError("Bridge V2 berhenti saat startup; periksa bridge_v2.log.")
-            log_text = _read_log_tail(log_path)
+            log_text = _read_log_since(log_path, startup_log_offset)
             if "Polling GitHub setiap" in log_text:
                 started = True
                 break
