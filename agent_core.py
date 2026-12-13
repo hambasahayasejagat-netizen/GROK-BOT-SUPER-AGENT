@@ -102,14 +102,14 @@ def classify_request(message):
             "klik", "ketuk", "tap layar", "tekan tombol"
         ))
         or re.search(
-            r"\\b(?:geser|swipe)\\s+(?:ke\\s+)?(?:kiri|kanan|atas|bawah)\\b",
+            r"\b(?:geser|swipe)\s+(?:ke\s+)?(?:kiri|kanan|atas|bawah)\\b",
             text,
         )
         or re.search(
-            r"\\b(?:gulir|scroll)\\s+(?:ke\\s+)?(?:kiri|kanan|atas|bawah)\\b",
+            r"\b(?:gulir|scroll)\s+(?:ke\s+)?(?:kiri|kanan|atas|bawah)\\b",
             text,
         )
-        or re.search(r"\\b(?:buka|jalankan)\\s+(?:aplikasi|app)\\b", text)
+        or re.search(r"\b(?:buka|jalankan)\s+(?:aplikasi|app)\\b", text)
     ):
         action = "android.control"
     elif any(word in text for word in (
