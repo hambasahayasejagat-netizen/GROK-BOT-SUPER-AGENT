@@ -9,6 +9,31 @@ import bridge_v2_install as installer
 
 
 class InstallerFilesystemTests(unittest.TestCase):
+    def test_startup_check_ignores_stale_log_markers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "bridge_v2.log"
+            log.write_text("Polling GitHub setiap 30 detik\\n", encoding="utf-8")
+            offset = log.stat().st_size
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write("new process initializing\\n")
+
+            recent = installer._read_log_since(log, offset)
+
+            self.assertNotIn("Polling GitHub setiap", recent)
+            self.assertIn("new process initializing", recent)
+
+    def test_startup_check_reads_marker_written_by_new_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "bridge_v2.log"
+            log.write_text("old log content\\n", encoding="utf-8")
+            offset = log.stat().st_size
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write("Polling GitHub setiap 30 detik\\n")
+
+            recent = installer._read_log_since(log, offset)
+
+            self.assertIn("Polling GitHub setiap", recent)
+
     def test_installer_payload_ref_is_the_reviewed_runtime_source_commit(self):
         # Keep fetched Bridge payloads pinned to the exact source tree reviewed by CI.
         self.assertEqual(
