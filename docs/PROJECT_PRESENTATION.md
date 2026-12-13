@@ -120,21 +120,33 @@ Kunci API dibaca dari environment variable lokal. Jangan memasukkan token atau A
 - Agent Core planning/policy boundary.
 - Memori lokal, fakta profil, dan manajemen tugas.
 - Riset Brave Search dan penyimpanan pengetahuan bersumber.
-- Screenshot Game Vision dan endpoint pairing/live-frame.
-- Android Companion native source.
+- Screenshot Game Vision, pairing, dan endpoint live-frame.
+- Source Android Companion native.
 - Pengamanan penyimpanan lokal, validasi input, dan perlindungan same-origin pada aksi browser Game Vision.
 
-### Bukti CI
+### Bukti CI dan batas pembuktiannya
 
-- Pemeriksaan Python branch `main` terakhir yang diperiksa lulus pada Python 3.12 dan 3.13.
-- Workflow Android Companion telah berhasil membangun APK debug pada workflow sebelumnya.
-- CI membuktikan tes dan build yang dijalankan oleh workflow; CI **tidak** membuktikan bahwa aplikasi sudah terpasang atau berfungsi di Xiaomi pengguna.
+- Tes Python pada branch utama sebelumnya lulus pada Python 3.12 dan 3.13.
+- Workflow Android Companion sebelumnya berhasil membangun APK debug.
+- PR #63, #64, #66, #67, #69, dan #70 memiliki hasil CI Python sukses pada head yang terakhir diperiksa.
+- PR #68 juga memiliki hasil build Android sukses, selain tes Python.
+- Hasil CI hanya membuktikan kode dan tes yang dijalankan workflow pada commit terkait; hasil itu tidak membuktikan deployment atau runtime di perangkat Xiaomi.
 
-### Perubahan lanjutan yang masih berupa Draft PR
+### Kandidat perubahan yang belum masuk `main`
 
-Pada snapshot 13 Desember 2026, PR #61–#69 masih terbuka dan Draft. Isinya mencakup penyempurnaan Bridge installer/diagnostik, pengujian guard Agent Core, klasifikasi intent kontrol Android bahasa Inggris dan Indonesia, tes frame limiter Android, tes penerimaan frame live manual-only, serta metadata usia frame Game Vision.
+Snapshot pemeriksaan: **13 Desember 2026**. Semua PR berikut masih Draft/open dan belum digabung pada saat snapshot ini:
 
-Perubahan di PR Draft belum dianggap aktif di `main`. Khusus PR #69, CI Python 3.12 dan 3.13 telah lulus, tetapi perubahan metadata usia frame dan penerusannya ke konteks chat masih menunggu integrasi.
+| PR | Cakupan | Catatan integrasi |
+|---|---|---|
+| #63 | Tes HTTP untuk guard Agent Core | Kandidat tes keselamatan API |
+| #64 | Pemisahan dependensi Bridge installer dari Flask/Pillow | Kandidat utama Bridge; jangan gabungkan #61/#62 terpisah karena tumpang tindih |
+| #67 | Klasifikasi intent kontrol Android bahasa Inggris dan Indonesia | Kandidat bilingual; cakupan English PR #65 sudah tercakup, jadi jangan gabungkan #65 terpisah |
+| #68 | Tes unit Android FrameRateLimiter | Build Android dan tes Python lulus pada head yang diperiksa |
+| #69 | Metadata usia frame Game Vision sampai ke respons, riwayat, dashboard, dan konteks chat | CI Python lulus; masih menunggu integrasi |
+| #66 | Tes bahwa penerimaan live-frame tidak memicu analisis AI otomatis | Integrasikan setelah #69, lalu jalankan ulang CI pada basis terbaru |
+| #70 | Dokumen presentasi dan arsitektur proyek ini | Perubahan dokumentasi |
+
+Status Draft berarti perubahan di atas **belum aktif di `main`**. Status mergeable dari GitHub bukan pengganti review dan tidak menjamin bebas konflik setelah PR lain diintegrasikan. Urutan dependensi harus dipertahankan, terutama #69 sebelum #66.
 
 ## 8. Yang belum boleh diklaim selesai
 
