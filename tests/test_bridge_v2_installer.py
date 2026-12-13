@@ -224,10 +224,23 @@ class InstallerFilesystemTests(unittest.TestCase):
         )
         self.assertEqual(name, "bridge_agent_v2.py")
 
-    def test_process_identity_rejects_other_working_directory_and_unknown_script(self):
+    def test_process_identity_accepts_absolute_bridge_path_from_other_working_directory(self):
+        root = Path("/repo")
+        self.assertEqual(
+            installer._bridge_script_name(
+                b"python" + bytes((0,)) + b"/repo/bridge_agent_v2.py" + bytes((0,)),
+                Path("/other"),
+                root,
+            ),
+            "bridge_agent_v2.py",
+        )
+
+    def test_process_identity_rejects_relative_script_from_other_working_directory(self):
         root = Path("/repo")
         self.assertIsNone(installer._bridge_script_name(
-            b"python" + bytes((0,)) + b"/repo/bridge_agent_v2.py" + bytes((0,)), Path("/other"), root
+            b"python" + bytes((0,)) + b"bridge_agent_v2.py" + bytes((0,)),
+            Path("/other"),
+            root,
         ))
         self.assertIsNone(installer._bridge_script_name(
             b"python" + bytes((0,)) + b"/repo/worker.py" + bytes((0,)), root, root
