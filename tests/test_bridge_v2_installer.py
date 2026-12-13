@@ -217,10 +217,11 @@ class InstallerFilesystemTests(unittest.TestCase):
         )
 
     def test_process_identity_accepts_absolute_bridge_script_path(self):
+        root = Path("/data/data/com.termux/files/home/GROK-BOT-SUPER-AGENT")
         name = installer._bridge_script_name(
-            b"python" + bytes((0,)) + b"/data/data/com.termux/files/home/GROK-BOT-SUPER-AGENT/bridge_agent_v2.py" + bytes((0,)),
-            Path("/repo"),
-            Path("/repo"),
+            b"python" + bytes((0,)) + str(root / "bridge_agent_v2.py").encode() + bytes((0,)),
+            root,
+            root,
         )
         self.assertEqual(name, "bridge_agent_v2.py")
 
