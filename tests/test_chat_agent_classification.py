@@ -31,6 +31,29 @@ class ChatAgentClassificationTests(unittest.TestCase):
     @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
     @patch("app.append_chat_exchange")
     @patch("app.requests.post")
+    @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
+    @patch("app.append_chat_exchange")
+    @patch("app.requests.post")
+    def test_chat_gates_task_mutations_and_memory_writes(
+        self, post, append_exchange
+    ):
+        cases = (
+            ("Hapus tugas lama", "task.delete"),
+            ("Tandai tugas selesai", "task.update"),
+            ("Ingat bahwa proyek memakai Flask", "memory.write"),
+            ("Hapus fakta lama", "memory.delete"),
+        )
+        for message, expected_action in cases:
+            with self.subTest(message=message):
+                response = self.client.post("/chat", json={"message": message})
+                self.assertEqual(response.status_code, 409)
+                decision = response.get_json()["agent_decision"]
+                self.assertEqual(decision["action"], expected_action)
+                self.assertEqual(decision["status"], "approval_required")
+                self.assertFalse(decision["permitted"])
+        post.assert_not_called()
+        append_exchange.assert_not_called()
+
     def test_chat_requires_approval_before_external_model_call(
         self, post, append_exchange
     ):
