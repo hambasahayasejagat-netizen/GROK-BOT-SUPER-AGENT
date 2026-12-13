@@ -368,7 +368,8 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.sleep = StopAfterCycles(2)
         self.ns["time"] = type("Time", (), {"sleep": self.sleep.sleep})
         self.run_monitor()
-        self.assertEqual(len(calls), 3)
+        # One failed bootstrap + one successful bootstrap + two polling cycles.
+        self.assertEqual(len(calls), 4)
         self.assertTrue(self.state.exists())
         self.assertGreaterEqual(int(self.state.read_text()), 12345)
         self.assertEqual(len(self.handle_calls), 1)
