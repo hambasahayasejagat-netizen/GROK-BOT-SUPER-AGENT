@@ -1530,11 +1530,17 @@ def analyze_latest_live_frame():
             endpoint=GROQ_URL,
             max_completion_tokens=1200,
         )
+        # Measure age after the vision request, against the same captured frame
+        # timestamp. Re-reading the live path here could describe a newer frame.
+        frame_captured_at = datetime.fromisoformat(frame_info["modified_at"])
+        frame_age_seconds = max(
+            0, int((datetime.now(timezone.utc) - frame_captured_at).total_seconds())
+        )
         history_count = append_analysis_history(
             make_history_entry(
                 "live-frame.jpg", 0, 1, analysis,
                 frame_modified_at=frame_info["modified_at"],
-                frame_age_seconds=frame_info["age_seconds"],
+                frame_age_seconds=frame_age_seconds,
             ),
             GAME_VISION_HISTORY_FILE,
         )
@@ -1542,7 +1548,7 @@ def analyze_latest_live_frame():
             "status": "analyzed",
             "analysis": analysis,
             "frame_modified_at": frame_info["modified_at"],
-            "frame_age_seconds": frame_info["age_seconds"],
+            "frame_age_seconds": frame_age_seconds,
             "history_count": history_count,
         })
     except GameVisionError as exc:
