@@ -97,9 +97,34 @@ def classify_request(message):
         action = "shell.execute"
     elif any(phrase in text for phrase in credential_phrases):
         action = "credentials.read"
-    elif any(word in text for word in (
-        "klik", "ketuk", "tap layar", "tekan tombol"
-    )):
+    elif (
+        any(phrase in text for phrase in (
+            "klik", "ketuk", "tap layar", "tekan tombol"
+        ))
+        or re.search(
+            r"\b(?:click|tap|press|touch)\b.{0,40}\b"
+            r"(?:button|screen|link|menu|continue|next|submit|confirm|"
+            r"allow|deny|app|icon|back|home|settings|ok|close|search|"
+            r"camera|notification|permission|start|stop)\b",
+            text,
+        )
+        or re.search(r"\b(?:swipe|scroll)\b.{0,20}\b"
+                     r"(?:left|right|up|down)\b", text)
+        or re.search(
+            r"\b(?:open|launch)\s+(?:the\s+)?"
+            r"(?:app|settings|camera|notifications|permissions)\b",
+            text,
+        )
+        or re.search(
+            r"\b(?:geser|swipe)\s+(?:ke\s+)?(?:kiri|kanan|atas|bawah)\b",
+            text,
+        )
+        or re.search(
+            r"\b(?:gulir|scroll)\s+(?:ke\s+)?(?:kiri|kanan|atas|bawah)\b",
+            text,
+        )
+        or re.search(r"\b(?:buka|jalankan)\s+(?:aplikasi|app)\b", text)
+    ):
         action = "android.control"
     elif any(word in text for word in (
         "analisis game", "analisa game", "strategi game",
