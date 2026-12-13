@@ -49,11 +49,11 @@ def runtime_preflight(task_id):
         )
         if response.status_code == 200:
             body = response.json()
-            if isinstance(body, dict):
+            if isinstance(body, dict) and body.get("status") == "ok":
                 health_ok = True
-                health_detail = "PASS (HTTP 200)"
+                health_detail = "PASS (HTTP 200, status=ok)"
             else:
-                health_detail = "FAIL (invalid JSON shape)"
+                health_detail = "FAIL (unexpected health payload)"
         else:
             health_detail = f"FAIL (HTTP {response.status_code})"
     except Exception as exc:
