@@ -1,5 +1,7 @@
 # GROK BOT SUPER AGENT
 
+> Ringkasan presentasi proyek, arsitektur, fitur, batas keamanan, dan status pengembangan: [Dokumentasi Presentasi Proyek](docs/PROJECT_PRESENTATION.md).
+
 Asisten AI berbasis web yang memakai Groq API. Nama proyek tetap GROK BOT SUPER AGENT, tetapi model AI saat ini berasal dari Groq agar tidak membutuhkan Grok API berbayar.
 
 ## Fitur awal
@@ -42,8 +44,9 @@ The Flask receiver, pairing flow, and native Android companion source are now me
 - Tekan **Analisis Screenshot dengan AI** secara manual untuk mengirim satu screenshot terpilih ke Groq Vision. Sistem memilih 10 screenshot terbaru; indeks `0` berarti yang terbaru.
 - Model default vision: `qwen/qwen3.8-27b`; dapat diubah melalui `GROQ_VISION_MODEL`. Model chat utama tetap `GROQ_MODEL`.
 - Hasil analisis disimpan lokal di `game_vision/history.json`, maksimal 100 entri.
-- Dua hasil analisis Game Vision terbaru dapat dipakai chat sebagai konteks historis bertimestamp; model diarahkan agar tidak menganggap data lama sebagai kondisi live.
-- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung memerlukan Android companion dan belum termasuk dalam fitur ini.
+- Dua hasil analisis Game Vision terbaru dapat dipakai chat sebagai konteks historis; model diarahkan agar tidak menganggap data lama sebagai kondisi live.
+- Observasi layar langsung tersedia melalui Android Companion: sesi dimulai manual dengan persetujuan MediaProjection Android, frame dikirim ke endpoint loopback lokal, dan analisis AI tetap harus dimulai manual dari dashboard.
+- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Integrasi kode dan CI tersedia di `main`, tetapi deployment Termux, instalasi APK, pairing, dan penerimaan perangkat harus diverifikasi terpisah.
 - Pemrosesan gambar memerlukan Pillow 13 atau lebih baru; versi CI dipatok pada `Pillow==13.0.0` karena audit dependensi menolak versi sebelumnya yang rentan.
 
 ## Riset web dan pembelajaran otomatis
