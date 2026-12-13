@@ -21,6 +21,7 @@ SOURCES = {
     "bridge_task_ledger_stage68B_candidate.py": "bridge_task_ledger_stage68B_candidate.py",
     "bridge_update.py": "bridge_update.py",
     "bridge_approval.py": "bridge_approval.py",
+    "bridge_runtime_diagnostic.py": "bridge_runtime_diagnostic.py",
 }
 
 
@@ -131,7 +132,7 @@ def main() -> int:
         subprocess.run(
             [sys.executable, "-c",
              "import requests, dotenv, bridge_update, bridge_approval, "
-             "bridge_task_ledger_stage68B_candidate"],
+             "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate"],
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
 
