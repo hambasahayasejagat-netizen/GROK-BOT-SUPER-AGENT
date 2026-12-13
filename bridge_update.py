@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ALLOWED_FILES = {"README.md", "agent_api.py", "agent_core.py", "app.py"}
+ALLOWED_FILES = {"README.md", "agent_api.py", "agent_core.py", "app.py", "bridge_update.py"}
 MAX_SIZE = 200_000
 _HASH_RE = re.compile(r"[0-9a-f]{64}\Z")
 
