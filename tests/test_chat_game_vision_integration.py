@@ -63,7 +63,7 @@ class ChatGameVisionIntegrationTests(unittest.TestCase):
         self.assertIn("2026-12-13T08:05:00+07:00", content)
         self.assertIn("2026-12-13T08:00:00+07:00", content)
         self.assertIn("300", content)
-        self.assertIn("waktu analisis AI", content)
+        self.assertIn("waktu observasi atau analisis AI", content)
         self.assertIn("usia frame", content)
 
     def test_legacy_history_without_frame_metadata_is_supported(self):
