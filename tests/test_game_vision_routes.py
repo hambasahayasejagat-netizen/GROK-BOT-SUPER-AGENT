@@ -151,7 +151,7 @@ class GameVisionRouteTests(unittest.TestCase):
         with patch("app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"), patch(
             "app.GAME_VISION_HISTORY_FILE", self.history
         ), patch("app.complete_chat", return_value="Saldo R terlihat.") as complete:
-            response = self.client.post("/game-vision/analyze-live", json={})
+            response = self.client.post("/game-vision/analyze-live", json={}, headers={"Origin": "http://localhost"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["analysis"], "Saldo R terlihat.")
         self.assertEqual(complete.call_args.kwargs["model"], "qwen/qwen3.8-27b")
@@ -169,6 +169,7 @@ class GameVisionRouteTests(unittest.TestCase):
                     (BytesIO(png_bytes()), "second.png"),
                 ]},
                 content_type="multipart/form-data",
+                headers={"Origin": "http://localhost"},
             )
         self.assertEqual(response.status_code, 201)
         data = response.get_json()
@@ -182,6 +183,7 @@ class GameVisionRouteTests(unittest.TestCase):
                 "/game-vision/upload",
                 data={"screenshots": [(BytesIO(png_bytes()), f"{i}.png") for i in range(11)]},
                 content_type="multipart/form-data",
+                headers={"Origin": "http://localhost"},
             )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(self.screens.exists())
@@ -194,7 +196,7 @@ class GameVisionRouteTests(unittest.TestCase):
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
             "app.GAME_VISION_HISTORY_FILE", self.history
         ), patch("app.complete_chat", return_value="Saldo R 0.67; power 58.8 Eh/s.") as complete:
-            response = self.client.post("/game-vision/analyze", json={"offset": 1})
+            response = self.client.post("/game-vision/analyze", json={"offset": 1}, headers={"Origin": "http://localhost"})
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertEqual(data["status"], "analyzed")
@@ -215,11 +217,31 @@ class GameVisionRouteTests(unittest.TestCase):
         from game_vision_service import store_screenshots
         store_screenshots([(png_bytes(), "one.png")], self.screens)
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens):
-            invalid = self.client.post("/game-vision/analyze", json={"offset": True})
+            invalid = self.client.post("/game-vision/analyze", json={"offset": True}, headers={"Origin": "http://localhost"})
             self.assertEqual(invalid.status_code, 400)
             with patch.dict(os.environ, {}, clear=True):
-                missing = self.client.post("/game-vision/analyze", json={"offset": 0})
+                missing = self.client.post("/game-vision/analyze", json={"offset": 0}, headers={"Origin": "http://localhost"})
         self.assertEqual(missing.status_code, 503)
+
+
+    def test_screenshot_mutations_reject_missing_and_cross_origin_requests(self):
+        requests = [
+            ("/game-vision/upload", {
+                "data": {"screenshots": (BytesIO(png_bytes()), "screen.png")},
+                "content_type": "multipart/form-data",
+            }),
+            ("/game-vision/analyze", {"json": {"offset": 0}}),
+            ("/game-vision/analyze-live", {"json": {}}),
+        ]
+        for path, kwargs in requests:
+            with self.subTest(path=path):
+                missing = self.client.post(path, **kwargs)
+                cross_origin = self.client.post(
+                    path, headers={"Origin": "https://attacker.example"}, **kwargs
+                )
+                self.assertEqual(missing.status_code, 403)
+                self.assertEqual(cross_origin.status_code, 403)
+        self.assertFalse(self.screens.exists())
 
     def test_status_and_history_endpoints_return_local_metadata(self):
         from game_vision_service import append_analysis_history, make_history_entry, store_screenshots
