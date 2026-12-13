@@ -1,0 +1,169 @@
+# GROK BOT SUPER AGENT — Project History, Status, and Roadmap
+
+Last reviewed: 2026-12-13
+Repository: https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT
+GitHub coordination: Issue #1
+
+> This document is the durable project handover/source of truth for future ChatGPT sessions. Read it before proposing more audits, creating branches/PRs, or asking the user to repeat project history. Update it when verified project state changes.
+
+## 1. Project purpose and operating environment
+
+GROK BOT SUPER AGENT is a locally hosted Indonesian-first AI assistant using Groq's OpenAI-compatible API. It runs on the user's Android phone through Termux and Flask. The configured default model is `openai/gpt-oss-20b`.
+
+Known device/runtime context:
+- Xiaomi M2101K6G, Android 13, MIUI V14.
+- Termux Play Store build, Python 3.13.x.
+- Wi-Fi only; no cellular internet.
+- Flask previously used `127.0.0.1:5000`; historical local/LAN curl tests returned HTTP 200, but current live process status must be freshly verified before device integration.
+- Local app data includes `memory.json`, `profile_facts.json`, and `tasks.json`.
+- Termux session convention: Termux 1 runs Flask/GROK app, Termux 2 runs GitHub bridge, Termux 3 is for one-off commands.
+- Never ask the user to reveal API keys, tokens, passwords, or .env contents.
+
+## 2. Project history and completed foundations
+
+### Stage A — Initial Flask assistant
+- Flask dashboard and chat interface.
+- Groq API integration; model defaults to `openai/gpt-oss-20b`.
+- Local chat history and memory.
+- Long-term profile facts and task management.
+- Indonesian-first system behavior.
+- Dashboard endpoints include health, history, facts, tasks, and chat.
+- README documents Termux setup and dependency constraints.
+
+### Stage B — Local data and dashboard security
+- Private local storage hardening for memory/task data (atomic writes, symlink rejection, owner-only permissions, fsync/replace and tests across security PRs).
+- Dashboard authentication/security foundation and approval-related controls.
+- Security work includes PRs #43, #44, and #50 (check each PR's merge state before assuming any open-branch change is active on main).
+
+### Stage C — Agent Core
+- `agent_core.py` classifies requests and returns plans without directly executing device actions.
+- `agent_api.py` exposes Agent Core status/plan/check interfaces.
+- Flask registers the Agent API and includes the plan in chat responses while preserving chat/memory behavior.
+- Policy examples:
+  - allowed: chat response, memory read, task list, game observation/analysis;
+  - approval required: memory writes/deletes, task create/update/delete, Android control;
+  - blocked: wagers, transactions, shell execution, credential reads.
+- PR #24, “Enforce Agent Core safety decisions before chat requests”, is confirmed merged to main (merge commit recorded as `7df6db4faa32eb2d16791ab3be98cb17efb6e83b`).
+- Historical tests showed planning-only mode, no client-only approval bypass, blocked actions rejected before Groq, and Flask/chat integration.
+- Do not claim Agent Core can execute Android actions; current design is planning/permission checking, not unrestricted execution.
+
+### Stage D — Research / knowledge / modularization
+- There have been follow-on branches/PRs around provider separation, chat context, research with sources, knowledge storage, and policy tests (historically PRs #29, #33, #36, #41).
+- Their current merge status and compatibility with main must be checked before use. Do not assume open PR contents are present in the installed Termux checkout.
+- Automated skill learning is not complete.
+
+### Stage E — RollerCoin Game Vision
+- Original screenshot-based analysis workflow and later restoration work.
+- Upload validation for PNG/JPEG/WebP, bounded size/count, image decode checks, image dimension limits, private/randomized storage, and bounded analysis history.
+- Manual analysis is initiated by the user; do not claim continuous autonomous gameplay observation.
+- PR #51 “Restore private local RollerCoin Game Vision workflow” remains open/unmerged at last verification. It was based on a prior security branch; inspect its complete dependency chain and CI before integrating.
+- PR #55 “Use recent Game Vision history as bounded chat context” remains open/unmerged at last verification; it uses bounded/read-only history context.
+- Game stats previously extracted from user screenshots included R balance 0.673874, power 58.879 Eh/s (+290.13%), battery 74, device battery 68%, and PC Cyber Turbo X99 Level 3. Treat these as historical screenshot values, not current live stats.
+
+### Stage F — Android Companion / live observation
+- PR #53 “Add secure local pairing API for Android screen observation” was open/unmerged at last verification.
+- PR #54 “Build Android MediaProjection companion for live Game Vision” was open/unmerged at last verification.
+- Design: user manually pastes a pairing token, taps Start, and approves Android MediaProjection consent each session; visible foreground service with persistent Stop notification; capture at up to 1 fps, downscaled to max 768 px, JPEG quality 40, max 2 MiB; sends to `http://localhost:5000/game-vision/live-frame` with `X-Game-Vision-Token`; token remains in memory and frame has short TTL.
+- Analysis is still a manual user-triggered Flask action. Android client must not invoke Groq directly.
+- No boot receiver, hidden capture, root/ADB, AccessibilityService, input injection, gameplay automation, betting, or transactions.
+- Android CI previously built a debug APK successfully, but this does NOT mean APK is installed or tested on the user's phone.
+- Xiaomi MIUI 14 MediaProjection behavior, localhost routing, and live frame delivery remain unverified on-device.
+
+### Stage G — Additional Game Vision security/privacy
+At last review, these PRs were open/unmerged:
+- PR #56: reject symlinked Game Vision history/live-frame paths.
+- PR #57: protect local pairing controls from cross-origin requests.
+- PR #58: explicit deletion of the local live Game Vision frame; pairing must be inactive, token/timestamp cleared, analysis history retained.
+- Historical CI runs for PRs #56, #57, and #58 were reported successful on Python 3.12 and 3.13. Recheck current PR checks before relying on that result. PR #58 was stacked on the PR #56 branch; avoid creating further stacked branches until dependencies are resolved.
+
+## 3. Bridge status — do not repeatedly audit without evidence
+
+- GitHub Issue #1 is the coordination channel for Termux commands and reports.
+- The bridge polls Issue #1 for `GROK-CMD:` instructions and posts `GROK-REPORT:` responses.
+- Most recent positive end-to-end evidence on 2026-12-13: a newly issued `health_check` command was received and a matching `BRIDGE AKTIF` report was posted. Earlier test comment IDs included command `7662562809` and response `7662564798` (verify exact comments in Issue #1 if needed).
+- This proves polling and report posting for that health_check command, not that every API endpoint works, the Flask app is currently running, or Android pairing works.
+- Earlier local GitHub API probe returned HTTP 403 “Resource not accessible by personal access token”; the user adjusted PAT permissions (Issues read/write was identified as needed). Do not ask to expose the token.
+- Rule: do not re-audit/rebuild Bridge just because it was historically problematic. Revisit only when a current report demonstrates a blocker. A matching new health_check is sufficient evidence for the command/report path; it is not a substitute for app/device checks.
+
+## 4. Current verified PR snapshot (last checked 2026-12-13)
+
+| PR | Title | Last known state | Dependency / note |
+|---|---|---|---|
+| #24 | Enforce Agent Core safety decisions before chat requests | MERGED | Main; merge commit 7df6db4... |
+| #51 | Restore private local RollerCoin Game Vision workflow | OPEN | Based on security/atomic-private-task-storage branch |
+| #53 | Add secure local pairing API for Android screen observation | OPEN | Based on Android design branch |
+| #54 | Build Android MediaProjection companion for live Game Vision | OPEN | Based on PR #53 branch |
+| #55 | Use recent Game Vision history as bounded chat context | OPEN | Based on PR #54 branch |
+| #56 | Reject symlinked Game Vision history and live-frame paths | OPEN | Based on PR #55 branch |
+| #57 | Protect local pairing controls from cross-origin requests | OPEN | Based on PR #53 branch (parallel security line) |
+| #58 | Add explicit deletion for local live Game Vision frame | OPEN | Based on PR #56 branch |
+
+Important: PR states and branch bases above are a historical snapshot. Re-fetch current PR metadata and CI checks before deciding the next integration action. The list is not guaranteed to cover every PR in the repository.
+
+## 5. What is genuinely complete vs not complete
+
+### Completed / supported by evidence
+- Initial Flask/chat foundation and local memory/task features exist.
+- Agent Core planning and policy-check architecture exists.
+- PR #24 is merged to main.
+- Bridge has recently demonstrated a successful Issue #1 command/report round trip.
+- Several Game Vision/Android security changes have had successful CI in prior checks (recheck before merge).
+
+### Not yet proven complete
+- Current Flask process and `/health` endpoint on the phone.
+- All Game Vision PR changes integrated into a single stable main branch.
+- Android Companion installed on the phone.
+- Pairing works on the actual Xiaomi/MIUI device.
+- Live frames arrive reliably and can be analyzed from the Flask dashboard.
+- Dashboard authentication is configured and enabled on the device.
+- Full end-to-end acceptance test and recovery/stop behavior on device.
+- Research/knowledge-store workflow complete.
+- Automated skill learning complete.
+- Permissioned Android action execution complete.
+
+## 6. Overall progress estimate (scope-based, not a test result)
+
+Historical planning estimate as of 2026-12-13: **about 48% overall**.
+
+This is a rough scope-weighted planning estimate, not an objective CI metric and not proof of runtime readiness. Do not present it as an exact measurement. Update it only after reviewing actual merged code, CI, and device acceptance tests.
+
+Historical subsystem estimates:
+- Flask/chat/memory/tasks foundation: 100% foundation scope.
+- Agent Core planning and security: about 95% of current planning/policy scope; execution features remain out of scope/incomplete.
+- Research/knowledge/modularization: about 45%.
+- Game Vision screenshot workflow: about 85% implementation scope, pending integration/acceptance.
+- Live pairing + Android Companion: about 75% implementation scope, pending integration and device test.
+- Actual Xiaomi device acceptance: 0% verified at that time.
+- Automated skill learning / permissioned Android execution: about 10%.
+
+## 7. Correct next sequence — do one finding to completion
+
+Do not open new feature work until the current integration item has been fully inspected, tested, and CI is complete.
+
+1. **Reconcile branches and dependencies first.** Fetch all open PRs, base/head refs, changed files, merge state, and checks. Identify the smallest coherent dependency chain. Do not create another PR just to restate an existing change.
+2. **Complete the Game Vision Flask integration as one bounded work item.** Review PR #51, #53, #56, #57, #58 and the dependencies among them. Avoid parallel stacked changes. Run relevant tests and CI; fix any failure before moving on. Do not merge to main without explicit user approval.
+3. **Run a single Termux backend preflight.** Only after code/CI is coherent: check Flask process, `/health`, and required Game Vision routes. Send the result to Issue #1 automatically where supported; do not ask the user to paste long logs. Do not repeatedly re-check Bridge unless its new report fails.
+4. **Verify Android artifact and compatibility.** Check CI artifact availability, package/application ID, permissions, and build provenance. Do not install until the user separately approves installation.
+5. **On-device acceptance test.** With explicit user approval for installation/testing, test MediaProjection consent, visible foreground notification, localhost frame delivery, manual analysis, Stop, and frame clear. Confirm no capture persists after Stop.
+6. **Return to Agent Core follow-on work.** Reconcile research/provider/context/knowledge PRs after Game Vision/device stability; implement only one verified gap at a time.
+7. **Longer-term learning and Android capabilities.** Design permissioned knowledge/skill learning and any Android control only after the above foundations are stable. Never implement betting, payment, credential extraction, hidden capture, or unapproved device actions.
+
+## 8. User workflow and approval boundaries
+
+- User shorthand: `L` / `l` / “Lanjut” = continue; `S` / `s` = last requested step was executed, inspect Issue #1 rather than asking for pasted output.
+- Keep Indonesian responses short, direct, and status-oriented.
+- Prefer GitHub-connected operations and remote verification over unnecessary manual Termux commands.
+- If a device-only action is unavoidable, give one concise, purposeful command and make its report post to Issue #1 when feasible.
+- Never ask the user to paste secrets or expose tokens.
+- User has authorized code work on branches and PRs, but **not** merging PRs to `main`, changing credentials/secrets/account security settings, or installing APKs without separate explicit approval.
+- Do not claim device execution, APK installation, current Flask health, or live capture unless directly verified.
+
+## 9. Update discipline
+
+Whenever this document is revisited:
+1. Read this file first.
+2. Fetch current PR and CI state from GitHub; historical statuses are not current truth.
+3. Inspect the actual code and dependency chain before proposing changes.
+4. Finish one work item and its tests/CI before starting another.
+5. Update this document only with verified changes; include date, commit/PR references, tests, and any remaining device-only verification.
+6. Keep the overall percentage conservative and explain what was counted.
