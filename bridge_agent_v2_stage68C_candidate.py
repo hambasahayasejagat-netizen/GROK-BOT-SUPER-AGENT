@@ -210,6 +210,14 @@ def get_comments(after_id=None):
             links = response.links
         finally:
             response.close()
+        # Validate every advertised pagination target before any early exit,
+        # including bootstrap calls and links that are not selected this pass.
+        for link in links.values():
+            if not isinstance(link, dict):
+                raise RuntimeError("Metadata pagination GitHub tidak valid")
+            page_url = link.get("url")
+            if page_url is not None and not _is_trusted_pagination_url(page_url):
+                raise RuntimeError("URL pagination GitHub tidak tepercaya")
         total_bytes += page_size
         try:
             page = json.loads(b"".join(page_chunks).decode("utf-8"))
