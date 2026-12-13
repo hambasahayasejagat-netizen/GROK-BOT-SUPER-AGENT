@@ -57,7 +57,7 @@ class RuntimePreflightTests(unittest.TestCase):
 
         self.assertIn("DIAGNOSTIC: COMPLETE", result)
         self.assertIn("PILLOW_COMPATIBLE: PASS", result)
-        self.assertIn("FLASK_HEALTH: PASS (HTTP 200)", result)
+        self.assertIn("FLASK_HEALTH: PASS (HTTP 200, status=ok)", result)
         self.assertIn("RUNTIME_RESULT: PASS", result)
         get_mock.assert_called_once_with(
             "http://127.0.0.1:5000/health",
