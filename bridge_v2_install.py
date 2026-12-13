@@ -158,7 +158,7 @@ def run_git(root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def process_matches(root: Path) -> list[int]:
+def process_matches(root: Path, script_names=("bridge_agent.py",)) -> list[int]:
     found = []
     proc = Path("/proc")
     for entry in proc.iterdir():
@@ -173,7 +173,7 @@ def process_matches(root: Path) -> list[int]:
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
             continue
-        if cwd == root and args and Path(args[-1]).name == "bridge_agent.py":
+        if cwd == root and args and Path(args[-1]).name in script_names:
             found.append(pid)
     return found
 
@@ -236,6 +236,9 @@ def main() -> int:
         target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
         for source, target in SOURCES.items()
     }
+
+    if process_matches(root, ("bridge_agent_v2.py",)):
+        raise RuntimeError("Bridge V2 sudah berjalan; installer menolak membuat proses duplikat.")
 
     backup_dir = _make_backup_dir(root)
     for target in SOURCES.values():
