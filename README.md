@@ -1,5 +1,7 @@
 # GROK BOT SUPER AGENT
 
+> Ringkasan arsitektur, fitur, batas keamanan, dan status pengembangan: [Dokumentasi Presentasi Proyek](docs/PROJECT_PRESENTATION.md). Uji perangkat Android nyata: [Protokol Penerimaan Companion](docs/ANDROID_COMPANION_ACCEPTANCE.md).
+
 Asisten AI berbasis web yang memakai Groq API. Nama proyek tetap GROK BOT SUPER AGENT, tetapi model AI saat ini berasal dari Groq agar tidak membutuhkan Grok API berbayar.
 
 ## Fitur awal
