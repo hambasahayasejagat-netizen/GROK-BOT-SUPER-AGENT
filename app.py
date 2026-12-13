@@ -672,7 +672,7 @@ async function analyzeLatestLiveFrame(){
     const age=Number(data.frame_age_seconds)||0;
     const ageLabel=age<60?age+' detik':Math.floor(age/60)+' menit';
     status.textContent='Analisis frame tersimpan ('+ageLabel+' lalu; '+data.frame_modified_at+').';
-    result.textContent='Waktu frame: '+data.frame_modified_at+' | Usia saat dianalisis: '+ageLabel+' lalu.\\n\\n'+(data.analysis||'Tidak ada hasil analisis.');
+    result.textContent='Waktu frame: '+data.frame_modified_at+' | Usia saat dianalisis: '+ageLabel+' lalu.\n\n'+(data.analysis||'Tidak ada hasil analisis.');
     await loadGameVisionHistory();
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
