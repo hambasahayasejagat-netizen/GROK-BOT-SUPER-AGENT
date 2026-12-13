@@ -68,6 +68,21 @@ class RuntimePreflightTests(unittest.TestCase):
     @patch("bridge_runtime_diagnostic.requests.get")
     @patch("bridge_runtime_diagnostic.version")
     @patch("bridge_runtime_diagnostic.import_module")
+    def test_rejects_http_200_without_expected_health_status(
+        self, import_module_mock, version_mock, get_mock
+    ):
+        versions = {"Flask": "3.1.0", "requests": "2.34.0", "Pillow": "13.0.0"}
+        version_mock.side_effect = lambda name: versions[name]
+        get_mock.return_value = FakeResponse(200, {})
+
+        result = bridge_runtime_diagnostic.runtime_preflight("runtime-test")
+
+        self.assertIn("FLASK_HEALTH: FAIL (unexpected health payload)", result)
+        self.assertIn("RUNTIME_RESULT: FAIL", result)
+
+    @patch("bridge_runtime_diagnostic.requests.get")
+    @patch("bridge_runtime_diagnostic.version")
+    @patch("bridge_runtime_diagnostic.import_module")
     def test_flags_old_pillow_and_missing_health_route(
         self, import_module_mock, version_mock, get_mock
     ):
