@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import signal
 import stat
 import subprocess
@@ -84,6 +83,26 @@ def _atomic_replace(path: Path, data: bytes, mode: int) -> None:
         raise
 
 
+def _open_append_log(path: Path):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | _NOFOLLOW | _CLOEXEC
+    fd = os.open(path, flags, 0o600)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        raise RuntimeError(f"File log bukan file biasa: {path.name}")
+    os.fchmod(fd, 0o600)
+    return os.fdopen(fd, "a", encoding="utf-8")
+
+
+def _read_log_tail(path: Path, limit: int = 12000) -> str:
+    fd, info = _open_regular_read(path)
+    try:
+        os.lseek(fd, max(0, info.st_size - limit), os.SEEK_SET)
+        return os.read(fd, limit).decode("utf-8", "replace")
+    finally:
+        os.close(fd)
+
+
 def _make_backup_dir(root: Path) -> Path:
     parent = root / "bridge_v2_install_backups"
     try:
@@ -122,8 +141,7 @@ def _backup_existing(root: Path, backup_dir: Path, target: str) -> bool:
             chunks.append(chunk)
         data = b"".join(chunks)
         saved = backup_dir / target
-        dev, ino = _write_new_file(saved, data, 0o600)
-        os.chmod(saved, 0o600)
+        _write_new_file(saved, data, 0o600)
         return True
     finally:
         os.close(fd)
@@ -185,10 +203,12 @@ def restore(backups: Path, root: Path) -> None:
             if destination.exists() or destination.is_symlink():
                 current_fd, current_info = _open_regular_read(destination)
                 os.close(current_fd)
-                destination.unlink()
+                _unlink_if_same(destination, current_info.st_dev, current_info.st_ino)
             continue
         try:
             chunks = []
+            if info.st_size > 2_000_000:
+                raise RuntimeError(f"Backup terlalu besar: {target}")
             while True:
                 chunk = os.read(fd, 65536)
                 if not chunk:
@@ -250,7 +270,7 @@ def main() -> int:
 
         stop_legacy(root)
         log_path = root / "bridge_v2.log"
-        with log_path.open("a", encoding="utf-8") as log:
+        with _open_append_log(log_path) as log:
             process = subprocess.Popen(
                 [sys.executable, str(root / "bridge_agent_v2.py")],
                 cwd=root, stdin=subprocess.DEVNULL,
@@ -262,7 +282,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError("Bridge V2 berhenti saat startup; periksa bridge_v2.log.")
-            log_text = log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
+            log_text = _read_log_tail(log_path)
             if "Polling GitHub setiap" in log_text:
                 started = True
                 break
@@ -286,7 +306,7 @@ def main() -> int:
         restore(backup_dir, root)
         legacy = root / "bridge_agent.py"
         if legacy.is_file() and not process_matches(root):
-            with (root / "bridge.log").open("a", encoding="utf-8") as log:
+            with _open_append_log(root / "bridge.log") as log:
                 subprocess.Popen(
                     [sys.executable, str(legacy)], cwd=root,
                     stdin=subprocess.DEVNULL, stdout=log,
