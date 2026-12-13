@@ -57,7 +57,7 @@ def make_record():
 
 def harness(records, comments, report_impl=None):
     namespace = {
-        "get_comments": lambda: comments,
+        "get_comments": lambda after_id=None: comments,
         "hashlib": hashlib,
         "RuntimeError": RuntimeError, "json": json,
     }
@@ -164,7 +164,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
             ),
         })
         with self.assertRaisesRegex(RuntimeError, "Total data komentar"):
-            get_comments()
+            get_comments(after_id=0)
         self.assertEqual(http.calls, 2)
 
     def test_comment_fetch_rejects_non_list_api_response(self):
@@ -227,7 +227,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
                 "_is_trusted_pagination_url", {"urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit}
             ),
         })
-        self.assertEqual(get_comments(), [{"id": 2, "body": "ok"}])
+        self.assertEqual(get_comments(after_id=0), [{"id": 2, "body": "ok"}])
         self.assertEqual(http.calls, 2)
 
     def test_comment_fetch_caps_page_count(self):
@@ -245,7 +245,7 @@ class Stage68CRecoveryTests(unittest.TestCase):
             ),
         })
         with self.assertRaisesRegex(RuntimeError, "Jumlah halaman"):
-            get_comments()
+            get_comments(after_id=0)
         self.assertEqual(http.calls, 10)
 
     def test_duplicate_json_properties_are_rejected(self):

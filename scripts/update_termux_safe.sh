@@ -45,23 +45,26 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
   exit 1
 fi
 
-if [ -n "$(git status --porcelain)" ]; then
-  echo "3/6 - Simpan seluruh perubahan tracked dan file untracked ke Git stash..."
-  git stash push --include-untracked -m "termux-safe-recovery-$STAMP"
-  STASH_REF="$(git rev-parse -q --verify refs/stash)"
-  echo "$STASH_REF" > "$BACKUP/stash-commit.txt"
-  echo "Perubahan lokal disimpan di stash: $STASH_REF"
-else
-  echo "3/6 - Working tree sudah bersih; tidak perlu stash."
-fi
-
-if [ -n "$(git status --porcelain)" ]; then
-  echo "ERROR: Working tree belum bersih setelah backup/stash. Tidak melanjutkan update."
-  echo "Backup: $BACKUP"
+echo "3/6 - Periksa perubahan tracked dan file lokal yang berpotensi tertimpa..."
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "ERROR: Ada perubahan tracked lokal. Tidak akan menimpa atau menyimpannya otomatis."
+  echo "Patch dan backup tersedia di: $BACKUP"
   exit 1
 fi
 
-echo "4/6 - Fast-forward main ke origin/main..."
+mapfile -d '' -t incoming_paths < <(git diff --name-only -z HEAD origin/main)
+mapfile -d '' -t untracked_paths < <(git ls-files --others --exclude-standard -z)
+for local_path in "${untracked_paths[@]}"; do
+  for incoming_path in "${incoming_paths[@]}"; do
+    if [[ "$incoming_path" == "$local_path" || "$incoming_path" == "$local_path/"* || "$local_path" == "$incoming_path/"* ]]; then
+      echo "ERROR: File lokal '$local_path' berpotensi bertabrakan dengan file GitHub '$incoming_path'."
+      echo "Tidak ada file lokal yang dipindah atau dihapus. Backup/catatan: $BACKUP"
+      exit 1
+    fi
+  done
+done
+
+echo "4/6 - Fast-forward main tanpa memindahkan file runtime/untracked..."
 git merge --ff-only origin/main
 
 echo "5/6 - Pasang dependensi dan periksa sintaks..."
@@ -73,9 +76,7 @@ git status -sb
 echo
 echo "PEMBARUAN SOURCE SELESAI."
 echo "Backup data dan patch: $BACKUP"
-if [ -f "$BACKUP/stash-commit.txt" ]; then
-  echo "Perubahan lokal lama tetap tersimpan di Git stash: $(cat "$BACKUP/stash-commit.txt")"
-  echo "JANGAN jalankan git stash pop sebelum perubahan lama ditinjau."
-fi
-echo "Flask tidak dihentikan otomatis. Restart manual hanya setelah memastikan proses yang benar."
+echo "File untracked/runtime (termasuk Bridge dan Game Vision) dibiarkan di tempatnya."
+echo "Stash lama tidak dihapus atau di-pop."
+echo "Flask tidak dihentikan otomatis. Restart hanya setelah memastikan proses yang benar."
 echo "Dashboard: http://127.0.0.1:5000"

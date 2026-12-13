@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_update
 import bridge_approval
+from bridge_runtime_diagnostic import runtime_preflight
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import base64
 import hashlib
@@ -158,10 +159,22 @@ def _is_trusted_pagination_url(value):
         return False
 
 
-def get_comments():
-    """Fetch bounded, structurally validated issue comments."""
+def get_comments(after_id=None):
+    """Fetch only comments newer than a durable cursor, with bounded pagination.
+
+    Bootstrap (after_id=None) reads only the newest page. Normal polling walks
+    backward from the newest page until it reaches the saved comment ID, then
+    returns the new comments in ascending ID order for deterministic processing.
+    """
+    if after_id is not None and (type(after_id) is not int or after_id < 0):
+        raise ValueError("Cursor komentar tidak valid")
+
     url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
-    params = {"per_page": 100}
+    params = {
+        "per_page": 100,
+        "sort": "created",
+        "direction": "desc",
+    }
     result = []
     total_bytes = 0
     max_comments = 1000
@@ -169,11 +182,13 @@ def get_comments():
     max_page_bytes = 8_000_000
     max_body_bytes = 65_536
     pages = 0
+    previous_id = None
+    reached_cursor = False
 
     while url:
         pages += 1
         if pages > 10:
-            raise RuntimeError("Jumlah halaman komentar GitHub melebihi batas")
+            raise RuntimeError("Jumlah halaman komentar baru GitHub melebihi batas")
 
         response = requests.get(
             url, headers=HEADERS, params=params, timeout=20,
@@ -192,7 +207,7 @@ def get_comments():
                 if page_size > max_page_bytes:
                     raise RuntimeError("Respons halaman komentar melebihi batas ukuran")
                 if total_bytes + page_size > max_total_bytes:
-                    raise RuntimeError("Total data komentar GitHub melebihi batas")
+                    raise RuntimeError("Total data komentar baru GitHub melebihi batas")
                 page_chunks.append(chunk)
             next_url = response.links.get("next", {}).get("url")
         finally:
@@ -206,20 +221,35 @@ def get_comments():
             raise RuntimeError("Respons komentar GitHub bukan daftar")
 
         for comment in page:
-            if not isinstance(comment, dict) or type(comment.get("id")) is not int:
+            if (
+                not isinstance(comment, dict)
+                or type(comment.get("id")) is not int
+                or comment["id"] <= 0
+            ):
                 raise RuntimeError("Struktur komentar GitHub tidak valid")
+            comment_id = comment["id"]
+            if previous_id is not None and comment_id >= previous_id:
+                raise RuntimeError("Urutan komentar GitHub tidak valid")
+            previous_id = comment_id
+
             body = comment.get("body")
             if not isinstance(body, str):
                 raise RuntimeError("Isi komentar GitHub tidak valid")
             body_size = len(body.encode("utf-8"))
             if body_size > max_body_bytes:
                 raise RuntimeError("Komentar GitHub melebihi batas ukuran")
-            result.append(comment)
-            if len(result) > max_comments:
-                raise RuntimeError("Jumlah komentar GitHub melebihi batas")
+
+            if after_id is None or comment_id > after_id:
+                result.append(comment)
+                if len(result) > max_comments:
+                    raise RuntimeError("Jumlah komentar baru GitHub melebihi batas")
+            else:
+                reached_cursor = True
 
         if next_url is not None and not _is_trusted_pagination_url(next_url):
             raise RuntimeError("URL pagination GitHub tidak tepercaya")
+        if after_id is None or reached_cursor or next_url is None:
+            break
         url = next_url
         params = None
 
@@ -259,6 +289,9 @@ def handle(payload, ledger_context=None):
 
     if action == "health_check":
         return f"ID: {task_id}\nSTATUS: Bridge V2 aktif"
+
+    if action == "runtime_preflight":
+        return runtime_preflight(task_id)
 
     if action == "project_status":
         r = subprocess.run(
@@ -411,6 +444,11 @@ def classify_result(action, result):
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
+    if action == "runtime_preflight":
+        diagnostic_complete = "DIAGNOSTIC: COMPLETE" in lines
+        runtime_passed = "RUNTIME_RESULT: PASS" in lines
+        return "SUCCEEDED" if diagnostic_complete and runtime_passed else "NEEDS_REVIEW"
+
     if action == "read_file":
         if "FILE: tidak ditemukan" in lines:
             return "NEEDS_REVIEW"
@@ -495,7 +533,11 @@ def classify_result(action, result):
 
 
 def find_existing_report(delivery_marker, source_id, task_id):
-    comments = get_comments()
+    try:
+        after_id = int(source_id)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("ID sumber laporan tidak valid") from exc
+    comments = get_comments(after_id=after_id)
     if not isinstance(comments, list):
         raise RuntimeError("Hasil pencarian komentar tidak valid")
 
@@ -634,15 +676,15 @@ def _monitor_loop():
             )
             time.sleep(INTERVAL)
 
-    log("=== GROK BRIDGE V2 STAGE67 CANDIDATE ===")
+    log("=== GROK BRIDGE V2 ===")
     log(f"Polling GitHub setiap {INTERVAL} detik")
 
     while True:
         try:
             reconcile_pending_reports(ledger_path)
-            comments = get_comments()
+            comments = get_comments(after_id=last_id)
             if not isinstance(comments, list):
-                raise RuntimeError("Daftar komentar tidak valid")
+                raise RuntimeError("Daftar komentar baru tidak valid")
 
             for c in comments:
                 if not isinstance(c, dict) or type(c.get("id")) is not int:
