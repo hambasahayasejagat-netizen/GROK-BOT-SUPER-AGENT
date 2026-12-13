@@ -1315,7 +1315,7 @@ def answer_task_query(user_message, tasks):
         "daftar tugas aktif", "pending task", "unfinished task",
     ))
     asks_next = any(term in text for term in (
-        "prioritas pekerjaan berikutnya", "pekerjaan berikutnya",
+        "prioritas pekerjaan berikutnya", "prioritas pekerjaan", "pekerjaan berikutnya",
         "prioritas tugas berikutnya", "tugas berikutnya",
     ))
     if not (asks_pending or asks_next):
