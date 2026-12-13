@@ -25,6 +25,7 @@ SOURCES = {
 }
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+INSTALL_REF = "feat/bridge-runtime-preflight-20261213"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
@@ -230,8 +231,8 @@ def main() -> int:
         print("DITOLAK: remote origin bukan repository proyek yang diharapkan.")
         return 2
 
-    print("Mengambil source resmi dari origin/main...")
-    run_git(root, "fetch", "--no-tags", "origin", "main")
+    print(f"Mengambil source kandidat teruji dari origin/{INSTALL_REF}...")
+    run_git(root, "fetch", "--no-tags", "origin", INSTALL_REF)
     payloads = {
         target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
         for source, target in SOURCES.items()
