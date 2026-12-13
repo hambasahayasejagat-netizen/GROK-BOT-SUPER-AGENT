@@ -98,7 +98,7 @@ def classify_request(message):
     elif any(phrase in text for phrase in credential_phrases):
         action = "credentials.read"
     elif (
-        any(phrase in text for phrase=(
+        any(phrase in text for phrase in (
             "klik", "ketuk", "tap layar", "tekan tombol"
         ))
         or re.search(
