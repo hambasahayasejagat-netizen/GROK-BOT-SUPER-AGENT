@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -233,10 +234,38 @@ class GameVisionRouteTests(unittest.TestCase):
         ), patch("app.complete_chat", return_value="Saldo R terlihat.") as complete:
             response = self.client.post("/game-vision/analyze-live", json={}, headers={"Origin": "http://localhost"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["analysis"], "Saldo R terlihat.")
+        data = response.get_json()
+        self.assertEqual(data["analysis"], "Saldo R terlihat.")
+        self.assertIn("frame_modified_at", data)
+        self.assertIsInstance(data["frame_age_seconds"], int)
+        self.assertGreaterEqual(data["frame_age_seconds"], 0)
+        history = json.loads(self.history.read_text(encoding="utf-8"))
+        self.assertEqual(history[0]["frame_modified_at"], data["frame_modified_at"])
+        self.assertEqual(history[0]["frame_age_seconds"], data["frame_age_seconds"])
         self.assertEqual(complete.call_args.kwargs["model"], "qwen/qwen3.8-27b")
         self.assertEqual(complete.call_args.kwargs["max_completion_tokens"], 1200)
         self.assertTrue(self.history.exists())
+
+    def test_analyze_live_frame_allows_old_frame_and_reports_its_age(self):
+        from game_vision_service import save_live_frame
+        frame_path = save_live_frame(jpeg_bytes(), self.live_dir)
+        old_time = 1_700_000_000
+        os.utime(frame_path, (old_time, old_time))
+        with patch("app.GAME_VISION_LIVE_FRAME_FILE", frame_path), patch(
+            "app.GAME_VISION_HISTORY_FILE", self.history
+        ), patch("app.complete_chat", return_value="Frame lama dianalisis.") as complete:
+            response = self.client.post(
+                "/game-vision/analyze-live", json={},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["analysis"], "Frame lama dianalisis.")
+        self.assertEqual(data["frame_modified_at"], "2023-11-14T22:13:20+00:00")
+        self.assertGreater(data["frame_age_seconds"], 0)
+        history = json.loads(self.history.read_text(encoding="utf-8"))
+        self.assertEqual(history[0]["frame_age_seconds"], data["frame_age_seconds"])
+        complete.assert_called_once()
 
     def test_upload_stores_locally_without_calling_groq(self):
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
