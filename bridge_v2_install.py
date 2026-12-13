@@ -173,7 +173,7 @@ def process_matches(root: Path) -> list[int]:
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
             continue
-        if cwd == root and args and args[-1] == "bridge_agent.py":
+        if cwd == root and args and Path(args[-1]).name == "bridge_agent.py":
             found.append(pid)
     return found
 
