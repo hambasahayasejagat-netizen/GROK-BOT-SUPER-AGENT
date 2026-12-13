@@ -57,13 +57,13 @@ def runtime_preflight(task_id):
         and health_ok
     )
     return (
-        f"ID: {task_id}\\n"
-        "DIAGNOSTIC: COMPLETE\\n"
-        f"PYTHON: {platform.python_version()}\\n"
-        f"FLASK: {flask_version}\\n"
-        f"REQUESTS: {requests_version}\\n"
-        f"PILLOW: {pillow_version}\\n"
-        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires 13.x)'}\\n"
-        f"FLASK_HEALTH: {health_detail}\\n"
+        f"ID: {task_id}\n"
+        "DIAGNOSTIC: COMPLETE\n"
+        f"PYTHON: {platform.python_version()}\n"
+        f"FLASK: {flask_version}\n"
+        f"REQUESTS: {requests_version}\n"
+        f"PILLOW: {pillow_version}\n"
+        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires 13.x)'}\n"
+        f"FLASK_HEALTH: {health_detail}\n"
         f"RUNTIME_RESULT: {'PASS' if checks_ok else 'FAIL'}"
     )
