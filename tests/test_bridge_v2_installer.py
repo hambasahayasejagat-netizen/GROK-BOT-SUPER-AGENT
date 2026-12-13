@@ -135,6 +135,12 @@ class InstallerFilesystemTests(unittest.TestCase):
         self.assertEqual(urlopen_mock.call_count, len(installer.SOURCES))
         first_request = urlopen_mock.call_args_list[0].args[0]
         self.assertEqual(first_request.get_header("Authorization"), "Bearer test-token")
+        from urllib.parse import parse_qs, urlsplit
+        self.assertEqual(
+            parse_qs(urlsplit(first_request.full_url).query)["ref"],
+            [installer.INSTALL_REF],
+        )
+        self.assertRegex(installer.INSTALL_REF, r"^[0-9a-f]{40}$")
         dotenv_mock.assert_called_once()
 
     @patch.object(installer.urllib.request, "urlopen")
