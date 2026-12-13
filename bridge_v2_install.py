@@ -221,9 +221,19 @@ def _bridge_script_name(raw_cmdline: bytes, cwd: Path, root: Path):
         for part in raw_cmdline.split(bytes((0,)))
         if part
     ]
-    if cwd != root or not args:
+    if not args:
         return None
-    name = Path(args[-1]).name
+    script_path = Path(args[-1])
+    if not script_path.is_absolute():
+        script_path = cwd / script_path
+    try:
+        resolved_script = script_path.resolve()
+        resolved_root = root.resolve()
+    except OSError:
+        return None
+    if resolved_script.parent != resolved_root:
+        return None
+    name = resolved_script.name
     return name if name in {"bridge_agent.py", "bridge_agent_v2.py"} else None
 
 
