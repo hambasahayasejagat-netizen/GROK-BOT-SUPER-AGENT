@@ -355,11 +355,14 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
             self.http.ConnectionError("bootstrap network unavailable")
         )
         calls = []
-        def flaky_get_comments():
+        def flaky_get_comments(after_id=None):
             calls.append(1)
             if len(calls) == 1:
                 raise self.http.ConnectionError("bootstrap network unavailable")
-            return [item.copy() for item in self.comments + self.http.comments]
+            return [
+                item.copy() for item in self.comments + self.http.comments
+                if after_id is None or item["id"] > after_id
+            ]
 
         self.ns["get_comments"] = flaky_get_comments
         self.sleep = StopAfterCycles(2)
