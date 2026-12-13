@@ -225,3 +225,10 @@ Whenever this document is revisited:
 - APK build provenance remains workflow run `49045849951`, artifact ID `16646164999`, expiry `2026-12-27`; it is a debug artifact and has not been installed.
 - Next action remains one controlled Termux update/preflight. Stop if the local Git working tree is dirty; preserve `.env`, memory, tasks, screenshots, and other local data. After update, verify `/health`, pairing-code creation, live-frame route availability, and manual analysis route before installing the APK. Android installer and MediaProjection prompts still require on-device confirmation.
 - Overall estimate remains **48%** because repository integration and CI are complete but no post-merge Termux or Xiaomi device acceptance evidence has been received.
+
+### PR backlog cleanup — 2026-12-13
+
+- Closed PRs #45–#58 as superseded by PR #60 after verifying that every changed path in each earlier PR is included in PR #60's 47-file integration set. Main and the consolidated branch have matching blob IDs for the substantive provider, knowledge-store, task-store, Game Vision, Android Companion, and test files checked. The later README and device-validation documentation on main intentionally contain newer deployment notes.
+- Each closed PR received an explanatory comment linking to merge commit `12ff1a917b1d784575afdc95cee3ebf9f5e1be13`. Branches and commit history were not deleted.
+- PR #59 remains open as the current documentation/handover PR; this branch now contains this reconciliation and backlog cleanup update. No application-code changes were made in this cleanup.
+- The only immediate project blocker is still device-side deployment and acceptance. The latest Issue #1 comments still show no successful `project_status` response; the Bridge's active health_check is not a substitute for a current app/device status.
