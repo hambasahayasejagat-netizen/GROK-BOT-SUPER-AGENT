@@ -167,3 +167,12 @@ Whenever this document is revisited:
 4. Finish one work item and its tests/CI before starting another.
 5. Update this document only with verified changes; include date, commit/PR references, tests, and any remaining device-only verification.
 6. Keep the overall percentage conservative and explain what was counted.
+
+## 10. Verified continuation update — 2026-12-13
+
+- Re-fetched the open PR inventory. PRs #51–#59 remain open and unmerged; #51 depends on the preceding storage/security branch chain, #52 is the companion design, #53–#56 form the pairing/client/chat-context/symlink line, #57 is the parallel Origin-guard line, and #58 is stacked on #56. The wider open backlog also includes PRs #27–#50; do not assume the older PR snapshot is complete.
+- Rechecked CI for PRs #50–#59. Their latest recorded Python syntax/test matrix jobs were successful at the time of this update; PR #54 also has a successful Android build job. For PR #57 specifically, both Python 3.12 and 3.13 completed dependency audit, syntax compilation, every discovered test module, and the non-destructive runtime preflight successfully after the additional Origin checks.
+- Security review found that screenshot upload, screenshot analysis, and live-frame analysis were browser-triggered POST endpoints without an explicit same-origin check when optional dashboard authentication was disabled. PR #57 was extended to require a same-origin Origin header for those endpoints, while the companion frame-upload endpoint remains separately protected by loopback and short-lived pairing-token checks.
+- PR #57 latest head: `3c5d8ee8bc9abcad283cb64dac89ef0f3db39d55`; title: “Protect Game Vision browser mutations from cross-origin requests”; state OPEN, unmerged. Regression tests cover missing and foreign Origin headers and preserve same-origin flows.
+- This is branch/CI evidence only. No PR was merged, no device was accessed, no APK was installed, and no Termux runtime or Flask health check was performed.
+- Overall scope estimate remains approximately 48%; do not increase it until the relevant integration is accepted and runtime/device validation is completed.
