@@ -198,6 +198,21 @@ class InstallerFilesystemTests(unittest.TestCase):
         with self.assertRaises(CalledProcessError):
             installer.validate_bridge_runtime(Path("/repo"))
 
+    def test_duplicate_bridge_instances_remain_visible_to_preflight(self):
+        root = Path("/repo")
+        command = (
+            b"python" + bytes((0,))
+            + b"/repo/bridge_agent_v2.py" + bytes((0,))
+        )
+        scripts = installer._bridge_scripts_from_processes(
+            [(command, root), (command, root)],
+            root,
+        )
+        self.assertEqual(
+            scripts,
+            ["bridge_agent_v2.py", "bridge_agent_v2.py"],
+        )
+
     def test_process_identity_accepts_absolute_bridge_script_path(self):
         name = installer._bridge_script_name(
             b"python" + bytes((0,)) + b"/data/data/com.termux/files/home/GROK-BOT-SUPER-AGENT/bridge_agent_v2.py" + bytes((0,)),
