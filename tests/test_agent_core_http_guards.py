@@ -39,6 +39,18 @@ class AgentCoreHttpGuardTests(unittest.TestCase):
         self.assertEqual(decision["status"], "approval_required")
         self.assertFalse(decision["permitted"])
 
+    def test_agent_plan_cannot_be_self_approved_by_client(self):
+        response = self.client.post(
+            "/agent/plan",
+            json={"message": "Klik tombol lanjut", "approved": True},
+        )
+        self.assertEqual(response.status_code, 200)
+        decision = response.get_json()["decision"]
+        self.assertEqual(decision["action"], "android.control")
+        self.assertEqual(decision["status"], "approval_required")
+        self.assertFalse(decision["permitted"])
+        self.assertFalse(response.get_json()["execution_started"])
+
     def test_agent_check_rejects_invalid_payloads(self):
         self.assertEqual(self.client.post("/agent/check", json=[]).status_code, 400)
         self.assertEqual(self.client.post("/agent/check", json={}).status_code, 400)
@@ -63,6 +75,18 @@ class AgentCoreHttpGuardTests(unittest.TestCase):
         body = response.get_json()
         self.assertEqual(body["agent_decision"]["action"], "android.control")
         self.assertEqual(body["agent_decision"]["status"], "approval_required")
+        complete_chat.assert_not_called()
+
+    @patch("app.complete_chat")
+    def test_chat_cannot_be_self_approved_by_client(self, complete_chat):
+        response = self.client.post(
+            "/chat",
+            json={"message": "Klik tombol lanjut", "approved": True},
+        )
+        self.assertEqual(response.status_code, 409)
+        decision = response.get_json()["agent_decision"]
+        self.assertEqual(decision["status"], "approval_required")
+        self.assertFalse(decision["permitted"])
         complete_chat.assert_not_called()
 
     def test_chat_rejects_non_object_json(self):
