@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_update
 import bridge_approval
+from bridge_runtime_diagnostic import runtime_preflight
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import base64
 import hashlib
@@ -260,6 +261,9 @@ def handle(payload, ledger_context=None):
     if action == "health_check":
         return f"ID: {task_id}\nSTATUS: Bridge V2 aktif"
 
+    if action == "runtime_preflight":
+        return runtime_preflight(task_id)
+
     if action == "project_status":
         r = subprocess.run(
             ["git", "-C", str(ROOT), "status", "--short", "--branch"],
@@ -410,6 +414,10 @@ def classify_result(action, result):
         ):
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
+
+    if action == "runtime_preflight":
+        markers = [line for line in lines if line.startswith("DIAGNOSTIC:")]
+        return "SUCCEEDED" if markers == ["DIAGNOSTIC: COMPLETE"] else "NEEDS_REVIEW"
 
     if action == "read_file":
         if "FILE: tidak ditemukan" in lines:
