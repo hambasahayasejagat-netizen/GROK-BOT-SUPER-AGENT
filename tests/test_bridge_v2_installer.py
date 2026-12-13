@@ -151,5 +151,23 @@ class InstallerFilesystemTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "runtime_preflight"):
             installer.fetch_install_payloads(Path("/repo"))
 
+
+    def test_process_identity_accepts_absolute_bridge_script_path(self):
+        name = installer._bridge_script_name(
+            b"python\\0/data/data/com.termux/files/home/GROK-BOT-SUPER-AGENT/bridge_agent_v2.py\\0",
+            Path("/repo"),
+            Path("/repo"),
+        )
+        self.assertEqual(name, "bridge_agent_v2.py")
+
+    def test_process_identity_rejects_other_working_directory_and_unknown_script(self):
+        root = Path("/repo")
+        self.assertIsNone(installer._bridge_script_name(
+            b"python\\0/repo/bridge_agent_v2.py\\0", Path("/other"), root
+        ))
+        self.assertIsNone(installer._bridge_script_name(
+            b"python\\0/repo/worker.py\\0", root, root
+        ))
+
 if __name__ == "__main__":
     unittest.main()
