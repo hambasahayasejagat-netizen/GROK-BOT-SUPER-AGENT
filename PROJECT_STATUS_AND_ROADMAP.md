@@ -232,3 +232,10 @@ Whenever this document is revisited:
 - Each closed PR received an explanatory comment linking to merge commit `12ff1a917b1d784575afdc95cee3ebf9f5e1be13`. Branches and commit history were not deleted.
 - PR #59 remains open as the current documentation/handover PR; this branch now contains this reconciliation and backlog cleanup update. No application-code changes were made in this cleanup.
 - The only immediate project blocker is still device-side deployment and acceptance. The latest Issue #1 comments still show no successful `project_status` response; the Bridge's active health_check is not a substitute for a current app/device status.
+
+### Full integration backlog reconciliation — 2026-12-13
+
+- Extended the superseded-PR check to PRs #27–#44. Every changed path in those PRs is included in PR #60's consolidated 47-file change set; checked blob IDs for the Python workflow, memory-store tests, research tests, Agent Core policy tests, chat-context service, and Brave provider match between `main` and the consolidated integration branch.
+- Closed PRs #27–#58 with a per-PR explanation that their changes are represented by merged PR #60. This is administrative cleanup only: no source branch or commit history was deleted, and no code was reverted.
+- Re-fetched the repository's open PR inventory after cleanup: PR #59 is now the only open pull request. It contains the maintained handover document and remains separate from application code.
+- This reduces duplicate review surfaces and prevents accidental re-merging of long-stacked branches. The remaining work is no longer blocked by those old PRs; it is blocked by the unverified Termux deployment and device acceptance.
