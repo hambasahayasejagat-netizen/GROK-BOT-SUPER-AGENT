@@ -225,19 +225,25 @@ class GameVisionRouteTests(unittest.TestCase):
 
 
     def test_screenshot_mutations_reject_missing_and_cross_origin_requests(self):
-        requests = [
-            ("/game-vision/upload", {
-                "data": {"screenshots": (BytesIO(png_bytes()), "screen.png")},
-                "content_type": "multipart/form-data",
-            }),
-            ("/game-vision/analyze", {"json": {"offset": 0}}),
-            ("/game-vision/analyze-live", {"json": {}}),
-        ]
-        for path, kwargs in requests:
+        def post_kwargs(path):
+            if path == "/game-vision/upload":
+                return {
+                    "data": {"screenshots": (BytesIO(png_bytes()), "screen.png")},
+                    "content_type": "multipart/form-data",
+                }
+            return {"json": {"offset": 0}} if path.endswith("/analyze") else {"json": {}}
+
+        for path in (
+            "/game-vision/upload",
+            "/game-vision/analyze",
+            "/game-vision/analyze-live",
+        ):
             with self.subTest(path=path):
-                missing = self.client.post(path, **kwargs)
+                missing = self.client.post(path, **post_kwargs(path))
                 cross_origin = self.client.post(
-                    path, headers={"Origin": "https://attacker.example"}, **kwargs
+                    path,
+                    headers={"Origin": "https://attacker.example"},
+                    **post_kwargs(path),
                 )
                 self.assertEqual(missing.status_code, 403)
                 self.assertEqual(cross_origin.status_code, 403)
