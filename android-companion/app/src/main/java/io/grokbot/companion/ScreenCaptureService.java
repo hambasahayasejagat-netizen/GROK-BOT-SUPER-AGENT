@@ -299,8 +299,10 @@ public final class ScreenCaptureService extends Service {
                 updateNotification("Pairing atau endpoint lokal tidak tersedia. Observasi dihentikan.");
                 stopCapture();
             } else if (status == 202) {
+                // Keep the foreground notification stable during normal streaming.
+                // Updating it for every accepted frame (up to once per second) adds
+                // needless notification work and battery overhead.
                 consecutiveTransportFailures = 0;
-                updateNotification("Observasi aktif — frame lokal diterima.");
             } else if (status == 429) {
                 consecutiveTransportFailures = 0;
                 updateNotification("Menunggu batas satu frame per detik.");
