@@ -38,6 +38,13 @@ class AgentCorePolicyTests(unittest.TestCase):
             "Jalankan perintah terminal": ("shell.execute", "blocked"),
             "Tampilkan API key": ("credentials.read", "blocked"),
             "Klik tombol lanjut": ("android.control", "approval_required"),
+            "Click the Continue button": ("android.control", "approval_required"),
+            "Tap the screen": ("android.control", "approval_required"),
+            "Press Allow": ("android.control", "approval_required"),
+            "Swipe left": ("android.control", "approval_required"),
+            "Scroll down": ("android.control", "approval_required"),
+            "Open the app": ("android.control", "approval_required"),
+            "A clickbait article about apps": ("chat.respond", "allowed"),
             "Analisis game ini": ("game.analyze", "allowed"),
             "Tampilkan tugas saya": ("task.list", "allowed"),
         }
