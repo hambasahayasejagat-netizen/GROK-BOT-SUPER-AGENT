@@ -160,6 +160,30 @@ class InstallerFilesystemTests(unittest.TestCase):
             installer.fetch_install_payloads(Path("/repo"))
 
 
+    @patch.object(installer.subprocess, "run")
+    def test_runtime_preflight_blocks_install_before_bridge_handoff(self, run_mock):
+        from subprocess import CompletedProcess
+        run_mock.return_value = CompletedProcess(
+            args=[], returncode=0,
+            stdout="DIAGNOSTIC: COMPLETE\\nPILLOW_COMPATIBLE: FAIL\\nRUNTIME_RESULT: FAIL\\n",
+            stderr="",
+        )
+        with self.assertRaisesRegex(RuntimeError, "Bridge aktif tidak dihentikan"):
+            installer.validate_runtime(Path("/repo"))
+        self.assertEqual(run_mock.call_count, 1)
+        self.assertTrue(run_mock.call_args.kwargs["check"])
+
+    @patch.object(installer.subprocess, "run")
+    def test_runtime_preflight_accepts_healthy_compatible_runtime(self, run_mock):
+        from subprocess import CompletedProcess
+        run_mock.return_value = CompletedProcess(
+            args=[], returncode=0,
+            stdout="DIAGNOSTIC: COMPLETE\\nPILLOW_COMPATIBLE: PASS\\nRUNTIME_RESULT: PASS\\n",
+            stderr="",
+        )
+        result = installer.validate_runtime(Path("/repo"))
+        self.assertIn("RUNTIME_RESULT: PASS", result)
+
     def test_process_identity_accepts_absolute_bridge_script_path(self):
         name = installer._bridge_script_name(
             b"python" + bytes((0,)) + b"/data/data/com.termux/files/home/GROK-BOT-SUPER-AGENT/bridge_agent_v2.py" + bytes((0,)),
