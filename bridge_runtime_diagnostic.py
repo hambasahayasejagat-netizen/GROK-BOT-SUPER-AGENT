@@ -1,5 +1,6 @@
 """Fixed, read-only Termux runtime diagnostics for the local Flask service."""
 import platform
+import re
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 
@@ -20,12 +21,23 @@ def _module_version(module_name, distribution_name):
         return "missing"
 
 
+def _version_in_range(value, minimum, maximum_exclusive):
+    """Accept stable numeric versions within a declared inclusive/exclusive range."""
+    match = re.fullmatch(r"(\\d+)\\.(\\d+)(?:\\.(\\d+))?", value)
+    if not match:
+        return False
+    parsed = tuple(int(part or 0) for part in match.groups())
+    return minimum <= parsed < maximum_exclusive
+
+
 def runtime_preflight(task_id):
     """Inspect fixed local dependencies and one loopback health endpoint only."""
     flask_version = _module_version("flask", "Flask")
     requests_version = _module_version("requests", "requests")
     pillow_version = _module_version("PIL", "Pillow")
-    pillow_ok = pillow_version.split(".", 1)[0] == "13"
+    flask_ok = _version_in_range(flask_version, (3, 0, 0), (4, 0, 0))
+    requests_ok = _version_in_range(requests_version, (2, 31, 0), (3, 0, 0))
+    pillow_ok = _version_in_range(pillow_version, (13, 0, 0), (14, 0, 0))
 
     health_ok = False
     health_detail = "FAIL (unavailable)"
@@ -47,13 +59,7 @@ def runtime_preflight(task_id):
     except Exception as exc:
         health_detail = f"FAIL ({type(exc).__name__})"
 
-    checks_ok = (
-        flask_version != "missing"
-        and requests_version != "missing"
-        and pillow_version != "missing"
-        and pillow_ok
-        and health_ok
-    )
+    checks_ok = flask_ok and requests_ok and pillow_ok and health_ok
     return (
         f"ID: {task_id}\n"
         "DIAGNOSTIC: COMPLETE\n"
