@@ -149,7 +149,7 @@ def _backup_existing(root: Path, backup_dir: Path, target: str) -> bool:
             chunks.append(chunk)
         data = b"".join(chunks)
         saved = backup_dir / target
-        _write_new_file(saved, data, 0o600)
+        _write_new_file(saved, data, stat.S_IMODE(info.st_mode))
         return True
     finally:
         os.close(fd)
@@ -308,7 +308,7 @@ def restore(backups: Path, root: Path) -> None:
                 if not chunk:
                     break
                 chunks.append(chunk)
-            _atomic_replace(root / target, b"".join(chunks), 0o600)
+            _atomic_replace(root / target, b"".join(chunks), stat.S_IMODE(info.st_mode))
         finally:
             os.close(fd)
 
