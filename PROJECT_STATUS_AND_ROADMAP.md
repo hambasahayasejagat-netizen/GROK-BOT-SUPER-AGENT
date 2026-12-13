@@ -176,3 +176,12 @@ Whenever this document is revisited:
 - PR #57 latest head: `3c5d8ee8bc9abcad283cb64dac89ef0f3db39d55`; title: “Protect Game Vision browser mutations from cross-origin requests”; state OPEN, unmerged. Regression tests cover missing and foreign Origin headers and preserve same-origin flows.
 - This is branch/CI evidence only. No PR was merged, no device was accessed, no APK was installed, and no Termux runtime or Flask health check was performed.
 - Overall scope estimate remains approximately 48%; do not increase it until the relevant integration is accepted and runtime/device validation is completed.
+
+## 11. Consolidated integration candidate — 2026-12-13
+
+- Opened draft PR #60, targeting `main`, from `privacy/explicit-live-frame-clear-20261213`: https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/pull/60
+- Purpose: replace the long dependent backend/Game Vision review chain with one consolidated review surface. It currently contains 158 commits, 47 changed files, 4,209 additions, and 137 deletions relative to `main`.
+- It includes the backend/provider/research/knowledge/storage chain, screenshot Game Vision, Android Companion, chat-context integration, symlink hardening, Origin protection, and live-frame deletion. The same-origin fix from PR #57 was applied to the consolidated branch.
+- PR #60 is a DRAFT and remains unmerged. Initial GitHub metadata reports mergeable=true; mergeable_state=unstable while CI is pending. Python 3.12/3.13 checks and Android build checks were queued/in progress at creation.
+- Existing PRs #33–#59 have deliberately been left open; do not close them until PR #60's full CI and review prove the consolidated candidate is complete and there is a deliberate cleanup decision.
+- No device installation, Termux execution, or Xiaomi acceptance test has occurred. Do not claim the app is ready for use based only on CI.
