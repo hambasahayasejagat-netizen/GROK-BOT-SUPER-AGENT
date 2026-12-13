@@ -23,6 +23,8 @@ import hashlib
 BASE = "https://api.github.com"
 REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 1
+TRUSTED_GITHUB_LOGIN = "hambasahayasejagat-netizen"
+TRUSTED_GITHUB_USER_ID = 366860106
 INTERVAL = 30
 
 def _reject_json_constant(value):
@@ -467,18 +469,23 @@ def handle(payload, ledger_context=None):
             new_hash,
         )
 
-        approved = bridge_approval.consume(
+        author_id = ledger_context.get("author_id")
+        owner_authorized = (
+            type(author_id) is int
+            and author_id == TRUSTED_GITHUB_USER_ID
+        )
+        approved = owner_authorized or bridge_approval.consume(
             task_id, ledger_context["comment_id"], filename, expected, new_hash
         )
 
         if not approved:
-            return f"ID: {task_id}\nDITOLAK: persetujuan lokal tidak ada atau sudah digunakan"
+            return f"ID: {task_id}\nDITOLAK: otorisasi pemilik repo tidak valid"
 
         bridge_task_ledger.set_phase(
             ledger_context["ledger_path"],
             ledger_context["comment_id"],
             task_id,
-            "APPROVAL_CONSUMED",
+            "OWNER_AUTHORIZED" if owner_authorized else "APPROVAL_CONSUMED",
         )
         result = bridge_update.apply_update(filename, encoded, expected)
         bridge_task_ledger.set_phase(
@@ -863,6 +870,7 @@ def _monitor_loop():
                                     result = handle(payload, {
                                         "ledger_path": ledger_path,
                                         "comment_id": cid,
+                                        "author_id": author_data.get("id"),
                                     })
                                 else:
                                     result = handle(payload)
