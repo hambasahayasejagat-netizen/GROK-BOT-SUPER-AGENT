@@ -42,7 +42,9 @@ class ChatAgentClassificationTests(unittest.TestCase):
         )
         for message, expected_action in cases:
             with self.subTest(message=message):
-                response = self.client.post("/chat", json={"message": message})
+                response = self.client.post(
+                    "/chat", json={"message": message, "approved": True}
+                )
                 self.assertEqual(response.status_code, 409)
                 decision = response.get_json()["agent_decision"]
                 self.assertEqual(decision["action"], expected_action)
