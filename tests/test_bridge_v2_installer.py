@@ -107,5 +107,49 @@ class InstallerFilesystemTests(unittest.TestCase):
             self.assertFalse((root / "bridge_update.py").exists())
 
 
+
+    @patch.object(installer, "run_git")
+    def test_fetches_reviewed_feature_ref_and_requires_runtime_action(self, run_git_mock):
+        def fake_run_git(root, *args):
+            if args[0] == "fetch":
+                return ""
+            source = args[1].split(":", 1)[1]
+            return "runtime_preflight" if source == "bridge_agent_v2_stage68C_candidate.py" else "# source"
+        run_git_mock.side_effect = fake_run_git
+
+        payloads = installer.fetch_install_payloads(Path("/repo"))
+
+        self.assertIn(b"runtime_preflight", payloads["bridge_agent_v2.py"])
+        run_git_mock.assert_any_call(
+            Path("/repo"), "fetch", "--no-tags", "origin", installer.INSTALL_REF
+        )
+
+    @patch.object(installer, "run_git")
+    def test_uses_main_only_when_feature_ref_is_gone_and_main_is_compatible(self, run_git_mock):
+        def fake_run_git(root, *args):
+            if args[0] == "fetch" and args[-1] == installer.INSTALL_REF:
+                raise installer.subprocess.CalledProcessError(1, "git fetch")
+            if args[0] == "fetch":
+                return ""
+            source = args[1].split(":", 1)[1]
+            return "runtime_preflight" if source == "bridge_agent_v2_stage68C_candidate.py" else "# source"
+        run_git_mock.side_effect = fake_run_git
+
+        payloads = installer.fetch_install_payloads(Path("/repo"))
+
+        self.assertIn(b"runtime_preflight", payloads["bridge_agent_v2.py"])
+        run_git_mock.assert_any_call(Path("/repo"), "fetch", "--no-tags", "origin", "main")
+
+    @patch.object(installer, "run_git")
+    def test_rejects_stale_main_without_runtime_action(self, run_git_mock):
+        def fake_run_git(root, *args):
+            if args[0] == "fetch":
+                return ""
+            return "# stale source"
+        run_git_mock.side_effect = fake_run_git
+
+        with self.assertRaisesRegex(RuntimeError, "runtime_preflight"):
+            installer.fetch_install_payloads(Path("/repo"))
+
 if __name__ == "__main__":
     unittest.main()
