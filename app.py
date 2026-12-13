@@ -91,7 +91,7 @@ def _json_object_payload():
 
 
 def _same_origin_browser_request():
-    """Require browser mutations of pairing state to originate from this dashboard."""
+    """Require browser state-changing requests to originate from this dashboard."""
     origin = request.headers.get("Origin", "")
     try:
         parsed = urlsplit(origin)
@@ -1441,6 +1441,8 @@ def game_vision_live_frame():
 
 @app.post("/game-vision/analyze-live")
 def analyze_latest_live_frame():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan analisis frame live harus berasal dari dashboard lokal."}), 403
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
@@ -1523,6 +1525,8 @@ def game_vision_history():
 
 @app.post("/game-vision/upload")
 def upload_game_screenshot():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan unggah screenshot harus berasal dari dashboard lokal."}), 403
     uploads = request.files.getlist("screenshots")
     if not uploads or all(not item.filename for item in uploads):
         return jsonify({"error": "Belum ada screenshot dipilih."}), 400
@@ -1548,6 +1552,8 @@ def upload_game_screenshot():
 
 @app.post("/game-vision/analyze")
 def analyze_game_screenshots():
+    if not _same_origin_browser_request():
+        return jsonify({"error": "Permintaan analisis screenshot harus berasal dari dashboard lokal."}), 403
     payload = _json_object_payload()
     if payload is None:
         return jsonify({"error": "Format JSON harus berupa objek."}), 400
