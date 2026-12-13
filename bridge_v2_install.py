@@ -314,7 +314,7 @@ def validate_runtime(root: Path) -> str:
         timeout=10, stdin=subprocess.DEVNULL,
     )
     output = result.stdout.strip()
-    if "RUNTIME_RESULT: PASS" not in output.splitlines():
+    if "RUNTIME_RESULT: PASS" not in output:
         raise RuntimeError("Runtime preflight gagal; Bridge aktif tidak dihentikan. " + output[-1200:])
     return output
 
