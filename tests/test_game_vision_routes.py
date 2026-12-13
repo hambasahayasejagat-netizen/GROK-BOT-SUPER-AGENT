@@ -344,5 +344,33 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(history.get_json()["history"][0]["analysis"], "Analisis")
 
 
+    @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
+    def test_receiving_live_frame_never_triggers_groq_or_analysis_history(self):
+        with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
+            "app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"
+        ), patch("app.GAME_VISION_HISTORY_FILE", self.history), patch(
+            "app.complete_chat"
+        ) as complete:
+            started = self.client.post(
+                "/game-vision/pairing/start", json={},
+                headers={"Origin": "http://localhost"},
+            )
+            self.assertEqual(started.status_code, 200)
+            token = started.get_json()["token"]
+
+            received = self.client.post(
+                "/game-vision/live-frame",
+                data=jpeg_bytes(),
+                content_type="image/jpeg",
+                headers={"X-Game-Vision-Token": token},
+            )
+
+            self.assertEqual(received.status_code, 202)
+            self.assertEqual(received.get_json()["status"], "frame_received")
+            self.assertTrue((self.live_dir / "latest.jpg").is_file())
+            self.assertFalse(self.history.exists())
+            complete.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
