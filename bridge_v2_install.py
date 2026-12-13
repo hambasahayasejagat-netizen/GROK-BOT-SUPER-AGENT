@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import os
+import base64
+import json
+import urllib.parse
+import urllib.request
 import signal
 import stat
 import subprocess
@@ -10,6 +14,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+from dotenv import dotenv_values
 
 REPO_URLS = {
     "https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT.git",
@@ -160,16 +166,49 @@ def run_git(root: Path, *args: str) -> str:
 
 
 def fetch_install_payloads(root: Path) -> dict[str, bytes]:
-    """Fetch only a Bridge source revision that contains the required runtime action."""
-    try:
-        run_git(root, "fetch", "--no-tags", "origin", INSTALL_REF)
-    except subprocess.CalledProcessError:
-        # After the PR is merged and its branch is deleted, main is an acceptable fallback.
-        run_git(root, "fetch", "--no-tags", "origin", "main")
-    payloads = {
-        target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
-        for source, target in SOURCES.items()
+    """Fetch reviewed Bridge files through the authenticated GitHub Contents API.
+
+    This avoids requiring a separately configured Git HTTPS credential on Termux.
+    The token is read locally and is never printed or embedded in subprocess arguments.
+    """
+    token = os.getenv("GITHUB_TOKEN") or dotenv_values(root / ".env").get("GITHUB_TOKEN")
+    if not isinstance(token, str) or not token.strip():
+        raise RuntimeError("GITHUB_TOKEN tidak ditemukan; source non scaricabile.")
+    headers = {
+        "Authorization": "Bearer " + token.strip(),
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "GROK-BOT-SUPER-AGENT-Bridge-Installer",
     }
+    payloads: dict[str, bytes] = {}
+    for source, target in SOURCES.items():
+        query = urllib.parse.urlencode({"ref": INSTALL_REF})
+        url = (
+            "https://api.github.com/repos/"
+            "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/contents/"
+            + urllib.parse.quote(source, safe="/") + "?" + query
+        )
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                raw = response.read(3_000_001)
+            if len(raw) > 3_000_000:
+                raise RuntimeError("Source installer melebihi batas ukuran.")
+            item = json.loads(raw.decode("utf-8"))
+            if not isinstance(item, dict) or item.get("encoding") != "base64":
+                raise RuntimeError("Respons GitHub Contents API tidak valid.")
+            encoded = item.get("content")
+            if not isinstance(encoded, str):
+                raise RuntimeError("Konten source GitHub tidak tersedia.")
+            data = base64.b64decode(encoded, validate=False)
+            if len(data) > 2_000_000:
+                raise RuntimeError("File source melebihi batas ukuran.")
+            payloads[target] = data
+        except Exception as exc:
+            raise RuntimeError(
+                "Gagal mengambil source terverifikasi dari GitHub Contents API "
+                f"({source}); instalasi dibatalkan: {type(exc).__name__}"
+            ) from exc
     if b"runtime_preflight" not in payloads["bridge_agent_v2.py"]:
         raise RuntimeError("Source Bridge tidak memiliki runtime_preflight; instalasi dibatalkan.")
     return payloads
