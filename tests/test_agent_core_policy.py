@@ -65,6 +65,15 @@ class AgentCorePolicyTests(unittest.TestCase):
             "Cara menggeser file ke folder": ("chat.respond", "allowed"),
             "Analisis game ini": ("game.analyze", "allowed"),
             "Tampilkan tugas saya": ("task.list", "allowed"),
+            "Hapus tugas lama": ("task.delete", "approval_required"),
+            "Batalkan tugas ini": ("task.delete", "approval_required"),
+            "Ubah tugas audit": ("task.update", "approval_required"),
+            "Tandai tugas selesai": ("task.update", "approval_required"),
+            "Selesaikan tugas audit": ("task.update", "approval_required"),
+            "Ingat bahwa proyek memakai Flask": ("memory.write", "approval_required"),
+            "Simpan ke memori bahwa Bridge aktif": ("memory.write", "approval_required"),
+            "Simpan fakta baru": ("memory.write", "approval_required"),
+            "Hapus fakta lama": ("memory.delete", "approval_required"),
         }
         for message, expected in cases.items():
             with self.subTest(message=message):
