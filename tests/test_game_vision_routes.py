@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -252,9 +253,14 @@ class GameVisionRouteTests(unittest.TestCase):
         frame_path = save_live_frame(jpeg_bytes(), self.live_dir)
         old_time = 1_700_000_000
         os.utime(frame_path, (old_time, old_time))
+        fixed_now = datetime.fromisoformat("2023-11-14T22:14:02+00:00")
         with patch("app.GAME_VISION_LIVE_FRAME_FILE", frame_path), patch(
             "app.GAME_VISION_HISTORY_FILE", self.history
-        ), patch("app.complete_chat", return_value="Frame lama dianalisis.") as complete:
+        ), patch("app.datetime") as datetime_mock, patch(
+            "app.complete_chat", return_value="Frame lama dianalisis."
+        ) as complete:
+            datetime_mock.fromisoformat.side_effect = datetime.fromisoformat
+            datetime_mock.now.return_value = fixed_now
             response = self.client.post(
                 "/game-vision/analyze-live", json={},
                 headers={"Origin": "http://localhost"},
@@ -263,7 +269,7 @@ class GameVisionRouteTests(unittest.TestCase):
         data = response.get_json()
         self.assertEqual(data["analysis"], "Frame lama dianalisis.")
         self.assertEqual(data["frame_modified_at"], "2023-11-14T22:13:20+00:00")
-        self.assertGreater(data["frame_age_seconds"], 0)
+        self.assertEqual(data["frame_age_seconds"], 42)
         history = json.loads(self.history.read_text(encoding="utf-8"))
         self.assertEqual(history[0]["frame_age_seconds"], data["frame_age_seconds"])
         complete.assert_called_once()
