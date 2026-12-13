@@ -183,6 +183,7 @@ def get_comments(after_id=None):
     max_body_bytes = 65_536
     pages = 0
     previous_id = None
+    ordering = None
     reached_cursor = False
 
     while url:
@@ -220,6 +221,7 @@ def get_comments(after_id=None):
         if not isinstance(page, list):
             raise RuntimeError("Respons komentar GitHub bukan daftar")
 
+        page_ids = []
         for comment in page:
             if (
                 not isinstance(comment, dict)
@@ -227,9 +229,27 @@ def get_comments(after_id=None):
                 or comment["id"] <= 0
             ):
                 raise RuntimeError("Struktur komentar GitHub tidak valid")
+            page_ids.append(comment["id"])
+
+        if len(page_ids) > 1:
+            ascending = all(a < b for a, b in zip(page_ids, page_ids[1:]))
+            descending = all(a > b for a, b in zip(page_ids, page_ids[1:]))
+            if not (ascending or descending):
+                raise RuntimeError("Urutan komentar GitHub tidak konsisten")
+            page_order = "asc" if ascending else "desc"
+            if ordering is not None and ordering != page_order:
+                raise RuntimeError("Arah pagination komentar GitHub berubah")
+            ordering = page_order
+        elif page_ids and ordering is None:
+            ordering = "desc"
+
+        for comment in page:
             comment_id = comment["id"]
-            if previous_id is not None and comment_id >= previous_id:
-                raise RuntimeError("Urutan komentar GitHub tidak valid")
+            if previous_id is not None:
+                if ordering == "asc" and comment_id <= previous_id:
+                    raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
+                if ordering == "desc" and comment_id >= previous_id:
+                    raise RuntimeError("Urutan pagination komentar GitHub tidak valid")
             previous_id = comment_id
 
             body = comment.get("body")
@@ -248,7 +268,13 @@ def get_comments(after_id=None):
 
         if next_url is not None and not _is_trusted_pagination_url(next_url):
             raise RuntimeError("URL pagination GitHub tidak tepercaya")
-        if after_id is None or reached_cursor or next_url is None:
+        if after_id is None:
+            break
+        # Descending pages can stop as soon as the saved cursor is reached.
+        # Ascending pages must continue to the last page to collect newer IDs.
+        if ordering == "desc" and reached_cursor:
+            break
+        if next_url is None:
             break
         url = next_url
         params = None

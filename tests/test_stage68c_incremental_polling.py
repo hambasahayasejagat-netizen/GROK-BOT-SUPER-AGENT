@@ -138,6 +138,39 @@ class IncrementalCommentPollingTests(unittest.TestCase):
         self.assertIsNone(http.calls[1][1]["params"])
         self.assertIsNone(http.calls[2][1]["params"])
 
+
+    def test_incremental_poll_accepts_ascending_pages_and_reads_all_newer_pages(self):
+        page_two = BASE + "/repos/owner/repo/issues/1/comments?page=2"
+        http = FakeRequests([
+            FakeResponse(
+                [{"id": value, "body": f"comment-{value}"} for value in (1, 2, 3)],
+                page_two,
+            ),
+            FakeResponse(
+                [{"id": value, "body": f"comment-{value}"} for value in (4, 5, 6)]
+            ),
+        ])
+        get_comments = load_get_comments(http)
+
+        comments = get_comments(after_id=2)
+
+        self.assertEqual([item["id"] for item in comments], [3, 4, 5, 6])
+        self.assertEqual(len(http.calls), 2)
+        self.assertIsNone(http.calls[1][1]["params"])
+
+    def test_mixed_order_within_page_is_rejected(self):
+        http = FakeRequests([
+            FakeResponse([
+                {"id": 3, "body": "comment-3"},
+                {"id": 1, "body": "comment-1"},
+                {"id": 2, "body": "comment-2"},
+            ])
+        ])
+        get_comments = load_get_comments(http)
+
+        with self.assertRaisesRegex(RuntimeError, "Urutan komentar GitHub"):
+            get_comments(after_id=0)
+
     def test_invalid_cursor_is_rejected_before_network_access(self):
         http = FakeRequests([])
         get_comments = load_get_comments(http)
