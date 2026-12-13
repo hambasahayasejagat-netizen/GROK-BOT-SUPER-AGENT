@@ -786,10 +786,13 @@ def _monitor_loop():
                 if not isinstance(author_data, dict):
                     raise RuntimeError("Data penulis komentar tidak valid")
                 author = author_data.get("login")
+                author_id = author_data.get("id")
 
                 is_command = (
                     body.startswith("GROK-CMD:")
-                    and author == "hambasahayasejagat-netizen"
+                    and author == TRUSTED_GITHUB_LOGIN
+                    and type(author_id) is int
+                    and author_id == TRUSTED_GITHUB_USER_ID
                 )
 
                 if not is_command:
