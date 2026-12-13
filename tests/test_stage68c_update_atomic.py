@@ -27,6 +27,20 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
         bridge_update.ROOT = self.old_root
         self.temp.cleanup()
 
+    def test_bridge_update_py_is_allowlisted_and_updated_with_verified_backup(self):
+        target = self.root / "bridge_update.py"
+        old_data = b"UPDATER_VERSION = 1\\n"
+        new_data = b"UPDATER_VERSION = 2\\n"
+        target.write_bytes(old_data)
+        result = bridge_update.apply_update(
+            "bridge_update.py",
+            base64.b64encode(new_data).decode("ascii"),
+            hashlib.sha256(old_data).hexdigest(),
+        )
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(target.read_bytes(), new_data)
+        self.assertEqual((self.root / result["backup"]).read_bytes(), old_data)
+
     def test_app_py_is_allowlisted_and_updated_with_verified_backup(self):
         target = self.root / "app.py"
         old_data = b"APP_VERSION = 1\n"
