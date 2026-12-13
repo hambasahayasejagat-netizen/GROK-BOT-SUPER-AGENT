@@ -31,7 +31,8 @@ SOURCES = {
 }
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
-INSTALL_REF = "feat/bridge-runtime-preflight-20261213"
+# Pin every fetched installer payload to the exact CI-tested source commit.
+INSTALL_REF = "ea945c4c0365727042698d1155a7218a53e0df27"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
