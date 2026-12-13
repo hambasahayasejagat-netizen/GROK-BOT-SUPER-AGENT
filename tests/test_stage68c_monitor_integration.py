@@ -154,7 +154,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
             "Path": Path,
             "re": __import__("re"),
             "log": lambda message: None,
-            "get_comments": lambda: [item.copy() for item in self.comments + self.http.comments],
+            "get_comments": lambda after_id=None: [item.copy() for item in self.comments + self.http.comments if after_id is None or item["id"] > after_id],
             "handle": self.handle,
         }
         load_functions(self.ns)
