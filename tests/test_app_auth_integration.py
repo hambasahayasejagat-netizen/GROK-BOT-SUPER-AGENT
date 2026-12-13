@@ -1,5 +1,6 @@
 import os
 import subprocess
+import stat
 import sys
 import unittest
 from unittest.mock import patch
@@ -234,6 +235,7 @@ class FlaskDashboardAuthIntegrationTests(unittest.TestCase):
                 self.assertEqual(confirmed.status_code, 200)
                 self.assertEqual(confirmed.get_json()["status"], "approved_and_cleared")
                 self.assertEqual(json.loads(memory_path.read_text(encoding="utf-8")), [])
+                self.assertEqual(stat.S_IMODE(memory_path.stat().st_mode), 0o600)
 
                 # Restore the exact approved snapshot to isolate replay protection
                 # from the expected stale-snapshot rejection after a successful clear.

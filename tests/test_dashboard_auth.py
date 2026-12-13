@@ -4,7 +4,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 from dashboard_auth import DashboardAuthError, _reserve_login_attempt, install_dashboard_security, make_password_hash, verify_password
 
@@ -25,6 +25,14 @@ class DashboardAuthTests(unittest.TestCase):
         self.app.add_url_rule("/", "home", lambda: "dashboard")
         self.app.add_url_rule("/health", "health", lambda: jsonify({"status": "ok"}))
         self.app.add_url_rule("/mutate", "mutate", lambda: jsonify({"changed": True}), methods=["POST"])
+        def companion_frame():
+            if request.headers.get("X-Game-Vision-Token") != "pairing-secret":
+                return jsonify({"error": "invalid pairing token"}), 403
+            return jsonify({"status": "frame_received"}), 202
+        self.app.add_url_rule(
+            "/game-vision/live-frame", "game_vision_live_frame",
+            companion_frame, methods=["POST"],
+        )
         install_dashboard_security(self.app)
         self.client = self.app.test_client()
 
@@ -132,6 +140,18 @@ class DashboardAuthTests(unittest.TestCase):
         )
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(self.client.get("/auth/csrf", base_url="http://localhost").status_code, 401)
+
+    def test_companion_frame_endpoint_uses_pairing_token_without_browser_csrf(self):
+        denied = self.client.post(
+            "/game-vision/live-frame", base_url="http://localhost",
+        )
+        self.assertEqual(denied.status_code, 403)
+        accepted = self.client.post(
+            "/game-vision/live-frame",
+            headers={"X-Game-Vision-Token": "pairing-secret"},
+            base_url="http://localhost",
+        )
+        self.assertEqual(accepted.status_code, 202)
 
     def test_non_loopback_host_is_rejected(self):
         self.assertEqual(self.client.get("/", base_url="http://example.com").status_code, 403)

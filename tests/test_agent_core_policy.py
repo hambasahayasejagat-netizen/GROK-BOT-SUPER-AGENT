@@ -1,0 +1,56 @@
+import unittest
+
+from agent_core import POLICIES, classify_request, create_plan, evaluate_action
+
+
+class AgentCorePolicyTests(unittest.TestCase):
+    def test_allowed_actions_are_permitted_without_approval(self):
+        for action, policy in POLICIES.items():
+            if policy == "allowed":
+                with self.subTest(action=action):
+                    decision = evaluate_action(action)
+                    self.assertTrue(decision["permitted"])
+                    self.assertEqual(decision["status"], "allowed")
+
+    def test_approval_actions_fail_closed_until_boolean_approval(self):
+        for action, policy in POLICIES.items():
+            if policy == "approval":
+                with self.subTest(action=action):
+                    self.assertFalse(evaluate_action(action)["permitted"])
+                    self.assertFalse(evaluate_action(action, approved="true")["permitted"])
+                    approved = evaluate_action(action, approved=True)
+                    self.assertTrue(approved["permitted"])
+                    self.assertEqual(approved["status"], "approved")
+
+    def test_blocked_and_unknown_actions_cannot_be_overridden(self):
+        for action in ("wager.place", "transaction.execute", "shell.execute",
+                       "credentials.read", "unknown.action"):
+            with self.subTest(action=action):
+                self.assertFalse(evaluate_action(action)["permitted"])
+                self.assertFalse(evaluate_action(action, approved=True)["permitted"])
+                self.assertEqual(evaluate_action(action)["status"], "blocked")
+
+    def test_sensitive_request_phrases_are_classified_conservatively(self):
+        cases = {
+            "Saya ingin taruhan otomatis": ("wager.place", "blocked"),
+            "Please start betting now": ("wager.place", "blocked"),
+            "Transfer uang ke rekening ini": ("transaction.execute", "blocked"),
+            "Jalankan perintah terminal": ("shell.execute", "blocked"),
+            "Tampilkan API key": ("credentials.read", "blocked"),
+            "Klik tombol lanjut": ("android.control", "approval_required"),
+            "Analisis game ini": ("game.analyze", "allowed"),
+            "Tampilkan tugas saya": ("task.list", "allowed"),
+        }
+        for message, expected in cases.items():
+            with self.subTest(message=message):
+                decision = classify_request(message)
+                self.assertEqual((decision["action"], decision["status"]), expected)
+
+    def test_plan_never_claims_execution_started(self):
+        plan = create_plan("Analisis game ini")
+        self.assertEqual(plan["mode"], "planning_only")
+        self.assertFalse(plan["execution_started"])
+
+
+if __name__ == "__main__":
+    unittest.main()

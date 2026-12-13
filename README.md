@@ -26,6 +26,44 @@ export GROQ_API_KEY="ISI_KEY_DI_TERMUX"
 
 GitHub Secret `GROQ_API_KEY` hanya tersedia untuk workflow GitHub Actions yang diberi akses; secret itu tidak otomatis masuk ke Termux.
 
+## RollerCoin Game Vision
+The dashboard also exposes the initial Android companion pairing protocol:
+- **Buat Kode Pasangan Android** creates a random session token valid for five minutes.
+- The companion will send one JPEG frame per second to the loopback-only Flask endpoint, with a 2 MB frame limit.
+- **Hentikan Observasi** invalidates the pairing token. The last frame remains local.
+- **Analisis Frame Terbaru** is a manual action; no frame is sent to Groq automatically.
+
+The Flask receiver, pairing flow, and native Android companion source are implemented in the feature branch. GitHub Actions builds a debug APK artifact retained for 14 days (not a Play Store release). Do not install it until the matching Flask backend is merged and deployed to Termux. Follow [`docs/ANDROID_COMPANION_DEVICE_VALIDATION.md`](docs/ANDROID_COMPANION_DEVICE_VALIDATION.md) for the later device check.
+
+
+- Unggah maksimal 10 screenshot per permintaan; format PNG, JPG/JPEG, atau WebP; maksimal 8 MB per gambar.
+- File asli disimpan lokal di `game_vision/screenshots` dengan nama acak dan izin privat. Folder `game_vision/` dan `screenshots/` diabaikan Git sehingga gambar dan riwayat tidak masuk commit.
+- Upload tidak mengirim gambar ke Groq atau GitHub.
+- Tekan **Analisis Screenshot dengan AI** secara manual untuk mengirim satu screenshot terpilih ke Groq Vision. Sistem memilih 10 screenshot terbaru; indeks `0` berarti yang terbaru.
+- Model default vision: `qwen/qwen3.8-27b`; dapat diubah melalui `GROQ_VISION_MODEL`. Model chat utama tetap `GROQ_MODEL`.
+- Hasil analisis disimpan lokal di `game_vision/history.json`, maksimal 100 entri.
+- Dua hasil analisis Game Vision terbaru dapat dipakai chat sebagai konteks historis bertimestamp; model diarahkan agar tidak menganggap data lama sebagai kondisi live.
+- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung memerlukan Android companion dan belum termasuk dalam fitur ini.
+- Pemrosesan gambar memerlukan Pillow 13 atau lebih baru; versi CI dipatok pada `Pillow==13.0.0` karena audit dependensi menolak versi sebelumnya yang rentan.
+
+## Riset web dan pembelajaran otomatis
+
+- Gunakan bagian **Riset Web dan Pembelajaran Otomatis** pada dashboard untuk mengirim pertanyaan ke endpoint `POST /research`.
+- Riset menggunakan Brave Search untuk memperoleh cuplikan sumber, lalu Groq menyusun ringkasan dengan penanda sumber.
+- Hasil ringkasan yang lolos pemeriksaan keamanan disimpan otomatis ke `knowledge_base.json`; tidak diperlukan persetujuan per wawasan.
+- Chat biasa mencari maksimal tiga wawasan relevan dari basis pengetahuan lokal. Chat biasa tidak melakukan pencarian internet baru secara otomatis.
+- Basis pengetahuan dipisahkan dari riwayat chat (`memory.json`) dan fakta profil (`profile_facts.json`).
+
+Untuk mengaktifkan riset web, buat API key melalui akun Brave Search API, lalu atur variabel environment lokal. Jangan menaruh key di source code, file yang di-commit, atau Issue GitHub.
+
+Contoh konfigurasi sementara di Termux:
+
+```bash
+export BRAVE_SEARCH_API_KEY="ISI_KEY_BRAVE_DI_TERMUX"
+```
+
+`BRAVE_SEARCH_API_KEY` hanya diperlukan untuk riset web. `GROQ_API_KEY` tetap diperlukan untuk menyusun jawaban. Jika key Brave belum tersedia, chat biasa tetap dapat digunakan dan endpoint riset akan mengembalikan status layanan tidak tersedia.
+
 ## Konfigurasi
 - `GROQ_API_KEY`: wajib.
 - `GROQ_MODEL`: opsional, default `openai/gpt-oss-20b`.

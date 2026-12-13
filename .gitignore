@@ -17,3 +17,16 @@ tasks.tmp
 /instance/dashboard_auth.sqlite3*
 /.dashboard-auth.env
 /.dashboard-auth.env.*.tmp
+
+# Private RollerCoin screenshots and local analysis history
+game_vision/
+screenshots/
+
+# Android companion build output and local IDE settings
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore

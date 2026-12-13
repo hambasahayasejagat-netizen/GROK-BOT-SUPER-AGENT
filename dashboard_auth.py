@@ -272,6 +272,10 @@ document.getElementById('login').addEventListener('submit',async e=>{
             return jsonify({"error": "Dashboard hanya menerima koneksi loopback."}), 403
         if request.endpoint == "health" or request.endpoint in AUTH_ENDPOINTS:
             return None
+        # The companion has no browser session; this endpoint is independently
+        # authenticated by a short-lived, one-time pairing token in the route.
+        if request.endpoint == "game_vision_live_frame":
+            return None
         if not session.get("authenticated"):
             if request.path == "/" and request.method == "GET":
                 return redirect("/auth/login")
