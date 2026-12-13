@@ -29,8 +29,8 @@ class BridgeUpdateAtomicTests(unittest.TestCase):
 
     def test_app_py_is_allowlisted_and_updated_with_verified_backup(self):
         target = self.root / "app.py"
-        old_data = b"APP_VERSION = 1\\n"
-        new_data = b"APP_VERSION = 2\\n"
+        old_data = b"APP_VERSION = 1\n"
+        new_data = b"APP_VERSION = 2\n"
         target.write_bytes(old_data)
         result = bridge_update.apply_update(
             "app.py",
