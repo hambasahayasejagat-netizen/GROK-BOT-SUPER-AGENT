@@ -185,3 +185,9 @@ Whenever this document is revisited:
 - PR #60 is a DRAFT and remains unmerged. Initial GitHub metadata reports mergeable=true; mergeable_state=unstable while CI is pending. Python 3.12/3.13 checks and Android build checks were queued/in progress at creation.
 - Existing PRs #33–#59 have deliberately been left open; do not close them until PR #60's full CI and review prove the consolidated candidate is complete and there is a deliberate cleanup decision.
 - No device installation, Termux execution, or Xiaomi acceptance test has occurred. Do not claim the app is ready for use based only on CI.
+
+### PR #60 CI status refresh
+
+- The pull-request event matrix for PR #60 completed Python 3.12 and Python 3.13 successfully, including dependency audit, syntax compilation, all discovered test modules, and non-destructive runtime preflight.
+- The Android job is still running at the time of this update. Debug APK build/test and artifact upload are not yet confirmed.
+- A separate push-event Python 3.12/3.13 matrix also completed successfully. Treat the pull-request matrix as the required review result; do not call PR #60 fully green until Android job finishes.
