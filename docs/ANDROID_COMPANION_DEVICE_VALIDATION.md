@@ -2,9 +2,9 @@
 
 ## Important prerequisite
 
-Do not install or start the companion against the current Termux deployment yet. The Android APK depends on the matching Flask pairing and live-frame endpoints from the feature branch, and those changes have not been merged or deployed to the device. An older Flask version will return 404; the companion intentionally stops rather than continuing to capture into an unsupported endpoint.
+PR #60 has now been merged into `main` (squash commit `12ff1a917b1d784575afdc95cee3ebf9f5e1be13`). The matching Flask pairing and live-frame implementation is now present in the repository, but it has **not yet been deployed to the Termux installation on the phone**. Do not install or start the companion until the Termux checkout is updated and the matching Flask endpoints are verified locally. An older Flask version will return 404; the companion intentionally stops rather than continuing to capture into an unsupported endpoint.
 
-The dependency PR chain must first be reviewed and explicitly merged, then the Termux app must be updated to that integrated version. No device update or installation has been performed by this workflow.
+No Termux deployment, APK installation, pairing, or device acceptance test has yet been performed.
 
 ## After the matching Flask version is installed
 
