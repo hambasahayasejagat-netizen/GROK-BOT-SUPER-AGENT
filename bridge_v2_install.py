@@ -175,43 +175,52 @@ def fetch_install_payloads(root: Path) -> dict[str, bytes]:
     return payloads
 
 
+def _bridge_script_name(raw_cmdline: bytes, cwd: Path, root: Path):
+    args = [
+        part.decode("utf-8", "replace")
+        for part in raw_cmdline.split(bytes((0,)))
+        if part
+    ]
+    if cwd != root or not args:
+        return None
+    name = Path(args[-1]).name
+    return name if name in {"bridge_agent.py", "bridge_agent_v2.py"} else None
+
+
 def process_matches(root: Path, script_names=("bridge_agent.py",)) -> list[int]:
     found = []
-    proc = Path("/proc")
-    for entry in proc.iterdir():
+    for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
         pid = int(entry.name)
         if pid in (os.getpid(), os.getppid()):
             continue
         try:
-            raw = (entry / "cmdline").read_bytes().split(b"\0")
-            args = [part.decode("utf-8", "replace") for part in raw if part]
+            raw = (entry / "cmdline").read_bytes()
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
             continue
-        if cwd == root and args and Path(args[-1]).name in script_names:
+        if _bridge_script_name(raw, cwd, root) in script_names:
             found.append(pid)
     return found
 
 
 def running_bridge_scripts(root: Path) -> list[str]:
     scripts = []
-    proc = Path("/proc")
-    for entry in proc.iterdir():
+    for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
         pid = int(entry.name)
         if pid in (os.getpid(), os.getppid()):
             continue
         try:
-            raw = (entry / "cmdline").read_bytes().split(b"\0")
-            args = [part.decode("utf-8", "replace") for part in raw if part]
+            raw = (entry / "cmdline").read_bytes()
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
             continue
-        if cwd == root and args and Path(args[-1]).name in {"bridge_agent.py", "bridge_agent_v2.py"}:
-            scripts.append(Path(args[-1]).name)
+        script = _bridge_script_name(raw, cwd, root)
+        if script:
+            scripts.append(script)
     return sorted(set(scripts))
 
 
