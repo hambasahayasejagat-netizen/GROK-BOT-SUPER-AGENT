@@ -9,6 +9,13 @@ import bridge_v2_install as installer
 
 
 class InstallerFilesystemTests(unittest.TestCase):
+    def test_installer_payload_ref_is_the_reviewed_runtime_source_commit(self):
+        # Keep fetched Bridge payloads pinned to the exact source tree reviewed by CI.
+        self.assertEqual(
+            installer.INSTALL_REF,
+            "8c530013334ffc36b767816c6cbe816adb3715d3",
+        )
+
     def test_exclusive_writer_never_follows_existing_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
