@@ -291,7 +291,10 @@ def get_comments(after_id=None):
 
         if after_id is None:
             break
-        if reached_cursor:
+        # In forward ascending mode, the cursor may be on an early page;
+        # continue through rel=next to collect every newer page. Stop at the
+        # cursor only when walking backward (or when pages are descending).
+        if reached_cursor and (reverse_pages or ordering == "desc"):
             break
 
         relation = "prev" if reverse_pages else "next"
