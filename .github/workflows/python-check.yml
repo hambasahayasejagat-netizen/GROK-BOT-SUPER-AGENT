@@ -28,6 +28,8 @@ jobs:
           inputs: constraints-ci.txt
           no-deps: true
           vulnerability-service: osv
+      - name: Check Termux updater shell syntax
+        run: bash -n scripts/update_termux_safe.sh
       - name: Check Python syntax
         run: python -m compileall -q app.py agent_core.py agent_api.py approval_security.py dashboard_auth.py dashboard_auth_setup.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py bridge_runtime_diagnostic.py bridge_v2_install.py termux_preflight_stage68C.py providers services tests
       - name: Run every test module in an isolated process
