@@ -159,6 +159,22 @@ def run_git(root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def fetch_install_payloads(root: Path) -> dict[str, bytes]:
+    """Fetch only a Bridge source revision that contains the required runtime action."""
+    try:
+        run_git(root, "fetch", "--no-tags", "origin", INSTALL_REF)
+    except subprocess.CalledProcessError:
+        # After the PR is merged and its branch is deleted, main is an acceptable fallback.
+        run_git(root, "fetch", "--no-tags", "origin", "main")
+    payloads = {
+        target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
+        for source, target in SOURCES.items()
+    }
+    if b"runtime_preflight" not in payloads["bridge_agent_v2.py"]:
+        raise RuntimeError("Source Bridge tidak memiliki runtime_preflight; instalasi dibatalkan.")
+    return payloads
+
+
 def process_matches(root: Path, script_names=("bridge_agent.py",)) -> list[int]:
     found = []
     proc = Path("/proc")
@@ -252,11 +268,7 @@ def main() -> int:
         return 2
 
     print(f"Mengambil source kandidat teruji dari origin/{INSTALL_REF}...")
-    run_git(root, "fetch", "--no-tags", "origin", INSTALL_REF)
-    payloads = {
-        target: run_git(root, "show", f"FETCH_HEAD:{source}").encode("utf-8")
-        for source, target in SOURCES.items()
-    }
+    payloads = fetch_install_payloads(root)
 
     active_scripts = running_bridge_scripts(root)
     if len(active_scripts) > 1:
