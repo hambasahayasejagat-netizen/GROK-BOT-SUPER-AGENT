@@ -148,13 +148,28 @@ def classify_request(message):
     )):
         action = "task.list"
     elif any(word in text for word in (
+        "hapus tugas", "hapuskan tugas", "batalkan tugas", "buang tugas"
+    )):
+        action = "task.delete"
+    elif any(word in text for word in (
+        "ubah tugas", "edit tugas", "perbarui tugas", "update tugas",
+        "ubah status tugas", "ubah prioritas tugas", "tandai tugas",
+        "selesaikan tugas", "tugas menjadi selesai"
+    )):
+        action = "task.update"
+    elif any(word in text for word in (
         "tambah tugas", "buat tugas", "catat tugas"
     )):
         action = "task.create"
     elif any(word in text for word in (
-        "hapus memori", "hapus catatan"
+        "hapus memori", "hapus catatan", "hapus fakta"
     )):
         action = "memory.delete"
+    elif any(word in text for word in (
+        "ingat bahwa", "simpan ke memori", "simpan dalam memori",
+        "catat sebagai fakta", "simpan fakta", "ingat ini"
+    )):
+        action = "memory.write"
     else:
         action = "chat.respond"
 
