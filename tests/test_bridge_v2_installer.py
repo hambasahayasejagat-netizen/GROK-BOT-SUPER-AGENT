@@ -76,12 +76,12 @@ class InstallerFilesystemTests(unittest.TestCase):
             backup.mkdir()
             source = root / "bridge_agent_v2.py"
             source.write_bytes(b"preserve-me")
-            source.chmod(0o644)
+            source.chmod(0o640)
 
             self.assertTrue(installer._backup_existing(root, backup, source.name))
             saved = backup / source.name
             self.assertEqual(saved.read_bytes(), b"preserve-me")
-            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o640)
 
     def test_backup_directory_rejects_symlink_parent(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -101,7 +101,9 @@ class InstallerFilesystemTests(unittest.TestCase):
             backup = root / "backup"
             backup.mkdir()
             (backup / "bridge_agent_v2.py").write_bytes(b"old bridge")
+            (backup / "bridge_agent_v2.py").chmod(0o640)
             (root / "bridge_agent_v2.py").write_bytes(b"new bridge")
+            (root / "bridge_agent_v2.py").chmod(0o600)
             (root / "bridge_update.py").write_bytes(b"new only")
 
             with patch.object(installer, "SOURCES", {
@@ -111,6 +113,7 @@ class InstallerFilesystemTests(unittest.TestCase):
                 installer.restore(backup, root)
 
             self.assertEqual((root / "bridge_agent_v2.py").read_bytes(), b"old bridge")
+            self.assertEqual((root / "bridge_agent_v2.py").stat().st_mode & 0o777, 0o640)
             self.assertFalse((root / "bridge_update.py").exists())
 
 
