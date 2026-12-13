@@ -189,7 +189,7 @@ def running_bridge_scripts(root: Path) -> list[str]:
         if pid in (os.getpid(), os.getppid()):
             continue
         try:
-            raw = (entry / "cmdline").read_bytes().split(b"\\0")
+            raw = (entry / "cmdline").read_bytes().split(b"\0")
             args = [part.decode("utf-8", "replace") for part in raw if part]
             cwd = (entry / "cwd").resolve()
         except (OSError, PermissionError):
