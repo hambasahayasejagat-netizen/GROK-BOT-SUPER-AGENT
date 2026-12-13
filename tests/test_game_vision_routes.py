@@ -246,6 +246,7 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(complete.call_args.kwargs["max_completion_tokens"], 1200)
         self.assertTrue(self.history.exists())
 
+    @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
     def test_analyze_live_frame_allows_old_frame_and_reports_its_age(self):
         from game_vision_service import save_live_frame
         frame_path = save_live_frame(jpeg_bytes(), self.live_dir)
