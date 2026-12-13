@@ -191,3 +191,13 @@ Whenever this document is revisited:
 - The pull-request event matrix for PR #60 completed Python 3.12 and Python 3.13 successfully, including dependency audit, syntax compilation, all discovered test modules, and non-destructive runtime preflight.
 - The Android job is still running at the time of this update. Debug APK build/test and artifact upload are not yet confirmed.
 - A separate push-event Python 3.12/3.13 matrix also completed successfully. Treat the pull-request matrix as the required review result; do not call PR #60 fully green until Android job finishes.
+
+## 12. Android build completed — installation gated on backend deployment
+
+- PR #60 latest observed CI state: all Python 3.12/3.13 jobs and the Android job completed successfully; PR metadata reports mergeable=true and mergeable_state=clean. PR remains DRAFT, OPEN, and unmerged.
+- Android workflow run: `49045849951`; artifact `grok-game-vision-companion-debug`, artifact ID `16646164999`, 872,372 bytes, expires 2026-12-27.
+- Downloaded artifact was inspected: ZIP contains `app-debug.apk` (880,747 bytes). SHA-256: `d47f71eaae3b10b550b5322ea8dc191834afabdc9b77d232e7166beeb8a84b51`.
+- App ID `io.grokbot.companion`, version `0.1.0`, min SDK 26, target SDK 35. Manifest requests INTERNET, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION, and POST_NOTIFICATIONS; no AccessibilityService, boot receiver, or input-injection component is declared.
+- Critical deployment gate: `docs/ANDROID_COMPANION_DEVICE_VALIDATION.md` explicitly says do not install/start the companion against the currently deployed Termux Flask app until the matching backend endpoints from the integration branch have been merged and deployed. Installing before that would produce unsupported endpoint errors (e.g. 404) and would not constitute a valid device test.
+- User has now explicitly expressed desire for end-to-end work including APK installation. This is recorded as installation intent, but no installation has occurred. The existing separate approval requirement for merging to `main` remains until the user explicitly confirms that merge.
+- The assistant cannot directly interact with the user's Android system installer or Termux session from the GitHub connector. Installation still requires the phone's system confirmation and a verified deployment of the matching Flask backend.
