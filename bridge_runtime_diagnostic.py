@@ -42,11 +42,14 @@ def runtime_preflight(task_id):
     health_ok = False
     health_detail = "FAIL (unavailable)"
     try:
-        response = requests.get(
-            HEALTH_URL,
-            timeout=HTTP_TIMEOUT_SECONDS,
-            allow_redirects=False,
-        )
+        with requests.Session() as session:
+            # The diagnostic must contact loopback directly, never an environment proxy.
+            session.trust_env = False
+            response = session.get(
+                HEALTH_URL,
+                timeout=HTTP_TIMEOUT_SECONDS,
+                allow_redirects=False,
+            )
         if response.status_code == 200:
             body = response.json()
             if isinstance(body, dict) and body.get("status") == "ok":
