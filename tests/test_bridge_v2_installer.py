@@ -108,47 +108,55 @@ class InstallerFilesystemTests(unittest.TestCase):
 
 
 
-    @patch.object(installer, "run_git")
-    def test_fetches_reviewed_feature_ref_and_requires_runtime_action(self, run_git_mock):
-        def fake_run_git(root, *args):
-            if args[0] == "fetch":
-                return ""
-            source = args[1].split(":", 1)[1]
-            return "runtime_preflight" if source == "bridge_agent_v2_stage68C_candidate.py" else "# source"
-        run_git_mock.side_effect = fake_run_git
+    @patch.object(installer.urllib.request, "urlopen")
+    @patch.object(installer, "dotenv_values", return_value={"GITHUB_TOKEN": "test-token"})
+    def test_fetches_reviewed_files_through_authenticated_github_api(self, dotenv_mock, urlopen_mock):
+        import base64
+        import json
+        from unittest.mock import MagicMock
 
+        def response_for(request, timeout):
+            source = request.full_url.split("/contents/", 1)[1].split("?", 1)[0]
+            decoded = __import__("urllib.parse", fromlist=["unquote"]).unquote(source)
+            content = b"runtime_preflight" if decoded == "bridge_agent_v2_stage68C_candidate.py" else b"# reviewed"
+            payload = {
+                "encoding": "base64",
+                "content": base64.b64encode(content).decode("ascii"),
+            }
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+            return response
+
+        urlopen_mock.side_effect = response_for
         payloads = installer.fetch_install_payloads(Path("/repo"))
 
         self.assertIn(b"runtime_preflight", payloads["bridge_agent_v2.py"])
-        run_git_mock.assert_any_call(
-            Path("/repo"), "fetch", "--no-tags", "origin", installer.INSTALL_REF
-        )
+        self.assertEqual(len(payloads), len(installer.SOURCES))
+        self.assertEqual(urlopen_mock.call_count, len(installer.SOURCES))
+        first_request = urlopen_mock.call_args_list[0].args[0]
+        self.assertEqual(first_request.get_header("Authorization"), "Bearer test-token")
+        dotenv_mock.assert_called_once()
 
-    @patch.object(installer, "run_git")
-    def test_uses_main_only_when_feature_ref_is_gone_and_main_is_compatible(self, run_git_mock):
-        def fake_run_git(root, *args):
-            if args[0] == "fetch" and args[-1] == installer.INSTALL_REF:
-                raise installer.subprocess.CalledProcessError(1, "git fetch")
-            if args[0] == "fetch":
-                return ""
-            source = args[1].split(":", 1)[1]
-            return "runtime_preflight" if source == "bridge_agent_v2_stage68C_candidate.py" else "# source"
-        run_git_mock.side_effect = fake_run_git
+    @patch.object(installer.urllib.request, "urlopen")
+    @patch.object(installer, "dotenv_values", return_value={"GITHUB_TOKEN": "test-token"})
+    def test_rejects_source_without_runtime_action(self, dotenv_mock, urlopen_mock):
+        import base64
+        import json
+        from unittest.mock import MagicMock
 
-        payloads = installer.fetch_install_payloads(Path("/repo"))
-
-        self.assertIn(b"runtime_preflight", payloads["bridge_agent_v2.py"])
-        run_git_mock.assert_any_call(Path("/repo"), "fetch", "--no-tags", "origin", "main")
-
-    @patch.object(installer, "run_git")
-    def test_rejects_stale_main_without_runtime_action(self, run_git_mock):
-        def fake_run_git(root, *args):
-            if args[0] == "fetch":
-                return ""
-            return "# stale source"
-        run_git_mock.side_effect = fake_run_git
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "encoding": "base64",
+            "content": base64.b64encode(b"# stale source").decode("ascii"),
+        }).encode()
+        urlopen_mock.return_value = response
 
         with self.assertRaisesRegex(RuntimeError, "runtime_preflight"):
+            installer.fetch_install_payloads(Path("/repo"))
+
+    @patch.object(installer, "dotenv_values", return_value={})
+    def test_requires_local_github_token(self, dotenv_mock):
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_TOKEN"):
             installer.fetch_install_payloads(Path("/repo"))
 
 
