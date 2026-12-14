@@ -75,9 +75,9 @@ class TaskStore:
                     raise ValueError("Invalid task fields")
                 if not isinstance(due_date, (str, type(None))):
                     raise ValueError("Invalid due date")
-                self._validate(title, description, priority, due_date)
-                if status not in self.STATUSES:
+                if not isinstance(status, str) or status not in self.STATUSES:
                     raise ValueError("Invalid task status")
+                self._validate(title, description, priority, due_date)
                 updated["updated_at"] = datetime.now(timezone.utc).isoformat()
                 task.update(updated)
                 self._write(tasks)
@@ -99,7 +99,7 @@ class TaskStore:
             raise ValueError("Invalid task title")
         if len(description) > cls.MAX_DESCRIPTION_LENGTH:
             raise ValueError("Invalid task description")
-        if priority not in cls.PRIORITIES:
+        if not isinstance(priority, str) or priority not in cls.PRIORITIES:
             raise ValueError("Invalid task priority")
         if due_date:
             try:
