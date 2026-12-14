@@ -1,38 +1,54 @@
 #!/usr/bin/env bash
-# Run the hidden V2 provider setup and report only a non-sensitive result to Issue #1.
+# Run hidden V2 provider setup and report only a non-sensitive result to Issue #1.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CONFIG_SCRIPT="$ROOT/v2/scripts/configure_provider_termux.sh"
-LOG_DIR="$HOME/.grok-bot-super-agent-v2/logs"
-LOG_FILE="$LOG_DIR/provider-setup.log"
+PYTHONPATH_VALUE="$ROOT/v2${PYTHONPATH:+:$PYTHONPATH}"
 
 if [[ ! -t 0 ]]; then
   printf 'Jalankan langsung dari terminal interaktif Termux.\n' >&2
   exit 2
 fi
-if [[ ! -f "$CONFIG_SCRIPT" ]]; then
-  printf 'Skrip konfigurasi V2 tidak ditemukan.\n' >&2
+if [[ ! -f "$CONFIG_SCRIPT" || ! -f "$ROOT/v2/grok_v2/provider_config.py" ]]; then
+  printf 'Skrip atau modul konfigurasi V2 tidak lengkap.\n' >&2
   exit 2
 fi
 
-mkdir -p "$LOG_DIR" || exit 2
-chmod 700 "$HOME/.grok-bot-super-agent-v2" "$LOG_DIR" 2>/dev/null || true
-umask 077
+# Check the module before requesting any secret input.
+if ! PYTHONPATH="$PYTHONPATH_VALUE" python -c 'from grok_v2.provider_config import load_provider_settings' >/dev/null 2>&1; then
+  printf 'Modul konfigurasi V2 gagal dimuat; API key tidak diminta.\n' >&2
+  exit 2
+fi
+
+CONFIG_PATH="$HOME/.config/grok-bot-super-agent-v2/provider.json"
+BEFORE_MTIME=0
+if [[ -f "$CONFIG_PATH" ]]; then
+  BEFORE_MTIME="$(stat -c %Y "$CONFIG_PATH" 2>/dev/null || printf 0)"
+fi
 
 printf 'Konfigurasi provider V2. API key dimasukkan tersembunyi.\n'
-bash "$CONFIG_SCRIPT" 2>&1 | tee "$LOG_FILE"
-CONFIG_RC=${PIPESTATUS[0]}
+# Keep the child's stdin/stdout/stderr attached directly to the interactive TTY.
+# Avoid piping interactive getpass/input through tee, which can cause exit 120.
+bash "$CONFIG_SCRIPT"
+CONFIG_RC=$?
 
 RESULT="FAILED"
-if [[ "$CONFIG_RC" -eq 0 ]]; then
-  if PYTHONPATH="$ROOT/v2${PYTHONPATH:+:$PYTHONPATH}" python -c 'from grok_v2.provider_config import load_provider_settings; s=load_provider_settings(); raise SystemExit(0 if s.get("groq_api_key") else 1)' >/dev/null 2>&1; then
+if PYTHONPATH="$PYTHONPATH_VALUE" python -c 'from grok_v2.provider_config import load_provider_settings; s=load_provider_settings(); raise SystemExit(0 if s.get("groq_api_key") else 1)' >/dev/null 2>&1; then
+  AFTER_MTIME="$(stat -c %Y "$CONFIG_PATH" 2>/dev/null || printf 0)"
+  if [[ "$CONFIG_RC" -eq 0 ]]; then
     RESULT="SUCCESS"
+  elif [[ "$CONFIG_RC" -eq 120 && "$AFTER_MTIME" -gt "$BEFORE_MTIME" ]]; then
+    RESULT="SAVED_EXIT_WARNING"
+  elif [[ "$CONFIG_RC" -eq 130 ]]; then
+    RESULT="CANCELLED_WITH_EXISTING_CONFIG"
   else
-    RESULT="FAILED_VERIFICATION"
+    RESULT="VERIFIED_CONFIG_WITH_EXIT_WARNING"
   fi
 elif [[ "$CONFIG_RC" -eq 130 ]]; then
   RESULT="CANCELLED"
+elif [[ "$CONFIG_RC" -eq 0 ]]; then
+  RESULT="FAILED_VERIFICATION"
 fi
 
 export RESULT CONFIG_RC
@@ -51,11 +67,11 @@ if not isinstance(token, str) or not token.strip():
     raise SystemExit(3)
 
 body = (
-    "GROK-REPORT: V2-PROVIDER-SETUP\n"
-    f"RESULT: {os.environ.get('RESULT', 'UNKNOWN')}\n"
-    f"EXIT_CODE: {os.environ.get('CONFIG_RC', 'unknown')}\n"
-    "SECRET_STATUS: API key tidak dimasukkan ke laporan atau log.\n"
-    "CONFIG_SCOPE: V2-only private config; legacy .env tidak diubah.\n"
+    "GROK-REPORT: V2-PROVIDER-SETUP\\n"
+    f"RESULT: {os.environ.get('RESULT', 'UNKNOWN')}\\n"
+    f"EXIT_CODE: {os.environ.get('CONFIG_RC', 'unknown')}\\n"
+    "SECRET_STATUS: API key tidak dimasukkan ke laporan atau log.\\n"
+    "CONFIG_SCOPE: V2-only private config; legacy .env tidak diubah.\\n"
 )
 url = "https://api.github.com/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/1/comments"
 response = requests.post(
@@ -83,4 +99,4 @@ if [[ "$REPORT_RC" -ne 0 ]]; then
 fi
 
 printf 'HASIL: %s | laporan Issue #1 terkirim.\n' "$RESULT"
-[[ "$RESULT" == "SUCCESS" ]]
+[[ "$RESULT" == "SUCCESS" || "$RESULT" == "SAVED_EXIT_WARNING" || "$RESULT" == "VERIFIED_CONFIG_WITH_EXIT_WARNING" ]]
