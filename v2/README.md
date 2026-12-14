@@ -8,7 +8,7 @@ V2 is being built as an isolated application under `v2/`. The legacy application
 - **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data by default at `~/.grok-bot-super-agent-v2/memory.json`, outside the source tree.
 - **Tasks:** local JSON task list with create, list, update-status, and delete operations. It stores data at `~/.grok-bot-super-agent-v2/tasks.json`, separate from legacy tasks.
 - **Agent Core:** deterministic request classification and plan generation. It is planning-only; execution is disabled and no shell/tool actions are run.
-- **Game Vision:** bounded local screenshot intake for PNG/JPEG/WebP. It stores up to 10 files, each at most 8 MB, under `~/.grok-bot-super-agent-v2/screenshots/`. The Analyze action is available only when a separate `GROK_V2_GROQ_VISION_MODEL` is configured with a vision-capable Groq model. It sends the selected screenshot to the Groq API for description; it never controls the game or executes actions.
+- **Game Vision:** bounded local screenshot intake for PNG/JPEG/WebP. Pillow decodes and verifies image contents, checks the decoded format, and rejects dimensions above 12,000 pixels per side or 40 million total pixels. It stores up to 10 files, each at most 8 MB, under `~/.grok-bot-super-agent-v2/screenshots/`. The Analyze action is available only when a separate `GROK_V2_GROQ_VISION_MODEL` is configured with a vision-capable Groq model. It sends the selected screenshot to the Groq API for description; it never controls the game or executes actions.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
 
 ## Configure Groq securely on Termux
@@ -63,7 +63,7 @@ The dashboard includes an opt-in form to save a note, list saved notes, and dele
 - `POST /api/game-vision/screenshots` accepts multipart field `screenshot`.
 - `DELETE /api/game-vision/screenshots/<id>` deletes one saved screenshot.
 - `POST /api/game-vision/analyze/<id>` sends one stored screenshot to the configured vision model and returns descriptive text; without a vision model it returns `503`.
-- Upload and delete require a matching same-origin `Origin` header. The server checks image signatures and enforces file-count and byte-size limits.
+- Upload and delete require a matching same-origin `Origin` header. The server validates decoded image contents and enforces format, dimensions, file-count, and byte-size limits.
 - Analysis requires a separate vision model setting and sends the image to Groq. No game interaction is performed.
 
 ## Safety rules

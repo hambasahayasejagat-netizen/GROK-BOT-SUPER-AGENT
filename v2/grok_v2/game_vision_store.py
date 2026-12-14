@@ -1,21 +1,28 @@
 """Isolated, bounded screenshot intake for V2; analysis is not performed here."""
 
+import io
 import json
 import os
 import tempfile
 import threading
 import uuid
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
+
+from PIL import Image, UnidentifiedImageError
 
 
 class ScreenshotStore:
     MAX_FILES = 10
     MAX_BYTES = 8 * 1024 * 1024
+    MAX_DIMENSION = 12000
+    MAX_PIXELS = 40_000_000
     SIGNATURES = (
         (b"\x89PNG\r\n\x1a\n", ".png"),
         (b"\xff\xd8\xff", ".jpg"),
     )
+    PIL_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".webp": "WEBP"}
 
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -30,6 +37,36 @@ class ScreenshotStore:
         if len(data) >= 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP":
             return ".webp"
         return None
+
+    @classmethod
+    def _validate_image(cls, data, extension):
+        """Decode and verify the image, not merely its file signature."""
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                image = Image.open(io.BytesIO(data))
+                if image.format != cls.PIL_FORMATS.get(extension):
+                    return False
+                width, height = image.size
+                if (
+                    width < 1
+                    or height < 1
+                    or width > cls.MAX_DIMENSION
+                    or height > cls.MAX_DIMENSION
+                    or width * height > cls.MAX_PIXELS
+                ):
+                    return False
+                image.verify()
+        except (
+            OSError,
+            ValueError,
+            SyntaxError,
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
+        ):
+            return False
+        return True
 
     def _read(self):
         if not self.metadata_path.exists():
@@ -51,8 +88,8 @@ class ScreenshotStore:
         if len(data) > self.MAX_BYTES:
             raise OverflowError("Screenshot too large")
         extension = self._detect_format(data)
-        if extension is None:
-            raise ValueError("Unsupported image format")
+        if extension is None or not self._validate_image(data, extension):
+            raise ValueError("Invalid or unsupported image data")
         with self._lock:
             records = self._read()
             if len(records) >= self.MAX_FILES:

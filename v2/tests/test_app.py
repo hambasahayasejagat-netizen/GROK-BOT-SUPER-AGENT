@@ -5,7 +5,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from PIL import Image
+
 from grok_v2 import create_app
+
+
+def make_png(width=2, height=2):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), color=(20, 30, 40)).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 class ConfigWithoutProvider:
@@ -304,7 +312,7 @@ class TestV2Application(unittest.TestCase):
         )
         created = self.client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(make_png()), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
@@ -319,6 +327,25 @@ class TestV2Application(unittest.TestCase):
             headers=self.same_origin,
         )
         self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
+        )
+
+    def test_game_vision_rejects_corrupt_and_oversized_dimensions(self):
+        corrupt = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(make_png()[:8] + b"broken"), "bad.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        oversized_dimensions = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(make_png(12001, 1)), "large.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(corrupt.status_code, 400)
+        self.assertEqual(oversized_dimensions.status_code, 400)
         self.assertEqual(
             self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
         )
@@ -345,7 +372,7 @@ class TestV2Application(unittest.TestCase):
     def test_game_vision_analysis_requires_separate_vision_model(self):
         uploaded = self.client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(make_png()), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
@@ -368,7 +395,7 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(client.get("/api/status").get_json()["game_vision"], "analysis_ready")
         uploaded = client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(make_png()), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
