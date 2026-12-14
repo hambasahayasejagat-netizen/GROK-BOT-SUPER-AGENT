@@ -414,6 +414,105 @@ def handle(payload, ledger_context=None):
         compile(source, name, "exec")
         return f"ID: {task_id}\nPYTHON_SYNTAX: PASS\nFILE: {name}"
 
+    if action == "apply_update_from_github":
+        filename = payload.get("filename")
+        source_ref = payload.get("ref")
+        expected = payload.get("expected_sha256")
+        expected_new = payload.get("new_sha256")
+        expected_blob = payload.get("expected_blob_sha")
+
+        if filename != "app.py" or filename not in bridge_update.ALLOWED_FILES:
+            return f"ID: {task_id}\nDITOLAK: file sumber tidak diizinkan"
+        if not isinstance(source_ref, str) or not re.fullmatch(r"[0-9a-f]{40}", source_ref):
+            return f"ID: {task_id}\nDITOLAK: ref GitHub harus berupa commit SHA"
+        if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+               for value in (expected, expected_new)):
+            return f"ID: {task_id}\nDITOLAK: SHA-256 tidak valid"
+        if not isinstance(expected_blob, str) or not re.fullmatch(r"[0-9a-f]{40}", expected_blob):
+            return f"ID: {task_id}\nDITOLAK: Git blob SHA tidak valid"
+        if (
+            not isinstance(ledger_context, dict)
+            or not isinstance(ledger_context.get("ledger_path"), Path)
+            or type(ledger_context.get("comment_id")) is not int
+        ):
+            return f"ID: {task_id}\nDITOLAK: konteks ledger pembaruan tidak tersedia"
+
+        author_id = ledger_context.get("author_id")
+        if type(author_id) is not int or author_id != TRUSTED_GITHUB_USER_ID:
+            return f"ID: {task_id}\nDITOLAK: otorisasi pemilik repo tidak valid"
+
+        target = ROOT / filename
+        try:
+            old_data, _ = bridge_update._read_regular_file(target)
+        except (OSError, ValueError):
+            return f"ID: {task_id}\nDITOLAK: file target tidak valid atau terlalu besar"
+        old_hash = hashlib.sha256(old_data).hexdigest()
+        if old_hash != expected:
+            return f"ID: {task_id}\nDITOLAK: SHA-256 file lama tidak cocok"
+
+        url = f"{BASE}/repos/{REPO}/contents/{filename}"
+        try:
+            response = requests.get(
+                url,
+                headers=HEADERS,
+                params={"ref": source_ref},
+                timeout=30,
+                allow_redirects=False,
+            )
+            if 300 <= response.status_code < 400:
+                return f"ID: {task_id}\nDITOLAK: pengalihan GitHub tidak diizinkan"
+            response.raise_for_status()
+            source = response.json()
+        except (requests.RequestException, ValueError, TypeError):
+            return f"ID: {task_id}\nDITOLAK: sumber GitHub tidak dapat diverifikasi"
+
+        if (
+            not isinstance(source, dict)
+            or source.get("type") != "file"
+            or source.get("path") != filename
+            or source.get("sha") != expected_blob
+            or source.get("encoding") != "base64"
+            or type(source.get("size")) is not int
+            or source["size"] > bridge_update.MAX_SIZE
+            or not isinstance(source.get("content"), str)
+            or len(source["content"]) > 266668
+        ):
+            return f"ID: {task_id}\nDITOLAK: metadata sumber GitHub tidak cocok"
+
+        try:
+            encoded = "".join(source["content"].split())
+            content = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError):
+            return f"ID: {task_id}\nDITOLAK: konten GitHub bukan Base64 valid"
+
+        if len(content) != source["size"] or hashlib.sha256(content).hexdigest() != expected_new:
+            return f"ID: {task_id}\nDITOLAK: hash konten GitHub tidak cocok"
+
+        bridge_task_ledger.prepare_update(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            filename,
+            old_hash,
+            expected_new,
+        )
+        bridge_task_ledger.set_phase(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            "APPROVAL_CONSUMED",
+        )
+        result = bridge_update.apply_update(
+            filename, base64.b64encode(content).decode("ascii"), expected
+        )
+        bridge_task_ledger.set_phase(
+            ledger_context["ledger_path"],
+            ledger_context["comment_id"],
+            task_id,
+            "UPDATE_APPLIED",
+        )
+        return f"ID: {task_id}\nHASIL: {json.dumps(result)}"
+
     if action == "apply_update":
         filename = payload.get("filename")
         encoded = payload.get("content_base64")
