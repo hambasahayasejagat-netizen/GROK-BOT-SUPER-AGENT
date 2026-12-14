@@ -1,6 +1,8 @@
 import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from grok_v2 import create_app
@@ -24,28 +26,69 @@ class ConfigWithGroq:
 
 class TestV2Application(unittest.TestCase):
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
         self.app = create_app(ConfigWithoutProvider)
+        self.app.config["MEMORY_FILE"] = str(Path(self.temp_dir.name) / "memory.json")
         self.client = self.app.test_client()
+        self.same_origin = {"Origin": "http://localhost"}
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
 
     def test_health(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")
-        self.assertEqual(
-            response.get_json()["application"],
-            "grok-bot-super-agent-v2",
-        )
+        self.assertEqual(response.get_json()["application"], "grok-bot-super-agent-v2")
 
     def test_dashboard_renders(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"GROK BOT", response.data)
 
-    def test_api_status_marks_unbuilt_modules(self):
+    def test_api_status_marks_modules(self):
         response = self.client.get("/api/status")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["chat"], "not_configured")
-        self.assertEqual(response.get_json()["memory"], "not_implemented")
+        self.assertEqual(response.get_json()["memory"], "ready")
+        self.assertEqual(response.get_json()["tasks"], "not_implemented")
+
+    def test_memory_starts_empty_and_can_be_saved_listed_and_deleted(self):
+        self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
+        created = self.client.post(
+            "/api/memory", json={"content": "Gunakan bahasa Indonesia"},
+            headers=self.same_origin,
+        )
+        self.assertEqual(created.status_code, 201)
+        entry = created.get_json()["entry"]
+        self.assertEqual(entry["content"], "Gunakan bahasa Indonesia")
+        listing = self.client.get("/api/memory")
+        self.assertEqual(listing.get_json()["count"], 1)
+        deleted = self.client.delete(
+            f"/api/memory/{entry['id']}", headers=self.same_origin,
+        )
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
+
+    def test_memory_rejects_cross_origin_mutations(self):
+        response = self.client.post(
+            "/api/memory", json={"content": "Nope"},
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
+
+    def test_memory_rejects_missing_origin_and_invalid_content(self):
+        missing = self.client.post("/api/memory", json={"content": "No origin"})
+        self.assertEqual(missing.status_code, 403)
+        empty = self.client.post(
+            "/api/memory", json={"content": " "}, headers=self.same_origin,
+        )
+        self.assertEqual(empty.status_code, 400)
+        long = self.client.post(
+            "/api/memory", json={"content": "x" * 2001}, headers=self.same_origin,
+        )
+        self.assertEqual(long.status_code, 413)
 
     def test_chat_rejects_invalid_or_empty_payload(self):
         self.assertEqual(self.client.post("/api/chat").status_code, 400)
@@ -60,10 +103,7 @@ class TestV2Application(unittest.TestCase):
     def test_chat_fails_closed_without_provider(self):
         response = self.client.post("/api/chat", json={"message": "Halo"})
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(
-            response.get_json()["error"]["code"],
-            "provider_not_configured",
-        )
+        self.assertEqual(response.get_json()["error"]["code"], "provider_not_configured")
 
     def test_api_status_reports_configured_provider(self):
         configured_app = create_app(ConfigWithGroq)
@@ -87,10 +127,7 @@ class TestV2Application(unittest.TestCase):
     def test_chat_hides_upstream_failures(self):
         configured_app = create_app(ConfigWithGroq)
         with patch("grok_v2.chat_service.urlopen", side_effect=TimeoutError):
-            response = configured_app.test_client().post(
-                "/api/chat",
-                json={"message": "Halo"},
-            )
+            response = configured_app.test_client().post("/api/chat", json={"message": "Halo"})
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["error"]["code"], "provider_error")
         self.assertNotIn("test-key", response.get_data(as_text=True))
