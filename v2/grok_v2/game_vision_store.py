@@ -73,7 +73,9 @@ class ScreenshotStore:
             return []
         with self.metadata_path.open("r", encoding="utf-8") as handle:
             records = json.load(handle)
-        if not isinstance(records, list):
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict) for record in records
+        ):
             raise ValueError("Invalid screenshot metadata")
         return records
 
