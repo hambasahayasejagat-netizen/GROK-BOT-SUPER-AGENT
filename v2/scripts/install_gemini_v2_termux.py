@@ -16,6 +16,7 @@ FILES = (
     "v2/grok_v2/vision_service.py",
     "v2/scripts/configure_gemini_termux.sh",
     "v2/scripts/configure_gemini_and_report.sh",
+    "v2/tests/test_gemini_provider.py",
 )
 API = "https://api.github.com"
 
