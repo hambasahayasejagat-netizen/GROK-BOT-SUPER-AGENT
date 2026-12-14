@@ -53,6 +53,7 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.get_json()["chat"], "not_configured")
         self.assertEqual(response.get_json()["memory"], "ready")
         self.assertEqual(response.get_json()["tasks"], "ready")
+        self.assertEqual(response.get_json()["agent"], "planning_only")
 
     def test_memory_starts_empty_and_can_be_saved_listed_and_deleted(self):
         self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
