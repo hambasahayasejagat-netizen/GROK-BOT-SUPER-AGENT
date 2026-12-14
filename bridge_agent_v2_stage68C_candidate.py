@@ -968,7 +968,7 @@ def _monitor_loop():
                                     "DITOLAK: JSON perintah tidak valid"
                                 )
                             else:
-                                if action == "apply_update":
+                                if action in ("apply_update", "apply_update_from_github"):
                                     result = handle(payload, {
                                         "ledger_path": ledger_path,
                                         "comment_id": cid,
