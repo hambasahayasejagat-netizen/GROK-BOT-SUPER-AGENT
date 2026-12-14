@@ -27,28 +27,33 @@ if [[ -f "$CONFIG_PATH" ]]; then
   BEFORE_MTIME="$(stat -c %Y "$CONFIG_PATH" 2>/dev/null || printf 0)"
 fi
 
-printf 'Konfigurasi provider V2. API key dimasukkan tersembunyi.\n'
-# Keep the child's stdin/stdout/stderr attached directly to the interactive TTY.
-# Avoid piping interactive getpass/input through tee, which can cause exit 120.
-bash "$CONFIG_SCRIPT"
-CONFIG_RC=$?
-
 RESULT="FAILED"
+CONFIG_RC=0
 if PYTHONPATH="$PYTHONPATH_VALUE" python -c 'from grok_v2.provider_config import load_provider_settings; s=load_provider_settings(); raise SystemExit(0 if s.get("groq_api_key") else 1)' >/dev/null 2>&1; then
-  AFTER_MTIME="$(stat -c %Y "$CONFIG_PATH" 2>/dev/null || printf 0)"
-  if [[ "$CONFIG_RC" -eq 0 ]]; then
-    RESULT="SUCCESS"
-  elif [[ "$CONFIG_RC" -eq 120 && "$AFTER_MTIME" -gt "$BEFORE_MTIME" ]]; then
-    RESULT="SAVED_EXIT_WARNING"
+  # A prior attempt may have saved the config even if Python exited with 120.
+  # Do not prompt again or overwrite a valid existing key.
+  RESULT="ALREADY_CONFIGURED"
+else
+  printf 'Konfigurasi provider V2. API key dimasukkan tersembunyi.\n'
+  # Keep the child's stdin/stdout/stderr attached directly to the interactive TTY.
+  # Avoid piping interactive getpass/input through tee, which can cause exit 120.
+  bash "$CONFIG_SCRIPT"
+  CONFIG_RC=$?
+
+  if PYTHONPATH="$PYTHONPATH_VALUE" python -c 'from grok_v2.provider_config import load_provider_settings; s=load_provider_settings(); raise SystemExit(0 if s.get("groq_api_key") else 1)' >/dev/null 2>&1; then
+    AFTER_MTIME="$(stat -c %Y "$CONFIG_PATH" 2>/dev/null || printf 0)"
+    if [[ "$CONFIG_RC" -eq 0 ]]; then
+      RESULT="SUCCESS"
+    elif [[ "$CONFIG_RC" -eq 120 && "$AFTER_MTIME" -gt "$BEFORE_MTIME" ]]; then
+      RESULT="SAVED_EXIT_WARNING"
+    else
+      RESULT="VERIFIED_CONFIG_WITH_EXIT_WARNING"
+    fi
   elif [[ "$CONFIG_RC" -eq 130 ]]; then
-    RESULT="CANCELLED_WITH_EXISTING_CONFIG"
-  else
-    RESULT="VERIFIED_CONFIG_WITH_EXIT_WARNING"
+    RESULT="CANCELLED"
+  elif [[ "$CONFIG_RC" -eq 0 ]]; then
+    RESULT="FAILED_VERIFICATION"
   fi
-elif [[ "$CONFIG_RC" -eq 130 ]]; then
-  RESULT="CANCELLED"
-elif [[ "$CONFIG_RC" -eq 0 ]]; then
-  RESULT="FAILED_VERIFICATION"
 fi
 
 export RESULT CONFIG_RC
