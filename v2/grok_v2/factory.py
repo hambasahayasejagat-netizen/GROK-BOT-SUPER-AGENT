@@ -13,6 +13,12 @@ from .chat_service import (
 from .config import Config
 from .agent_core import AgentCore
 from .game_vision_store import ScreenshotStore
+from .vision_service import (
+    VisionProviderError,
+    VisionProviderNotConfigured,
+    analyze_screenshot,
+    is_vision_configured,
+)
 from .memory_store import MemoryStore
 from .task_store import TaskStore
 
@@ -73,7 +79,7 @@ def create_app(config_object=Config):
             "memory": "ready",
             "tasks": "ready",
             "agent": "planning_only",
-            "game_vision": "capture_ready",
+            "game_vision": "analysis_ready" if is_vision_configured() else "capture_ready",
         })
 
     @app.route("/api/memory", methods=["GET", "POST"])
@@ -322,6 +328,41 @@ def create_app(config_object=Config):
                 "message": "Screenshot tidak dapat disimpan saat ini.",
             }}), 500
         return jsonify({"screenshot": item}), 201
+
+    @app.post("/api/game-vision/analyze/<item_id>")
+    def analyze_game_vision_screenshot(item_id):
+        if not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+        try:
+            selected = screenshot_store().get_path(item_id)
+        except (OSError, ValueError):
+            app.logger.exception("V2 screenshot could not be located")
+            return jsonify({"error": {
+                "code": "screenshots_unavailable",
+                "message": "Screenshot tidak dapat dibaca.",
+            }}), 500
+        if selected is None:
+            return jsonify({"error": {
+                "code": "screenshot_not_found",
+                "message": "Screenshot tidak ditemukan.",
+            }}), 404
+        try:
+            analysis = analyze_screenshot(*selected)
+        except VisionProviderNotConfigured:
+            return jsonify({"error": {
+                "code": "vision_provider_not_configured",
+                "message": "Model Vision V2 belum dikonfigurasi.",
+            }}), 503
+        except VisionProviderError:
+            app.logger.warning("V2 screenshot analysis failed")
+            return jsonify({"error": {
+                "code": "vision_provider_error",
+                "message": "Analisis gambar gagal. Coba lagi nanti.",
+            }}), 502
+        return jsonify({"analysis": analysis, "execution_enabled": False})
 
     @app.delete("/api/game-vision/screenshots/<item_id>")
     def delete_game_vision_screenshot(item_id):
