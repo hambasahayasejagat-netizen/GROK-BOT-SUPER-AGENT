@@ -19,7 +19,7 @@
         <a class="nav-link active" href="#chat" aria-current="page"><span>✳</span> Chat</a>
         <a class="nav-link" href="#memory"><span>◷</span> Memori</a>
         <a class="nav-link" href="#tasks"><span>▤</span> Tugas</a>
-        <a class="nav-link disabled" href="#agent" aria-disabled="true"><span>⌘</span> Agent Core <small>segera</small></a>
+        <a class="nav-link" href="#agent"><span>⌘</span> Agent Core</a>
         <a class="nav-link disabled" href="#vision" aria-disabled="true"><span>▧</span> Game Vision <small>segera</small></a>
       </nav>
       <div class="sidebar-bottom">
@@ -67,6 +67,12 @@
         </form>
         <div class="task-list-heading"><strong>Daftar tugas</strong><span id="task-count">Memuat…</span></div>
         <div id="task-list" class="task-list" aria-live="polite"><p class="task-empty">Memuat tugas…</p></div>
+      </section>
+      <section class="agent-section" id="agent" aria-label="Agent Core">
+        <div class="agent-title"><div><span class="eyebrow">SAFE AUTOMATION</span><h2>Agent Core</h2><p>Susun rencana kerja. Pada tahap ini Agent Core hanya membuat rencana dan tidak menjalankan tindakan.</p></div><span class="panel-chip">PLANNING ONLY</span></div>
+        <form id="agent-form" class="agent-form"><label class="sr-only" for="agent-request">Permintaan untuk Agent Core</label><textarea id="agent-request" rows="3" maxlength="1000" placeholder="Contoh: Buat tugas untuk memeriksa Game Vision besok…" required></textarea><button id="agent-submit" type="submit">Buat rencana</button></form>
+        <div id="agent-result" class="agent-result" aria-live="polite"><p class="agent-empty">Belum ada rencana. Masukkan permintaan untuk memulai.</p></div>
+        <p class="agent-safety">Eksekusi dinonaktifkan. Tidak ada perintah shell, perubahan data, atau kendali game yang dijalankan.</p>
       </section>
       <footer class="footer">GROK BOT SUPER AGENT V2 <span>•</span> Pengembangan terisolasi</footer>
     </main>
