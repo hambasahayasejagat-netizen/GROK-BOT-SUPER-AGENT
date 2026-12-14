@@ -409,6 +409,15 @@ def create_app(config_object=Config):
 
     @app.post("/api/chat")
     def chat():
+        # Browser-originated chat requests may incur external provider costs.
+        # Keep command-line clients working when they omit the Origin header.
+        origin = request.headers.get("Origin")
+        if origin and not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
             return jsonify({"error": {
