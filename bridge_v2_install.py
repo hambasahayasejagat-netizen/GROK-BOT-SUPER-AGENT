@@ -473,7 +473,9 @@ def prepare_v2_environment(root: Path, provision_result: str) -> str:
         return f"V2_ENV_SETUP: FAIL ({type(exc).__name__})"
 
 
-def run_v2_runtime_check(root: Path) -> str:
+def run_v2_runtime_check(root: Path, provision_result: str) -> str:
+    if "V2_PROVISION_STATUS: SUCCESS" not in provision_result:
+        return "V2_RUNTIME_RESULT: NOT_RUN (existing V2 tree preserved and not executed)"
     try:
         from bridge_runtime_diagnostic import v2_runtime_preflight
         return v2_runtime_preflight(
@@ -552,7 +554,7 @@ def main() -> int:
         from bridge_v2_provision import provision_v2
         v2_provision_result = provision_v2(root)
         v2_env_result = prepare_v2_environment(root, v2_provision_result)
-        v2_runtime_result = run_v2_runtime_check(root)
+        v2_runtime_result = run_v2_runtime_check(root, v2_provision_result)
 
         for target in SOURCES.values():
             subprocess.run(
