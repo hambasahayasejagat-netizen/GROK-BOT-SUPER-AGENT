@@ -33,7 +33,7 @@ def analyze_screenshot(image_path,image_format):
     provider=current_app.config["CHAT_PROVIDER"]
     if provider=="gemini":
         payload={"contents":[{"role":"user","parts":[{"text":prompt},
-                 {"inline_data":{"mime_type":mime,"data":base64.b64encode(data).decode("ascii")}}]}],
+                 {"inlineData":{"mimeType":mime,"data":base64.b64encode(data).decode("ascii")}}]}],
                  "generationConfig":{"temperature":0.2,"maxOutputTokens":900}}
         url=GEMINI_VISION_URL.format(model=current_app.config["GEMINI_MODEL"])
         headers={"x-goog-api-key":current_app.config["GEMINI_API_KEY"],"Content-Type":"application/json"}
