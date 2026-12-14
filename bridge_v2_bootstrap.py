@@ -137,7 +137,8 @@ def main() -> int:
         for line in (result.stdout + "\n" + result.stderr).splitlines():
             if line.startswith((
                 "INSTALL_STATUS:", "V2_PROVISION_STATUS:", "V2_SOURCE_REF:",
-                "V2_FILES_INSTALLED:", "V2_ENV_SETUP:", "V2_RUNTIME_RESULT:",\n                "V2_HEALTH:", "BRIDGE_V2_PID:", "BACKUP_DIR:", "BOOT_SCRIPT:",
+                "V2_FILES_INSTALLED:", "V2_ENV_SETUP:", "V2_RUNTIME_RESULT:",
+                "V2_HEALTH:", "BRIDGE_V2_PID:", "BACKUP_DIR:", "BOOT_SCRIPT:",
             )):
                 selected.append(line[:500])
         bridge_ok = result.returncode == 0 and any(
