@@ -333,6 +333,12 @@ class TestV2Application(unittest.TestCase):
         image_url = payload["messages"][1]["content"][1]["image_url"]["url"]
         self.assertTrue(image_url.startswith("data:image/png;base64,"))
 
+    def test_upload_request_size_limit_is_enabled(self):
+        self.assertEqual(
+            self.app.config["MAX_CONTENT_LENGTH"],
+            8 * 1024 * 1024 + 64 * 1024,
+        )
+
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
         self.assertEqual(response.status_code, 404)
