@@ -498,5 +498,13 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.handle_calls, [])
         self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
+    def test_comment_from_non_owner_is_ignored_and_cursor_advances(self):
+        self.comments[0]["user"] = {"login": "other-user", "id": 999999}
+        self.run_monitor()
+        self.assertIsNone(self.ledger.get(self.ledger_path, 12345))
+        self.assertEqual(self.handle_calls, [])
+        self.assertEqual(self.http.post_calls, 0)
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
+
 if __name__ == "__main__":
     unittest.main()
