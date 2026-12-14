@@ -124,6 +124,13 @@ class TestV2Application(unittest.TestCase):
         response = configured_app.test_client().get("/api/status")
         self.assertEqual(response.get_json()["chat"], "ready")
 
+    def test_api_status_never_exposes_provider_credentials(self):
+        configured_app = create_app(ConfigWithGroq)
+        response = configured_app.test_client().get("/api/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("test-key-not-a-real-secret", response.get_data(as_text=True))
+        self.assertNotIn("GROQ_API_KEY", response.get_data(as_text=True))
+
     def test_chat_uses_configured_groq_provider(self):
         configured_app = create_app(ConfigWithGroq)
         configured_client = configured_app.test_client()
