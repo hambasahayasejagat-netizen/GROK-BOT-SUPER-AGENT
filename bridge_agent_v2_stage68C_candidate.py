@@ -694,7 +694,7 @@ def classify_result(action, result):
             return "NEEDS_REVIEW"
         return "SUCCEEDED" if code == 0 else "NEEDS_REVIEW"
 
-    if action == "apply_update":
+    if action in ("apply_update", "apply_update_from_github"):
         results = [line for line in lines if line.startswith("HASIL: ")]
         if len(results) != 1:
             return "NEEDS_REVIEW"
