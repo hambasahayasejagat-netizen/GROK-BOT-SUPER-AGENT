@@ -102,15 +102,15 @@ def v2_runtime_preflight(task_id, root=None):
     missing = [str(p.relative_to(root)) for p in required if not p.is_file()]
     if missing:
         return (
-            f"ID: {task_id}\\nV2_SOURCE: MISSING\\n"
-            f"MISSING_FILES: {', '.join(missing)}\\nV2_RUNTIME_RESULT: NOT_RUN"
+            f"ID: {task_id}\nV2_SOURCE: MISSING\n"
+            f"MISSING_FILES: {', '.join(missing)}\nV2_RUNTIME_RESULT: NOT_RUN"
         )
 
     try:
         with socket.create_connection(("127.0.0.1", 5001), timeout=0.25):
             return (
-                f"ID: {task_id}\\nV2_SOURCE: PRESENT\\n"
-                "V2_PORT: 5001 ALREADY_IN_USE\\n"
+                f"ID: {task_id}\nV2_SOURCE: PRESENT\n"
+                "V2_PORT: 5001 ALREADY_IN_USE\n"
                 "V2_RUNTIME_RESULT: NOT_RUN (existing service preserved)"
             )
     except OSError:
@@ -119,8 +119,8 @@ def v2_runtime_preflight(task_id, root=None):
     interpreter = app_dir / ".venv" / "bin" / "python"
     if not interpreter.is_file():
         return (
-            f"ID: {task_id}\\nV2_SOURCE: PRESENT\\n"
-            "V2_VENV: MISSING (jalankan launcher V2 terlebih dahulu)\\n"
+            f"ID: {task_id}\nV2_SOURCE: PRESENT\n"
+            "V2_VENV: MISSING (jalankan launcher V2 terlebih dahulu)\n"
             "V2_RUNTIME_RESULT: NOT_RUN"
         )
 
@@ -179,8 +179,8 @@ def v2_runtime_preflight(task_id, root=None):
                 process.wait(timeout=2)
 
     return (
-        f"ID: {task_id}\\nV2_SOURCE: PRESENT\\n"
-        f"V2_PYTHON: {interpreter}\\nV2_HEALTH: {detail}\\n"
-        "V2_PROCESS_CLEANUP: PASS (diagnostic child only)\\n"
+        f"ID: {task_id}\nV2_SOURCE: PRESENT\n"
+        f"V2_PYTHON: {interpreter}\nV2_HEALTH: {detail}\n"
+        "V2_PROCESS_CLEANUP: PASS (diagnostic child only)\n"
         f"V2_RUNTIME_RESULT: {'PASS' if healthy else 'FAIL'}"
     )
