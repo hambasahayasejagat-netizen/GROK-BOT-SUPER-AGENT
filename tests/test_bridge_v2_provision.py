@@ -17,9 +17,9 @@ class V2ProvisionerTests(unittest.TestCase):
             sentinel.write_text("keep", encoding="utf-8")
             with patch.object(provisioner, "_token") as token:
                 result = provisioner.provision_v2(root)
-        self.assertIn("SKIPPED_EXISTING", result)
-        self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
-        token.assert_not_called()
+            self.assertIn("SKIPPED_EXISTING", result)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+            token.assert_not_called()
 
     def test_installs_exact_allowlisted_files_when_v2_is_absent(self):
         with tempfile.TemporaryDirectory() as directory:
