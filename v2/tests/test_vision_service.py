@@ -6,6 +6,7 @@ from unittest.mock import patch
 from flask import Flask
 
 from grok_v2.vision_service import (
+    MAX_RESPONSE_BYTES,
     VisionProviderError,
     analyze_screenshot,
 )
@@ -42,6 +43,13 @@ class TestVisionService(unittest.TestCase):
         ):
             with self.assertRaises(VisionProviderError):
                 analyze_screenshot("image.png", "png")
+
+    def test_rejects_oversized_provider_response(self):
+        response = io.BytesIO(b"x" * (MAX_RESPONSE_BYTES + 1))
+        with patch("grok_v2.vision_service.Path.read_bytes", return_value=b"png-data"):
+            with patch("grok_v2.vision_service.urlopen", return_value=response):
+                with self.assertRaises(VisionProviderError):
+                    analyze_screenshot("image.png", "png")
 
     def test_rejects_malformed_provider_response(self):
         response = io.BytesIO(json.dumps({"choices": []}).encode("utf-8"))
