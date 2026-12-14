@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPOSITORY = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
-BOOTSTRAP_REF = "fd67e0e7397552755ba9ddfd2f8efc4ada11d3d2"
+BOOTSTRAP_REF = "770cb3a3011be4181342d5e047b481c0fffcfab6"
 INSTALLER_PATH = "bridge_v2_install.py"
 
 
