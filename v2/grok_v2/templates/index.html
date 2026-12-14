@@ -18,7 +18,7 @@
       <nav class="nav">
         <a class="nav-link active" href="#chat" aria-current="page"><span>✳</span> Chat</a>
         <a class="nav-link" href="#memory"><span>◷</span> Memori</a>
-        <a class="nav-link disabled" href="#tasks" aria-disabled="true"><span>▤</span> Tugas <small>segera</small></a>
+        <a class="nav-link" href="#tasks"><span>▤</span> Tugas</a>
         <a class="nav-link disabled" href="#agent" aria-disabled="true"><span>⌘</span> Agent Core <small>segera</small></a>
         <a class="nav-link disabled" href="#vision" aria-disabled="true"><span>▧</span> Game Vision <small>segera</small></a>
       </nav>
@@ -56,6 +56,17 @@
         <div class="memory-list-heading"><strong>Catatan tersimpan</strong><span id="memory-count">Memuat…</span></div>
         <div id="memory-list" class="memory-list" aria-live="polite"><p class="memory-empty">Memuat memori…</p></div>
         <p class="memory-footnote">Maksimal 500 catatan, 2.000 karakter per catatan. Tidak mengambil data dari aplikasi lama.</p>
+      </section>
+      <section class="tasks-section" id="tasks" aria-label="Manajemen tugas">
+        <div class="tasks-title"><div><span class="eyebrow">PERSONAL WORKFLOW</span><h2>Manajemen Tugas</h2><p>Buat dan kelola tugas V2. Daftar ini tidak mengambil tugas dari aplikasi lama.</p></div><span class="panel-chip">LOCAL</span></div>
+        <form id="task-form" class="task-form">
+          <label for="task-title">Judul tugas</label><input id="task-title" maxlength="160" placeholder="Contoh: Periksa modul Agent Core" required>
+          <label for="task-description">Catatan (opsional)</label><textarea id="task-description" rows="2" maxlength="2000" placeholder="Detail tugas…"></textarea>
+          <div class="task-fields"><div><label for="task-priority">Prioritas</label><select id="task-priority"><option value="low">Rendah</option><option value="medium" selected>Sedang</option><option value="high">Tinggi</option></select></div><div><label for="task-due">Tenggat (opsional)</label><input id="task-due" type="date"></div></div>
+          <button id="task-save" type="submit">Tambah tugas</button>
+        </form>
+        <div class="task-list-heading"><strong>Daftar tugas</strong><span id="task-count">Memuat…</span></div>
+        <div id="task-list" class="task-list" aria-live="polite"><p class="task-empty">Memuat tugas…</p></div>
       </section>
       <footer class="footer">GROK BOT SUPER AGENT V2 <span>•</span> Pengembangan terisolasi</footer>
     </main>
