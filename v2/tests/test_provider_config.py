@@ -27,10 +27,7 @@ class TestProviderConfig(unittest.TestCase):
         )
         self.assertEqual(saved_path, self.path)
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
-        self.assertEqual(
-            stat.S_IMODE(self.path.parent.stat().st_mode),
-            0o700,
-        )
+        self.assertEqual(stat.S_IMODE(self.path.parent.stat().st_mode), 0o700)
         self.assertEqual(
             load_provider_settings(self.path),
             {
@@ -45,6 +42,21 @@ class TestProviderConfig(unittest.TestCase):
         save_provider_settings("test-key", path=self.path)
         os.chmod(self.path, 0o644)
         self.assertEqual(load_provider_settings(self.path), {})
+
+    def test_insecure_directory_permissions_fail_closed(self):
+        save_provider_settings("test-key", path=self.path)
+        os.chmod(self.path.parent, 0o755)
+        self.assertEqual(load_provider_settings(self.path), {})
+
+    def test_symlinked_config_file_is_rejected(self):
+        self.path.parent.mkdir(parents=True)
+        target = Path(self.temp_dir.name) / "target.json"
+        target.write_text('{"chat_provider":"groq","groq_api_key":"test-key"}')
+        os.chmod(target, 0o600)
+        self.path.symlink_to(target)
+        self.assertEqual(load_provider_settings(self.path), {})
+        with self.assertRaises(ValueError):
+            save_provider_settings("replacement-key", path=self.path)
 
     def test_invalid_or_incomplete_config_fails_closed(self):
         self.path.parent.mkdir(parents=True)
