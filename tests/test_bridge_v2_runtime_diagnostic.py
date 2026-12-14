@@ -14,6 +14,9 @@ def make_v2_tree(root):
     for name in ("__init__.py", "__main__.py", "factory.py"):
         (package / name).write_text("# test fixture\\n", encoding="utf-8")
     (app / "pyproject.toml").write_text("[project]\\nname='fixture'\\n", encoding="utf-8")
+    interpreter = app / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.write_text("# test interpreter\\n", encoding="utf-8")
     return app
 
 
@@ -35,6 +38,17 @@ class V2RuntimeDiagnosticTests(unittest.TestCase):
             result = v2_runtime_preflight("port-busy", root)
         self.assertIn("V2_PORT: 5001 ALREADY_IN_USE", result)
         self.assertIn("existing service preserved", result)
+        popen.assert_not_called()
+
+    def test_missing_venv_does_not_fall_back_to_system_python(self):
+        with tempfile.TemporaryDirectory() as root:
+            app = make_v2_tree(root)
+            (app / ".venv" / "bin" / "python").unlink()
+            with patch("socket.create_connection", side_effect=OSError("closed")):
+                with patch("subprocess.Popen") as popen:
+                    result = v2_runtime_preflight("missing-venv", root)
+        self.assertIn("V2_VENV: MISSING", result)
+        self.assertIn("V2_RUNTIME_RESULT: NOT_RUN", result)
         popen.assert_not_called()
 
     @patch("time.sleep")
