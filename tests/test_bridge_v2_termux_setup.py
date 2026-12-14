@@ -89,12 +89,23 @@ class V2TermuxSetupTests(unittest.TestCase):
                 )
             self.assertEqual(result, "V2_ENV_SETUP: FAIL (CalledProcessError)")
 
+    def test_runtime_check_never_executes_preexisting_v2_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "v2").mkdir()
+            with patch("bridge_runtime_diagnostic.v2_runtime_preflight") as diagnostic:
+                result = installer.run_v2_runtime_check(
+                    root, "V2_PROVISION_STATUS: SKIPPED_EXISTING"
+                )
+            self.assertIn("NOT_RUN", result)
+            diagnostic.assert_not_called()
+
     def test_runtime_check_delegates_to_fixed_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with patch("bridge_runtime_diagnostic.v2_runtime_preflight",
                        return_value="V2_RUNTIME_RESULT: PASS") as diagnostic:
-                result = installer.run_v2_runtime_check(root)
+                result = installer.run_v2_runtime_check(root, "V2_PROVISION_STATUS: SUCCESS")
             self.assertEqual(result, "V2_RUNTIME_RESULT: PASS")
             diagnostic.assert_called_once()
             self.assertEqual(diagnostic.call_args.args[1], root)
