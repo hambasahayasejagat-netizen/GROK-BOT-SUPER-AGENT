@@ -304,6 +304,34 @@
         const meta = document.createElement("small");
         meta.textContent = (shot.size_bytes / (1024 * 1024)).toFixed(2) + " MB · " + new Date(shot.created_at).toLocaleString();
         details.append(name, meta);
+        const actions = document.createElement("div");
+        actions.className = "vision-actions";
+        const analyze = document.createElement("button");
+        analyze.type = "button";
+        analyze.className = "vision-analyze";
+        analyze.textContent = "Analisis";
+        analyze.addEventListener("click", async () => {
+          analyze.disabled = true;
+          try {
+            const response = await fetch("/api/game-vision/analyze/" + encodeURIComponent(shot.id), {method: "POST"});
+            const result = await response.json();
+            const output = document.createElement("p");
+            output.className = "vision-analysis";
+            output.textContent = response.ok
+              ? result.analysis
+              : (result.error?.message || "Analisis belum tersedia.");
+            const previous = card.querySelector(".vision-analysis");
+            if (previous) previous.remove();
+            card.appendChild(output);
+          } catch (_) {
+            const output = document.createElement("p");
+            output.className = "vision-analysis";
+            output.textContent = "Tidak dapat menghubungi layanan analisis.";
+            card.appendChild(output);
+          } finally {
+            analyze.disabled = false;
+          }
+        });
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "vision-delete";
@@ -313,7 +341,8 @@
           const deleted = await fetch("/api/game-vision/screenshots/" + encodeURIComponent(shot.id), {method: "DELETE"});
           if (deleted.ok) loadScreenshots();
         });
-        card.append(details, remove);
+        actions.append(analyze, remove);
+        card.append(details, actions);
         visionList.appendChild(card);
       });
     } catch (_) {
