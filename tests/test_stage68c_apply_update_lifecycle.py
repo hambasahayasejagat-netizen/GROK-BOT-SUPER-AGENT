@@ -35,6 +35,7 @@ def load_handle(root):
         "bridge_update": bridge_update,
         "bridge_approval": bridge_approval,
         "bridge_task_ledger": bridge_task_ledger,
+        "TRUSTED_GITHUB_USER_ID": 366860106,
     }
     exec(compile(module, str(AGENT_PATH), "exec"), namespace)
     return namespace["handle"]
@@ -113,6 +114,22 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
         self.assertEqual(record["phase"], "PREPARED")
         self.assertEqual(record["update"]["old_sha256"], self.old_hash)
         self.assertEqual(record["update"]["new_sha256"], self.new_hash)
+        self.assertEqual(self.target.read_bytes(), self.old_data)
+
+    def test_verified_repository_owner_uses_standing_project_authorization(self):
+        context = dict(self.context, author_id=366860106)
+        result = self.handle(self.payload, context)
+        record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
+        self.assertIn("HASIL:", result)
+        self.assertEqual(record["phase"], "UPDATE_APPLIED")
+        self.assertEqual(self.target.read_bytes(), self.new_data)
+
+    def test_untrusted_author_cannot_use_standing_project_authorization(self):
+        context = dict(self.context, author_id=366860107)
+        result = self.handle(self.payload, context)
+        record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
+        self.assertIn("otorisasi pemilik repo tidak valid", result)
+        self.assertEqual(record["phase"], "PREPARED")
         self.assertEqual(self.target.read_bytes(), self.old_data)
 
     def test_update_failure_after_consumption_never_marks_update_applied(self):
