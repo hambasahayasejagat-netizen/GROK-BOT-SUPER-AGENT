@@ -118,6 +118,17 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error"]["code"], "empty_message")
 
+    def test_chat_rejects_cross_origin_before_provider_call(self):
+        configured_app = create_app(ConfigWithGroq)
+        with patch("grok_v2.chat_service.urlopen") as mocked:
+            response = configured_app.test_client().post(
+                "/api/chat", json={"message": "Halo"},
+                headers={"Origin": "https://attacker.example"},
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.get_json()["error"]["code"], "origin_rejected")
+        mocked.assert_not_called()
+
     def test_chat_rejects_oversized_message(self):
         response = self.client.post("/api/chat", json={"message": "x" * 4001})
         self.assertEqual(response.status_code, 413)
@@ -430,6 +441,34 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(
             self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
+        )
+
+    def test_game_vision_analysis_and_delete_reject_cross_origin(self):
+        uploaded = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(make_png()), "shot.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        item_id = uploaded.get_json()["screenshot"]["id"]
+
+        with patch("grok_v2.factory.analyze_screenshot") as mocked:
+            analyzed = self.client.post(
+                f"/api/game-vision/analyze/{item_id}",
+                headers={"Origin": "https://attacker.example"},
+            )
+        self.assertEqual(analyzed.status_code, 403)
+        self.assertEqual(analyzed.get_json()["error"]["code"], "origin_rejected")
+        mocked.assert_not_called()
+
+        deleted = self.client.delete(
+            f"/api/game-vision/screenshots/{item_id}",
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(deleted.status_code, 403)
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 1,
         )
 
     def test_game_vision_analysis_requires_separate_vision_model(self):
