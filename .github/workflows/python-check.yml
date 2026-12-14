@@ -63,3 +63,4 @@ jobs:
           python -m pip install --force-reinstall --no-deps "Pillow==12.2.0"
           python -m unittest discover -s tests -p "test_game_vision_service.py" -v
           python -m unittest discover -s tests -p "test_game_vision_routes.py" -v
+          python -m unittest discover -s tests -p "test_bridge_runtime_diagnostic.py" -v
