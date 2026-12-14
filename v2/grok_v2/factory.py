@@ -26,7 +26,8 @@ from .task_store import TaskStore
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
-    app.config.setdefault("MAX_CONTENT_LENGTH", 8 * 1024 * 1024 + 64 * 1024)
+    if app.config.get("MAX_CONTENT_LENGTH") is None:
+        app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024 + 64 * 1024
     agent_core = AgentCore()
     data_dir = Path.home() / ".grok-bot-super-agent-v2"
     app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
@@ -60,6 +61,13 @@ def create_app(config_object=Config):
     def same_origin_request():
         origin = request.headers.get("Origin", "").rstrip("/")
         return bool(origin) and origin == request.host_url.rstrip("/")
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return jsonify({"error": {
+            "code": "request_too_large",
+            "message": "Ukuran permintaan melebihi batas yang diizinkan.",
+        }}), 413
 
     @app.get("/")
     def dashboard():
