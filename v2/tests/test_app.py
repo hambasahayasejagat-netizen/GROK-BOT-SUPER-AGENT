@@ -171,6 +171,23 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(invalid_date.status_code, 400)
         self.assertEqual(self.client.get("/api/tasks").get_json()["count"], 0)
 
+    def test_task_update_rejects_invalid_status_and_priority_types(self):
+        created = self.client.post(
+            "/api/tasks", json={"title": "Validate update"},
+            headers=self.same_origin,
+        )
+        task_id = created.get_json()["task"]["id"]
+        invalid_status = self.client.patch(
+            f"/api/tasks/{task_id}", json={"status": []},
+            headers=self.same_origin,
+        )
+        self.assertEqual(invalid_status.status_code, 400)
+        invalid_priority = self.client.patch(
+            f"/api/tasks/{task_id}", json={"priority": []},
+            headers=self.same_origin,
+        )
+        self.assertEqual(invalid_priority.status_code, 400)
+
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
         self.assertEqual(response.status_code, 404)
