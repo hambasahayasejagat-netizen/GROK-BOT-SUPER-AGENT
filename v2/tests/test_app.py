@@ -30,6 +30,7 @@ class TestV2Application(unittest.TestCase):
         self.app = create_app(ConfigWithoutProvider)
         self.app.config["MEMORY_FILE"] = str(Path(self.temp_dir.name) / "memory.json")
         self.app.config["TASKS_FILE"] = str(Path(self.temp_dir.name) / "tasks.json")
+        self.app.config["SCREENSHOTS_DIR"] = str(Path(self.temp_dir.name) / "screenshots")
         self.client = self.app.test_client()
         self.same_origin = {"Origin": "http://localhost"}
 
@@ -54,6 +55,7 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.get_json()["memory"], "ready")
         self.assertEqual(response.get_json()["tasks"], "ready")
         self.assertEqual(response.get_json()["agent"], "planning_only")
+        self.assertEqual(response.get_json()["game_vision"], "capture_ready")
 
     def test_memory_starts_empty_and_can_be_saved_listed_and_deleted(self):
         self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
@@ -224,6 +226,50 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(
             self.client.post("/api/agent/plan", json={"request": "x" * 1001}).status_code,
             400,
+        )
+
+    def test_game_vision_screenshot_upload_list_and_delete(self):
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
+        )
+        created = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(created.status_code, 201)
+        item = created.get_json()["screenshot"]
+        self.assertEqual(item["format"], "png")
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 1,
+        )
+        deleted = self.client.delete(
+            f"/api/game-vision/screenshots/{item['id']}",
+            headers=self.same_origin,
+        )
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
+        )
+
+    def test_game_vision_rejects_cross_origin_and_non_image_upload(self):
+        blocked = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(b"not an image"), "bad.png")},
+            headers={"Origin": "https://attacker.example"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        invalid = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(b"not an image"), "bad.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
         )
 
     def test_unknown_route_is_not_found(self):
