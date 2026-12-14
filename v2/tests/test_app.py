@@ -305,6 +305,7 @@ class TestV2Application(unittest.TestCase):
             Path(self.temp_dir.name) / "vision-enabled"
         )
         client = configured_app.test_client()
+        self.assertEqual(client.get("/api/status").get_json()["game_vision"], "analysis_ready")
         uploaded = client.post(
             "/api/game-vision/screenshots",
             data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
