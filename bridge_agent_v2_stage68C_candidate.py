@@ -528,6 +528,33 @@ def classify_result(action, result):
         diagnostic_complete = "DIAGNOSTIC: COMPLETE" in lines
         runtime_passed = "RUNTIME_RESULT: PASS" in lines
         return "SUCCEEDED" if diagnostic_complete and runtime_passed else "NEEDS_REVIEW"
+    if action == "v2_runtime_preflight":
+        runtime_lines = [
+            line for line in lines
+            if line.startswith("V2_RUNTIME_RESULT:")
+        ]
+        health_lines = [
+            line for line in lines
+            if line.startswith("V2_HEALTH:")
+        ]
+        source_present = "V2_SOURCE: PRESENT" in lines
+        runtime_passed = (
+            len(runtime_lines) == 1
+            and runtime_lines[0].startswith("V2_RUNTIME_RESULT: PASS")
+        )
+        health_passed = (
+            len(health_lines) == 1
+            and health_lines[0].startswith("V2_HEALTH: PASS")
+        )
+        cleanup_safe = (
+            "V2_PROCESS_CLEANUP: PASS (diagnostic child only)" in lines
+            or "V2_RUNTIME_RESULT: PASS (existing service preserved)" in lines
+        )
+        return (
+            "SUCCEEDED"
+            if source_present and runtime_passed and health_passed and cleanup_safe
+            else "NEEDS_REVIEW"
+        )
 
     if action == "read_file":
         if "FILE: tidak ditemukan" in lines:
@@ -812,14 +839,14 @@ def _monitor_loop():
                         ):
                             task_id = raw_id
                         if isinstance(raw_action, str) and re.fullmatch(
-                            r"[a-z_]{1,64}", raw_action
+                            r"[a-z0-9_]{1,64}", raw_action
                         ):
                             action = raw_action
                         if not (
                             isinstance(raw_id, str)
                             and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", raw_id)
                             and isinstance(raw_action, str)
-                            and re.fullmatch(r"[a-z_]{1,64}", raw_action)
+                            and re.fullmatch(r"[a-z0-9_]{1,64}", raw_action)
                         ):
                             # Reject malformed identifiers before calling any handler.
                             payload = None
