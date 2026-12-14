@@ -26,10 +26,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install package
         run: python -m pip install -e .
       - name: Check Termux launcher syntax
         run: bash -n scripts/run_termux.sh
+      - name: Check JavaScript syntax
+        run: node --check grok_v2/static/app.js
       - name: Compile
         run: python -m compileall -q grok_v2 tests
       - name: Unit tests
