@@ -37,7 +37,7 @@ def runtime_preflight(task_id):
     pillow_version = _module_version("PIL", "Pillow")
     flask_ok = _version_in_range(flask_version, (3, 0, 0), (4, 0, 0))
     requests_ok = _version_in_range(requests_version, (2, 31, 0), (3, 0, 0))
-    pillow_ok = _version_in_range(pillow_version, (12, 2, 0), (14, 0, 0))
+    pillow_ok = _version_in_range(pillow_version, (13, 0, 0), (14, 0, 0))
 
     health_ok = False
     health_detail = "FAIL (unavailable)"
@@ -72,7 +72,7 @@ def runtime_preflight(task_id):
         f"PILLOW: {pillow_version}\n"
         f"FLASK_COMPATIBLE: {'PASS' if flask_ok else 'FAIL (requires >=3.0,<4.0)'}\n"
         f"REQUESTS_COMPATIBLE: {'PASS' if requests_ok else 'FAIL (requires >=2.31,<3.0)'}\n"
-        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires >=12.2,<14.0)'}\n"
+        f"PILLOW_COMPATIBLE: {'PASS' if pillow_ok else 'FAIL (requires >=13.0,<14.0)'}\n"
         f"FLASK_HEALTH: {health_detail}\n"
         f"RUNTIME_RESULT: {'PASS' if checks_ok else 'FAIL'}"
     )
