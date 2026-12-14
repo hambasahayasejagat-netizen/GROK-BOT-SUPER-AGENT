@@ -16,6 +16,16 @@ class ConfigWithoutProvider:
     GROQ_TIMEOUT_SECONDS = 2
 
 
+class ConfigWithVision:
+    TESTING = True
+    CHAT_PROVIDER = "groq"
+    GROQ_API_KEY = "test-key-not-a-real-secret"
+    GROQ_MODEL = "openai/gpt-oss-20b"
+    GROQ_TIMEOUT_SECONDS = 2
+    GROQ_VISION_MODEL = "test-vision-model"
+    GROQ_VISION_TIMEOUT_SECONDS = 2
+
+
 class ConfigWithGroq:
     TESTING = True
     CHAT_PROVIDER = "groq"
@@ -271,6 +281,49 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(
             self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
         )
+
+    def test_game_vision_analysis_requires_separate_vision_model(self):
+        uploaded = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        item_id = uploaded.get_json()["screenshot"]["id"]
+        response = self.client.post(
+            f"/api/game-vision/analyze/{item_id}", headers=self.same_origin,
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.get_json()["error"]["code"],
+            "vision_provider_not_configured",
+        )
+
+    def test_game_vision_analysis_uses_configured_provider_without_execution(self):
+        configured_app = create_app(ConfigWithVision)
+        configured_app.config["SCREENSHOTS_DIR"] = str(
+            Path(self.temp_dir.name) / "vision-enabled"
+        )
+        client = configured_app.test_client()
+        uploaded = client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        item_id = uploaded.get_json()["screenshot"]["id"]
+        with patch(
+            "grok_v2.factory.analyze_screenshot",
+            return_value="Saldo yang terlihat: belum dapat dipastikan.",
+        ) as analyzer:
+            response = client.post(
+                f"/api/game-vision/analyze/{item_id}",
+                headers=self.same_origin,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()["execution_enabled"])
+        self.assertIn("belum dapat dipastikan", response.get_json()["analysis"])
+        self.assertEqual(analyzer.call_args.args[1], "png")
 
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
