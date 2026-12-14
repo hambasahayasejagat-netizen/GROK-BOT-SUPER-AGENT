@@ -79,7 +79,11 @@ class ScreenshotStore:
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
             records.append(record)
-            self._write(records)
+            try:
+                self._write(records)
+            except OSError:
+                destination.unlink(missing_ok=True)
+                raise
             return record
 
     def get_path(self, item_id):
