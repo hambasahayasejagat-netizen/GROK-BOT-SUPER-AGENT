@@ -422,6 +422,69 @@ def restore(backups: Path, root: Path) -> None:
             os.close(fd)
 
 
+def _v2_setup_environment() -> dict[str, str]:
+    allowed = (
+        "PATH", "HOME", "LANG", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
+        "TMPDIR", "LD_LIBRARY_PATH", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+    )
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env.update({
+        "PIP_CONFIG_FILE": os.devnull,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PIP_NO_INPUT": "1",
+        "PYTHONNOUSERSITE": "1",
+    })
+    return env
+
+
+def prepare_v2_environment(root: Path, provision_result: str) -> str:
+    """Create/install only a new V2 venv; never mutate an existing venv or source tree."""
+    if "V2_PROVISION_STATUS: SUCCESS" not in provision_result:
+        return "V2_ENV_SETUP: SKIPPED (V2 source was not newly provisioned)"
+    app_dir = Path(root) / "v2"
+    venv_dir = app_dir / ".venv"
+    interpreter = venv_dir / "bin" / "python"
+    if venv_dir.exists() or venv_dir.is_symlink():
+        if interpreter.is_file() and not interpreter.is_symlink():
+            return "V2_ENV_SETUP: SKIPPED_EXISTING_VENV"
+        return "V2_ENV_SETUP: SKIPPED_EXISTING_INCOMPLETE_VENV"
+    try:
+        venv_dir.mkdir(mode=0o700)
+        env = _v2_setup_environment()
+        subprocess.run(
+            [sys.executable, "-m", "venv", str(venv_dir)],
+            cwd=app_dir, env=env, check=True, timeout=180,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        if not interpreter.is_file() or interpreter.is_symlink():
+            raise RuntimeError("V2 virtual environment interpreter was not created.")
+        subprocess.run(
+            [
+                str(interpreter), "-m", "pip", "install",
+                "--disable-pip-version-check", "--no-input", "-e", ".",
+            ],
+            cwd=app_dir, env=env, check=True, timeout=600,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        return "V2_ENV_SETUP: SUCCESS"
+    except Exception as exc:
+        return f"V2_ENV_SETUP: FAIL ({type(exc).__name__})"
+
+
+def run_v2_runtime_check(root: Path) -> str:
+    try:
+        from bridge_runtime_diagnostic import v2_runtime_preflight
+        return v2_runtime_preflight(
+            "v2-termux-smoke-" + str(os.getpid()), Path(root)
+        )
+    except Exception as exc:
+        return (
+            f"V2_RUNTIME_RESULT: ERROR ({type(exc).__name__})"
+        )
+
+
 def validate_bridge_runtime(root: Path) -> str:
     """Validate Bridge-only imports without requiring the separate Flask/Game Vision app.
 
@@ -470,6 +533,8 @@ def main() -> int:
     process = None
     boot_changed = False
     v2_provision_result = "V2_PROVISION_STATUS: NOT_RUN"
+    v2_env_result = "V2_ENV_SETUP: NOT_RUN"
+    v2_runtime_result = "V2_RUNTIME_RESULT: NOT_RUN"
     try:
         for target, data in payloads.items():
             destination = root / target
@@ -486,6 +551,8 @@ def main() -> int:
 
         from bridge_v2_provision import provision_v2
         v2_provision_result = provision_v2(root)
+        v2_env_result = prepare_v2_environment(root, v2_provision_result)
+        v2_runtime_result = run_v2_runtime_check(root)
 
         for target in SOURCES.values():
             subprocess.run(
