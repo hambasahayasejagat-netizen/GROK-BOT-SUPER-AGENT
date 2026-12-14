@@ -91,6 +91,16 @@
       
   loadMemories();
 
+      }
+    } catch (_) {
+      window.alert("Tidak dapat menghubungi penyimpanan memori.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  loadMemories();
+
   const taskForm = document.getElementById("task-form");
   const taskList = document.getElementById("task-list");
   const taskCount = document.getElementById("task-count");
@@ -173,24 +183,6 @@
       } else {
         taskForm.reset();
         loadTasks();
-      }
-    } catch (_) {
-      window.alert("Tidak dapat menghubungi penyimpanan tugas.");
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  loadTasks();
-      }
-    } catch (_) {
-      window.alert("Tidak dapat menghubungi penyimpanan memori.");
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  loadMemories();
 
   Promise.all([fetch("/health"), fetch("/api/status")]).then(async ([health, status]) => {
     if (!health.ok || !status.ok) throw new Error("offline");
