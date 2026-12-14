@@ -118,7 +118,11 @@ def v2_runtime_preflight(task_id, root=None):
 
     interpreter = app_dir / ".venv" / "bin" / "python"
     if not interpreter.is_file():
-        interpreter = Path(sys.executable)
+        return (
+            f"ID: {task_id}\\nV2_SOURCE: PRESENT\\n"
+            "V2_VENV: MISSING (jalankan launcher V2 terlebih dahulu)\\n"
+            "V2_RUNTIME_RESULT: NOT_RUN"
+        )
 
     # Do not pass legacy .env values or API credentials to the temporary process.
     env = {
