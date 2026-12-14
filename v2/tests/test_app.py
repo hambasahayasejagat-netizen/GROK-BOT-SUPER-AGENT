@@ -118,6 +118,17 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error"]["code"], "empty_message")
 
+    def test_chat_rejects_cross_origin_before_provider_call(self):
+        configured_app = create_app(ConfigWithGroq)
+        with patch("grok_v2.chat_service.urlopen") as mocked:
+            response = configured_app.test_client().post(
+                "/api/chat", json={"message": "Halo"},
+                headers={"Origin": "https://attacker.example"},
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.get_json()["error"]["code"], "origin_rejected")
+        mocked.assert_not_called()
+
     def test_chat_rejects_oversized_message(self):
         response = self.client.post("/api/chat", json={"message": "x" * 4001})
         self.assertEqual(response.status_code, 413)
