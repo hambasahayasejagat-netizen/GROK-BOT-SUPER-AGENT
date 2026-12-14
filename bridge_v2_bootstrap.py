@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPOSITORY = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
-BOOTSTRAP_REF = "b966753428435b92978593934338a5ad607b7d85"
+BOOTSTRAP_REF = "452ec3b59ee70d51a453d513d0b89c7782800599"
 INSTALLER_PATH = "bridge_v2_install.py"
 
 
@@ -125,7 +125,7 @@ def main() -> int:
             result = subprocess.run(
                 [sys.executable, str(temporary)],
                 cwd=root, stdin=subprocess.DEVNULL,
-                capture_output=True, text=True, timeout=900,
+                capture_output=True, text=True, timeout=1800,
             )
         finally:
             try:
@@ -137,12 +137,14 @@ def main() -> int:
         for line in (result.stdout + "\n" + result.stderr).splitlines():
             if line.startswith((
                 "INSTALL_STATUS:", "V2_PROVISION_STATUS:", "V2_SOURCE_REF:",
-                "V2_FILES_INSTALLED:", "BRIDGE_V2_PID:", "BACKUP_DIR:", "BOOT_SCRIPT:",
+                "V2_FILES_INSTALLED:", "V2_ENV_SETUP:", "V2_RUNTIME_RESULT:",\n                "V2_HEALTH:", "BRIDGE_V2_PID:", "BACKUP_DIR:", "BOOT_SCRIPT:",
             )):
                 selected.append(line[:500])
-        status = "SUCCESS" if result.returncode == 0 and any(
+        bridge_ok = result.returncode == 0 and any(
             line.startswith("INSTALL_STATUS: SUCCESS") for line in selected
-        ) else "FAIL"
+        )
+        v2_ok = any(line.startswith("V2_RUNTIME_RESULT: PASS") for line in selected)
+        status = "SUCCESS" if bridge_ok and v2_ok else "PARTIAL" if bridge_ok else "FAIL"
         task_id = "bridge-v2-deploy-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         report = (
             "GROK-REPORT: BRIDGE-V2-DEPLOY\n"
