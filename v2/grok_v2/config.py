@@ -14,3 +14,5 @@ class Config:
     GROQ_API_KEY = os.environ.get("GROK_V2_GROQ_API_KEY", "").strip()
     GROQ_MODEL = os.environ.get("GROK_V2_GROQ_MODEL", "openai/gpt-oss-20b").strip()
     GROQ_TIMEOUT_SECONDS = 30
+    GROQ_VISION_MODEL = os.environ.get("GROK_V2_GROQ_VISION_MODEL", "").strip()
+    GROQ_VISION_TIMEOUT_SECONDS = 45
