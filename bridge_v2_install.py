@@ -28,11 +28,12 @@ SOURCES = {
     "bridge_update.py": "bridge_update.py",
     "bridge_approval.py": "bridge_approval.py",
     "bridge_runtime_diagnostic.py": "bridge_runtime_diagnostic.py",
+    "bridge_v2_provision.py": "bridge_v2_provision.py",
 }
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 # Pin every fetched installer payload to the exact CI-tested source commit.
-INSTALL_REF = "64379b229888e7857bf2341ff804688983cde183"
+INSTALL_REF = "47f8fc7cb69a10d9660f6aede91ebe0cdf936001"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
@@ -379,6 +380,7 @@ def main() -> int:
         _backup_existing(root, backup_dir, target)
 
     process = None
+    v2_provision_result = "V2_PROVISION_STATUS: NOT_RUN"
     try:
         for target, data in payloads.items():
             destination = root / target
@@ -393,6 +395,9 @@ def main() -> int:
                 os.close(fd)
             _atomic_replace(destination, data, mode)
 
+        from bridge_v2_provision import provision_v2
+        v2_provision_result = provision_v2(root)
+
         for target in SOURCES.values():
             subprocess.run(
                 [sys.executable, "-m", "py_compile", str(root / target)],
@@ -401,7 +406,8 @@ def main() -> int:
         subprocess.run(
             [sys.executable, "-c",
              "import requests, dotenv, bridge_update, bridge_approval, "
-             "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate"],
+             "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate, "
+             "bridge_v2_provision"],
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
 
@@ -433,6 +439,7 @@ def main() -> int:
             raise RuntimeError("Startup Bridge V2 belum terkonfirmasi dalam 25 detik.")
 
         print("INSTALL_STATUS: SUCCESS")
+        print(v2_provision_result)
         print(f"BRIDGE_V2_PID: {process.pid}")
         print(f"BACKUP_DIR: {backup_dir}")
         print("Laporan startup Bridge V2 tercatat di bridge_v2.log.")
