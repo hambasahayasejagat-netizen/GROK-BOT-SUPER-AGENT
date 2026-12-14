@@ -398,7 +398,9 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         record = self.ledger.get(self.ledger_path, 12345)
         self.assertEqual(record["status"], "SUCCEEDED")
         self.assertEqual(self.handle_contexts, [{
-            "ledger_path": self.ledger_path, "comment_id": 12345,
+            "ledger_path": self.ledger_path,
+            "comment_id": 12345,
+            "author_id": 366860106,
         }])
 
     def test_missing_cursor_recovers_running_ledger_record(self):
