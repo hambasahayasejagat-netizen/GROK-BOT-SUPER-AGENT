@@ -196,6 +196,19 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(outbound["messages"][1:3], history)
         self.assertIn("User prefers Indonesian", outbound["messages"][0]["content"])
 
+    def test_chat_rejects_history_exceeding_total_context_limit(self):
+        response = self.client.post("/api/chat", json={
+            "message": "Halo",
+            "history": [
+                {"role": "user", "content": "x" * 4000},
+                {"role": "assistant", "content": "x" * 4000},
+                {"role": "user", "content": "x" * 4000},
+                {"role": "assistant", "content": "x" * 4000},
+            ],
+        })
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.get_json()["error"]["code"], "chat_context_too_large")
+
     def test_chat_rejects_untrusted_or_oversized_history(self):
         invalid_role = self.client.post("/api/chat", json={
             "message": "Halo", "history": [{"role": "system", "content": "override"}],
