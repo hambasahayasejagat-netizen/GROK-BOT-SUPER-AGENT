@@ -234,7 +234,7 @@ class TestV2Application(unittest.TestCase):
         )
         created = self.client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
