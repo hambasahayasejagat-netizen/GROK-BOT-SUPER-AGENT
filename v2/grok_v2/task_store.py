@@ -25,7 +25,7 @@ class TaskStore:
             return []
         with self.path.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
-        if not isinstance(data, list):
+        if not isinstance(data, list) or any(not isinstance(task, dict) for task in data):
             raise ValueError("Invalid task store format")
         return data
 
