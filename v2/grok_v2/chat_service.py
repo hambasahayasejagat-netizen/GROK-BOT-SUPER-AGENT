@@ -8,6 +8,7 @@ from flask import current_app
 
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+MAX_RESPONSE_BYTES = 1024 * 1024
 
 
 class ChatProviderNotConfigured(Exception):
@@ -75,7 +76,10 @@ def generate_reply(
             request,
             timeout=current_app.config.get("GROQ_TIMEOUT_SECONDS", 30),
         ) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            response_body = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(response_body) > MAX_RESPONSE_BYTES:
+                raise ChatProviderError
+            result = json.loads(response_body.decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         raise ChatProviderError from None
 
