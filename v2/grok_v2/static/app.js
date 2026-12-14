@@ -206,7 +206,7 @@
     const state = await status.json();
     connection.textContent = "API V2 aktif";
     chatStatus.textContent = state.chat === "ready"
-      ? "Provider Groq siap"
+      ? "Provider AI siap"
       : "Provider AI belum dikonfigurasi";
   }).catch(() => {
     connection.textContent = "API tidak tersedia";
