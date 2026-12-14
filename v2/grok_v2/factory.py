@@ -415,8 +415,35 @@ def create_app(config_object=Config):
                 "message": "Pesan maksimal 4000 karakter.",
             }}), 413
 
+        history = payload.get("history", [])
+        if not isinstance(history, list) or len(history) > 12:
+            return jsonify({"error": {
+                "code": "invalid_history",
+                "message": "Riwayat percakapan tidak valid atau terlalu panjang.",
+            }}), 400
+        messages = []
+        for item in history:
+            if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+                return jsonify({"error": {
+                    "code": "invalid_history",
+                    "message": "Riwayat hanya boleh berisi pesan pengguna dan asisten.",
+                }}), 400
+            content = item.get("content")
+            if not isinstance(content, str) or not content.strip() or len(content) > 4000:
+                return jsonify({"error": {
+                    "code": "invalid_history",
+                    "message": "Isi pesan dalam riwayat tidak valid.",
+                }}), 400
+            messages.append({"role": item["role"], "content": content.strip()})
+        messages.append({"role": "user", "content": message.strip()})
+
         try:
-            reply = generate_reply(message.strip())
+            memory_entries = memory_store().list_entries()[:20]
+            memories = [
+                entry["content"] for entry in memory_entries
+                if isinstance(entry, dict) and isinstance(entry.get("content"), str)
+            ]
+            reply = generate_reply(messages, memories)
         except ChatProviderNotConfigured:
             return jsonify({"error": {
                 "code": "provider_not_configured",

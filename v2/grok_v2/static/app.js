@@ -5,6 +5,7 @@
   const send = document.getElementById("send-button");
   const connection = document.getElementById("connection-label");
   const chatStatus = document.getElementById("chat-status");
+  const conversationHistory = [];
 
   function addMessage(role, value) {
     const item = document.createElement("div");
@@ -216,7 +217,7 @@
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({message})
+        body: JSON.stringify({message, history: conversationHistory.slice(-12)})
       });
       const data = await response.json();
       if (!response.ok) {
@@ -226,6 +227,9 @@
           : "Provider AI mengalami gangguan";
       } else {
         addMessage("assistant", data.reply);
+        conversationHistory.push({role: "user", content: message});
+        conversationHistory.push({role: "assistant", content: data.reply});
+        if (conversationHistory.length > 12) conversationHistory.splice(0, conversationHistory.length - 12);
       }
     } catch (_) {
       addMessage("assistant", "Tidak dapat menghubungi API V2. Periksa apakah layanan sedang berjalan.");
