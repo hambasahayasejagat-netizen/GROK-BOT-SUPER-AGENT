@@ -370,7 +370,17 @@ def create_app(config_object=Config):
                 "code": "vision_provider_error",
                 "message": "Analisis gambar gagal. Coba lagi nanti.",
             }}), 502
-        return jsonify({"analysis": analysis, "execution_enabled": False})
+        agent_plan = agent_core.create_plan("Analisis screenshot game")
+        return jsonify({
+            "analysis": analysis,
+            "agent": {
+                "intent": agent_plan["intent"],
+                "mode": agent_plan["mode"],
+                "execution_enabled": False,
+                "approval_required": True,
+            },
+            "execution_enabled": False,
+        })
 
     @app.delete("/api/game-vision/screenshots/<item_id>")
     def delete_game_vision_screenshot(item_id):
