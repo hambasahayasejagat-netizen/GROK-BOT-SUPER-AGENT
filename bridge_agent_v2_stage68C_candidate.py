@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_update
 import bridge_approval
-from bridge_runtime_diagnostic import runtime_preflight
+from bridge_runtime_diagnostic import runtime_preflight, v2_runtime_preflight
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import base64
 import hashlib
@@ -369,6 +369,9 @@ def handle(payload, ledger_context=None):
 
     if action == "runtime_preflight":
         return runtime_preflight(task_id)
+
+    if action == "v2_runtime_preflight":
+        return v2_runtime_preflight(task_id, ROOT)
 
     if action == "project_status":
         r = subprocess.run(
