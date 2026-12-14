@@ -11,6 +11,7 @@ from .chat_service import (
     is_chat_configured,
 )
 from .config import Config
+from .agent_core import AgentCore
 from .memory_store import MemoryStore
 from .task_store import TaskStore
 
@@ -18,6 +19,7 @@ from .task_store import TaskStore
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
+    agent_core = AgentCore()
     data_dir = Path.home() / ".grok-bot-super-agent-v2"
     app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
     app.config.setdefault("TASKS_FILE", str(data_dir / "tasks.json"))
@@ -59,7 +61,7 @@ def create_app(config_object=Config):
             "chat": chat_state,
             "memory": "ready",
             "tasks": "ready",
-            "agent": "not_implemented",
+            "agent": "planning_only",
             "game_vision": "not_implemented",
         })
 
@@ -234,6 +236,38 @@ def create_app(config_object=Config):
                 "message": "Tugas tidak ditemukan.",
             }}), 404
         return jsonify({"task": task})
+
+    @app.get("/api/agent/status")
+    def agent_status():
+        return jsonify({
+            "mode": "planning_only",
+            "execution_enabled": False,
+            "approval_required": True,
+            "capabilities": ["tasks", "memory", "game_vision", "chat"],
+        })
+
+    @app.post("/api/agent/plan")
+    def agent_plan():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Kirim permintaan dalam format JSON.",
+            }}), 400
+        request_text = payload.get("request")
+        if not isinstance(request_text, str):
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Permintaan harus berupa teks.",
+            }}), 400
+        try:
+            plan = agent_core.create_plan(request_text)
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Permintaan harus berisi 1–1000 karakter.",
+            }}), 400
+        return jsonify({"plan": plan})
 
     @app.post("/api/chat")
     def chat():
