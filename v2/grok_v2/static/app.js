@@ -275,4 +275,83 @@
       button.disabled = false;
     }
   });
+
+  const visionForm = document.getElementById("vision-form");
+  const visionFile = document.getElementById("vision-file");
+  const visionList = document.getElementById("vision-list");
+  const visionCount = document.getElementById("vision-count");
+
+  async function loadScreenshots() {
+    try {
+      const response = await fetch("/api/game-vision/screenshots");
+      if (!response.ok) throw new Error("screenshots unavailable");
+      const data = await response.json();
+      visionCount.textContent = data.count + " file";
+      visionList.replaceChildren();
+      if (!data.screenshots.length) {
+        const empty = document.createElement("p");
+        empty.className = "vision-empty";
+        empty.textContent = "Belum ada screenshot tersimpan.";
+        visionList.appendChild(empty);
+        return;
+      }
+      data.screenshots.forEach((shot) => {
+        const card = document.createElement("article");
+        card.className = "vision-card";
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = "Screenshot " + shot.format.toUpperCase();
+        const meta = document.createElement("small");
+        meta.textContent = (shot.size_bytes / (1024 * 1024)).toFixed(2) + " MB · " + new Date(shot.created_at).toLocaleString();
+        details.append(name, meta);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "vision-delete";
+        remove.textContent = "Hapus";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Hapus screenshot ini?")) return;
+          const deleted = await fetch("/api/game-vision/screenshots/" + encodeURIComponent(shot.id), {method: "DELETE"});
+          if (deleted.ok) loadScreenshots();
+        });
+        card.append(details, remove);
+        visionList.appendChild(card);
+      });
+    } catch (_) {
+      visionCount.textContent = "Tidak tersedia";
+      visionList.textContent = "Daftar screenshot tidak dapat dimuat.";
+    }
+  }
+
+  visionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const file = visionFile.files[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      window.alert("Ukuran screenshot maksimal 8 MB.");
+      return;
+    }
+    const button = document.getElementById("vision-upload");
+    button.disabled = true;
+    try {
+      const body = new FormData();
+      body.append("screenshot", file);
+      const response = await fetch("/api/game-vision/screenshots", {
+        method: "POST",
+        body
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        window.alert(data.error?.message || "Screenshot gagal diunggah.");
+      } else {
+        visionForm.reset();
+        loadScreenshots();
+      }
+    } catch (_) {
+      window.alert("Tidak dapat menghubungi penyimpanan Game Vision.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  loadScreenshots();
 })();
