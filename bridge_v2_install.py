@@ -32,7 +32,7 @@ SOURCES = {
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 # Pin every fetched installer payload to the exact CI-tested source commit.
-INSTALL_REF = "72655cebe5a73119b31622f6ec99003a3b888740"
+INSTALL_REF = "bb8d50477add5baca68ac33bc47dc64dc6a07bcb"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
