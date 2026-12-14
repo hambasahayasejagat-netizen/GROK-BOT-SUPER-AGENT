@@ -385,6 +385,10 @@ class TestV2Application(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.get_json()["execution_enabled"])
+        self.assertEqual(response.get_json()["agent"]["intent"], "game_vision")
+        self.assertEqual(response.get_json()["agent"]["mode"], "planning_only")
+        self.assertFalse(response.get_json()["agent"]["execution_enabled"])
+        self.assertTrue(response.get_json()["agent"]["approval_required"])
         self.assertIn("belum dapat dipastikan", response.get_json()["analysis"])
         outbound = mocked.call_args.args[0]
         self.assertEqual(outbound.full_url, "https://api.groq.com/openai/v1/chat/completions")
