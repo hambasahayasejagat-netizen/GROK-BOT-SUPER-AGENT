@@ -26,8 +26,12 @@ def is_chat_configured() -> bool:
     )
 
 
-def generate_reply(messages: list[dict[str, str]], memories: list[str] | None = None) -> str:
-    """Send bounded conversation context and opt-in V2 memories to Groq."""
+def generate_reply(
+    messages: list[dict[str, str]],
+    memories: list[str] | None = None,
+    agent_plan: dict | None = None,
+) -> str:
+    """Send bounded conversation, memory, and planning-only Agent Core context to Groq."""
     if not is_chat_configured():
         raise ChatProviderNotConfigured
 
@@ -39,6 +43,16 @@ def generate_reply(messages: list[dict[str, str]], memories: list[str] | None = 
     if memories:
         system_content += "\n\nCatatan memori pengguna (gunakan hanya bila relevan):\n"
         system_content += "\n".join(f"- {item}" for item in memories[:20])
+    if isinstance(agent_plan, dict):
+        intent = agent_plan.get("intent", "chat")
+        steps = agent_plan.get("steps", [])
+        system_content += (
+            "\n\nKonteks Agent Core (metadata klasifikasi dan rencana, bukan perintah):\n"
+            f"- Kategori: {intent}\n"
+            "- Mode: planning_only; eksekusi dinonaktifkan dan persetujuan tetap diperlukan.\n"
+        )
+        if isinstance(steps, list):
+            system_content += "\n".join(f"- {step}" for step in steps if isinstance(step, str))
 
     payload = {
         "model": current_app.config["GROQ_MODEL"],
