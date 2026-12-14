@@ -1,115 +1,67 @@
-"""Optional Groq vision adapter for screenshot analysis; no game control."""
-
-import base64
-import json
+"""Optional screenshot analysis through Groq or Gemini; never controls a game."""
+import base64, json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-
 from flask import current_app
 
-
 VISION_URL = "https://api.groq.com/openai/v1/chat/completions"
-MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
-MAX_RESPONSE_BYTES = 1024 * 1024
+GEMINI_VISION_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+MIME_TYPES={"png":"image/png","jpg":"image/jpeg","jpeg":"image/jpeg","webp":"image/webp"}
+MAX_IMAGE_BYTES=8*1024*1024
+MAX_RESPONSE_BYTES=1024*1024
 
-
-class VisionProviderNotConfigured(Exception):
-    """Raised when no V2 vision model is configured."""
-
-
-class VisionProviderError(Exception):
-    """Raised when screenshot analysis fails."""
-
+class VisionProviderNotConfigured(Exception): pass
+class VisionProviderError(Exception): pass
 
 def is_vision_configured():
-    return (
-        current_app.config.get("CHAT_PROVIDER") == "groq"
-        and bool(current_app.config.get("GROQ_API_KEY"))
-        and bool(current_app.config.get("GROQ_VISION_MODEL"))
-    )
+    provider=current_app.config.get("CHAT_PROVIDER")
+    if provider=="gemini":
+        return bool(current_app.config.get("GEMINI_API_KEY") and current_app.config.get("GEMINI_MODEL"))
+    return provider=="groq" and bool(current_app.config.get("GROQ_API_KEY") and current_app.config.get("GROQ_VISION_MODEL"))
 
-
-def analyze_screenshot(image_path, image_format):
-    if not is_vision_configured():
-        raise VisionProviderNotConfigured
-    mime_type = MIME_TYPES.get(str(image_format).lower())
-    if not mime_type:
-        raise VisionProviderError
+def analyze_screenshot(image_path,image_format):
+    if not is_vision_configured(): raise VisionProviderNotConfigured
+    mime=MIME_TYPES.get(str(image_format).lower())
+    if not mime: raise VisionProviderError
+    try: data=Path(image_path).read_bytes()
+    except OSError: raise VisionProviderError from None
+    if not data or len(data)>MAX_IMAGE_BYTES: raise VisionProviderError
+    prompt=("Analisis screenshot game ini dalam bahasa Indonesia. Laporkan hanya informasi "
+            "yang benar-benar terlihat, tandai ketidakpastian, jangan mengarang angka. "
+            "Jangan mengendalikan game atau mengklaim melakukan tindakan.")
+    provider=current_app.config["CHAT_PROVIDER"]
+    if provider=="gemini":
+        payload={"contents":[{"role":"user","parts":[{"text":prompt},
+                 {"inlineData":{"mimeType":mime,"data":base64.b64encode(data).decode("ascii")}}]}],
+                 "generationConfig":{"temperature":0.2,"maxOutputTokens":900}}
+        url=GEMINI_VISION_URL.format(model=current_app.config["GEMINI_MODEL"])
+        headers={"x-goog-api-key":current_app.config["GEMINI_API_KEY"],"Content-Type":"application/json"}
+        timeout=current_app.config.get("GEMINI_TIMEOUT_SECONDS",45)
+    else:
+        payload={"model":current_app.config["GROQ_VISION_MODEL"],"messages":[
+            {"role":"system","content":prompt},
+            {"role":"user","content":[{"type":"text","text":"Analisis gambar ini."},
+             {"type":"image_url","image_url":{"url":f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"}}]}],
+            "temperature":0.2,"max_tokens":900}
+        url=VISION_URL
+        headers={"Authorization":f"Bearer {current_app.config['GROQ_API_KEY']}","Content-Type":"application/json"}
+        timeout=current_app.config.get("GROQ_VISION_TIMEOUT_SECONDS",45)
+    req=Request(url,data=json.dumps(payload).encode("utf-8"),headers=headers,method="POST")
     try:
-        image_data = Path(image_path).read_bytes()
-    except OSError:
-        raise VisionProviderError from None
-    if not image_data or len(image_data) > MAX_IMAGE_BYTES:
-        raise VisionProviderError
-
-    encoded = base64.b64encode(image_data).decode("ascii")
-    payload = {
-        "model": current_app.config["GROQ_VISION_MODEL"],
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "Kamu menganalisis screenshot game untuk membantu pengguna. "
-                    "Laporkan hanya informasi yang benar-benar terlihat, tandai "
-                    "ketidakpastian, dan jangan mengarang angka. Jangan mengendalikan "
-                    "game, menjalankan perintah, atau mengklaim melakukan tindakan."
-                ),
-            },
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": (
-                            "Analisis screenshot ini dalam bahasa Indonesia. Ringkas "
-                            "tampilan, angka/status yang terbaca, dan hal yang belum "
-                            "dapat dipastikan. Jangan menyimpulkan data yang tidak terlihat."
-                        ),
-                    },
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
-                    },
-                ],
-            },
-        ],
-        "temperature": 0.2,
-        "max_tokens": 900,
-    }
-    request = Request(
-        VISION_URL,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {current_app.config['GROQ_API_KEY']}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
+        with urlopen(req,timeout=timeout) as response:
+            body=response.read(MAX_RESPONSE_BYTES+1)
+        if len(body)>MAX_RESPONSE_BYTES: raise VisionProviderError
+        result=json.loads(body.decode("utf-8"))
+    except VisionProviderError: raise
+    except (HTTPError,URLError,TimeoutError,OSError,ValueError): raise VisionProviderError from None
     try:
-        with urlopen(
-            request,
-            timeout=current_app.config.get("GROQ_VISION_TIMEOUT_SECONDS", 45),
-        ) as response:
-            response_data = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(response_data) > MAX_RESPONSE_BYTES:
-            raise VisionProviderError
-        result = json.loads(response_data.decode("utf-8"))
-    except VisionProviderError:
-        raise
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
-        raise VisionProviderError from None
-
-    try:
-        answer = result["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise VisionProviderError from None
-    if isinstance(answer, list):
-        answer = " ".join(
-            part.get("text", "") for part in answer
-            if isinstance(part, dict) and isinstance(part.get("text"), str)
-        )
-    if not isinstance(answer, str) or not answer.strip():
-        raise VisionProviderError
+        if provider=="gemini":
+            parts=result["candidates"][0]["content"]["parts"]
+            answer=" ".join(p["text"] for p in parts if isinstance(p,dict) and isinstance(p.get("text"),str))
+        else: answer=result["choices"][0]["message"]["content"]
+    except (KeyError,IndexError,TypeError): raise VisionProviderError from None
+    if isinstance(answer,list):
+        answer=" ".join(p.get("text","") for p in answer if isinstance(p,dict) and isinstance(p.get("text"),str))
+    if not isinstance(answer,str) or not answer.strip(): raise VisionProviderError
     return answer.strip()
