@@ -183,6 +183,15 @@
       } else {
         taskForm.reset();
         loadTasks();
+      }
+    } catch (_) {
+      window.alert("Tidak dapat menghubungi penyimpanan tugas.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  loadTasks();
 
   Promise.all([fetch("/health"), fetch("/api/status")]).then(async ([health, status]) => {
     if (!health.ok || !status.ok) throw new Error("offline");
