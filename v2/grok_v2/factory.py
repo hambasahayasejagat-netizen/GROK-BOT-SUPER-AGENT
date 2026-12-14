@@ -12,6 +12,7 @@ from .chat_service import (
 )
 from .config import Config
 from .agent_core import AgentCore
+from .game_vision_store import ScreenshotStore
 from .memory_store import MemoryStore
 from .task_store import TaskStore
 
@@ -19,10 +20,12 @@ from .task_store import TaskStore
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
+    app.config.setdefault("MAX_CONTENT_LENGTH", 8 * 1024 * 1024 + 64 * 1024)
     agent_core = AgentCore()
     data_dir = Path.home() / ".grok-bot-super-agent-v2"
     app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
     app.config.setdefault("TASKS_FILE", str(data_dir / "tasks.json"))
+    app.config.setdefault("SCREENSHOTS_DIR", str(data_dir / "screenshots"))
 
     def memory_store():
         store = app.extensions.get("v2_memory_store")
@@ -38,6 +41,14 @@ def create_app(config_object=Config):
         if store is None or str(store.path) != configured_path:
             store = TaskStore(configured_path)
             app.extensions["v2_task_store"] = store
+        return store
+
+    def screenshot_store():
+        store = app.extensions.get("v2_screenshot_store")
+        configured_path = str(app.config["SCREENSHOTS_DIR"])
+        if store is None or str(store.directory) != configured_path:
+            store = ScreenshotStore(configured_path)
+            app.extensions["v2_screenshot_store"] = store
         return store
 
     def same_origin_request():
@@ -62,7 +73,7 @@ def create_app(config_object=Config):
             "memory": "ready",
             "tasks": "ready",
             "agent": "planning_only",
-            "game_vision": "not_implemented",
+            "game_vision": "capture_ready",
         })
 
     @app.route("/api/memory", methods=["GET", "POST"])
@@ -268,6 +279,71 @@ def create_app(config_object=Config):
                 "message": "Permintaan harus berisi 1–1000 karakter.",
             }}), 400
         return jsonify({"plan": plan})
+
+    @app.route("/api/game-vision/screenshots", methods=["GET", "POST"])
+    def game_vision_screenshots():
+        if request.method == "GET":
+            try:
+                items = screenshot_store().list_items()
+            except (OSError, ValueError):
+                app.logger.exception("V2 screenshot metadata could not be read")
+                return jsonify({"error": {
+                    "code": "screenshots_unavailable",
+                    "message": "Daftar screenshot belum dapat dibaca.",
+                }}), 500
+            return jsonify({"screenshots": items, "count": len(items)})
+
+        if not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+        upload = request.files.get("screenshot")
+        if upload is None:
+            return jsonify({"error": {
+                "code": "missing_screenshot",
+                "message": "Pilih file screenshot terlebih dahulu.",
+            }}), 400
+        try:
+            item = screenshot_store().add(upload.stream)
+        except OverflowError as exc:
+            code = "screenshot_too_large" if "large" in str(exc) else "screenshot_capacity_reached"
+            message = "Ukuran screenshot maksimal 8 MB." if code == "screenshot_too_large" else "Maksimal 10 screenshot tersimpan."
+            return jsonify({"error": {"code": code, "message": message}}), 413 if code == "screenshot_too_large" else 409
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_screenshot",
+                "message": "File harus berupa gambar PNG, JPEG, atau WebP yang valid.",
+            }}), 400
+        except OSError:
+            app.logger.exception("V2 screenshot could not be stored")
+            return jsonify({"error": {
+                "code": "screenshots_unavailable",
+                "message": "Screenshot tidak dapat disimpan saat ini.",
+            }}), 500
+        return jsonify({"screenshot": item}), 201
+
+    @app.delete("/api/game-vision/screenshots/<item_id>")
+    def delete_game_vision_screenshot(item_id):
+        if not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+        try:
+            deleted = screenshot_store().delete(item_id)
+        except (OSError, ValueError):
+            app.logger.exception("V2 screenshot could not be deleted")
+            return jsonify({"error": {
+                "code": "screenshots_unavailable",
+                "message": "Screenshot tidak dapat dihapus saat ini.",
+            }}), 500
+        if not deleted:
+            return jsonify({"error": {
+                "code": "screenshot_not_found",
+                "message": "Screenshot tidak ditemukan.",
+            }}), 404
+        return jsonify({"deleted": True, "id": item_id})
 
     @app.post("/api/chat")
     def chat():
