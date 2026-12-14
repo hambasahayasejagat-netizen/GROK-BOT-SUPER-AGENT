@@ -4,14 +4,23 @@ V2 is being built as an isolated application under `v2/`. The legacy application
 
 ## Current modules
 - **Dashboard:** responsive, chat-first interface with navigation placeholders for Memory, Tasks, Agent Core, and Game Vision.
-- **Chat API:** validates JSON input and message length. It returns an explicit `503 provider_not_configured` until a V2 model provider is implemented and configured. It does not pretend to generate AI responses.
+- **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. The provider is enabled only when the dedicated V2 provider and API-key environment variables are set.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
-- **Data safety:** chat messages are not persisted; no legacy memory or credentials are imported.
+- **Data safety:** chat messages are not persisted; no legacy memory or credentials are imported. Provider errors and response bodies are not exposed to the browser.
+
+## Configure Groq for V2
+Set these variables in the environment used to launch V2; do not put secrets in GitHub or copy the legacy `.env` file:
+
+- `GROK_V2_CHAT_PROVIDER=groq`
+- `GROK_V2_GROQ_API_KEY=<your Groq API key>`
+- Optional: `GROK_V2_GROQ_MODEL=openai/gpt-oss-20b`
+
+If the V2-specific settings are absent, Chat stays disabled and returns `503 provider_not_configured`. No API key is bundled with this project.
 
 ## Design and safety rules
 - Keep V2 code under this directory until migration is explicitly approved.
 - Bind the development server to loopback only.
-- Read V2 secrets from dedicated environment variables; never commit credentials or `.env`.
+- Keep secrets in environment variables; never commit credentials or `.env`.
 - Keep user data outside the source tree.
 - Do not execute arbitrary shell commands from the agent.
 - A module is not considered active until its implementation and tests pass.
