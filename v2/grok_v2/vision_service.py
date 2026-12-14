@@ -11,6 +11,8 @@ from flask import current_app
 
 VISION_URL = "https://api.groq.com/openai/v1/chat/completions"
 MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_RESPONSE_BYTES = 1024 * 1024
 
 
 class VisionProviderNotConfigured(Exception):
@@ -39,7 +41,7 @@ def analyze_screenshot(image_path, image_format):
         image_data = Path(image_path).read_bytes()
     except OSError:
         raise VisionProviderError from None
-    if not image_data or len(image_data) > 8 * 1024 * 1024:
+    if not image_data or len(image_data) > MAX_IMAGE_BYTES:
         raise VisionProviderError
 
     encoded = base64.b64encode(image_data).decode("ascii")
@@ -90,7 +92,12 @@ def analyze_screenshot(image_path, image_format):
             request,
             timeout=current_app.config.get("GROQ_VISION_TIMEOUT_SECONDS", 45),
         ) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            response_data = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(response_data) > MAX_RESPONSE_BYTES:
+            raise VisionProviderError
+        result = json.loads(response_data.decode("utf-8"))
+    except VisionProviderError:
+        raise
     except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         raise VisionProviderError from None
 
