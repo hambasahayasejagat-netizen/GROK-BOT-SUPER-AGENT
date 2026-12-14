@@ -3,10 +3,11 @@
 V2 is being built as an isolated application under `v2/`. The legacy application, local user data, Bridge runtime, and existing deployment remain untouched.
 
 ## Current modules
-- **Dashboard:** responsive, chat-first interface with working Chat, Memory, and Tasks areas plus navigation placeholders for Agent Core and Game Vision.
+- **Dashboard:** responsive, chat-first interface with working Chat, Memory, Tasks, and planning-only Agent Core areas plus a navigation placeholder for Game Vision.
 - **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with the dedicated V2 provider and API-key environment variables.
 - **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data by default at `~/.grok-bot-super-agent-v2/memory.json`, outside the source tree.
 - **Tasks:** local JSON task list with create, list, update-status, and delete operations. It stores data at `~/.grok-bot-super-agent-v2/tasks.json`, separate from legacy tasks.
+- **Agent Core:** deterministic request classification and plan generation. It is planning-only; execution is disabled and no shell/tool actions are run.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
 
 ## Configure Groq for V2
@@ -35,6 +36,11 @@ The dashboard includes an opt-in form to save a note, list saved notes, and dele
 - `PATCH /api/tasks/<id>` updates allowed task fields, including status (`pending` or `completed`).
 - `DELETE /api/tasks/<id>` removes one task.
 - Mutating requests require a matching same-origin `Origin` header; capacity is 500 tasks.
+
+## Agent Core API
+- `GET /api/agent/status` reports the planning-only mode and disabled execution.
+- `POST /api/agent/plan` accepts `{"request":"..."}` (1–1,000 characters) and returns a classified plan with review steps.
+- Plans are proposals only. No task, memory, game, shell, or external action is executed.
 
 ## Safety rules
 - Keep V2 code under this directory until migration is explicitly approved.
