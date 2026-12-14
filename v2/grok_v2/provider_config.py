@@ -4,7 +4,7 @@ from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "grok-bot-super-agent-v2" / "provider.json"
 DEFAULT_CHAT_MODEL = "openai/gpt-oss-20b"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 def _private_dir(path):
     try:
