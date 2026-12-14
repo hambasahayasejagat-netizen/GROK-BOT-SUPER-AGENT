@@ -3,9 +3,10 @@
 V2 is being built as an isolated application under `v2/`. The legacy application, local user data, Bridge runtime, and existing deployment remain untouched.
 
 ## Current modules
-- **Dashboard:** responsive, chat-first interface with working Chat and Memory areas plus navigation placeholders for Tasks, Agent Core, and Game Vision.
+- **Dashboard:** responsive, chat-first interface with working Chat, Memory, and Tasks areas plus navigation placeholders for Agent Core and Game Vision.
 - **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with the dedicated V2 provider and API-key environment variables.
 - **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data by default at `~/.grok-bot-super-agent-v2/memory.json`, outside the source tree.
+- **Tasks:** local JSON task list with create, list, update-status, and delete operations. It stores data at `~/.grok-bot-super-agent-v2/tasks.json`, separate from legacy tasks.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
 
 ## Configure Groq for V2
@@ -27,6 +28,13 @@ The dashboard includes an opt-in form to save a note, list saved notes, and dele
 - Mutating requests require a matching same-origin `Origin` header.
 - Each entry is limited to 2,000 characters; storage is capped at 500 entries.
 - Memory is local to V2 and is not synchronized with the legacy app.
+
+## Tasks API
+- `GET /api/tasks` lists tasks.
+- `POST /api/tasks` creates a task with `title`, optional `description`, `priority` (`low`, `medium`, `high`), and optional ISO `due_date`.
+- `PATCH /api/tasks/<id>` updates allowed task fields, including status (`pending` or `completed`).
+- `DELETE /api/tasks/<id>` removes one task.
+- Mutating requests require a matching same-origin `Origin` header; capacity is 500 tasks.
 
 ## Safety rules
 - Keep V2 code under this directory until migration is explicitly approved.
