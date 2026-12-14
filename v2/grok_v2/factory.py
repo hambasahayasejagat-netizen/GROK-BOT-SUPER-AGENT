@@ -2,7 +2,12 @@
 
 from flask import Flask, jsonify, render_template, request
 
-from .chat_service import ChatProviderNotConfigured, generate_reply
+from .chat_service import (
+    ChatProviderError,
+    ChatProviderNotConfigured,
+    generate_reply,
+    is_chat_configured,
+)
 from .config import Config
 
 
@@ -20,9 +25,11 @@ def create_app(config_object=Config):
 
     @app.get("/api/status")
     def api_status():
+        with app.app_context():
+            chat_state = "ready" if is_chat_configured() else "not_configured"
         return jsonify({
             "application": "grok-bot-super-agent-v2",
-            "chat": "not_configured",
+            "chat": chat_state,
             "memory": "not_implemented",
             "tasks": "not_implemented",
             "agent": "not_implemented",
@@ -55,8 +62,14 @@ def create_app(config_object=Config):
         except ChatProviderNotConfigured:
             return jsonify({"error": {
                 "code": "provider_not_configured",
-                "message": "Provider AI V2 belum dikonfigurasi. Pesan belum diproses oleh model.",
+                "message": "Provider AI V2 belum dikonfigurasi.",
             }}), 503
+        except ChatProviderError:
+            app.logger.warning("V2 chat provider request failed")
+            return jsonify({"error": {
+                "code": "provider_error",
+                "message": "Layanan AI sedang gagal merespons. Coba lagi nanti.",
+            }}), 502
 
         return jsonify({"reply": reply})
 
