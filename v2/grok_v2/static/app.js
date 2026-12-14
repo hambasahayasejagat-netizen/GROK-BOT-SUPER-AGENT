@@ -88,7 +88,100 @@
         window.alert(data.error?.message || "Memori gagal disimpan.");
       } else {
         memoryInput.value = "";
-        loadMemories();
+      
+  loadMemories();
+
+  const taskForm = document.getElementById("task-form");
+  const taskList = document.getElementById("task-list");
+  const taskCount = document.getElementById("task-count");
+
+  async function loadTasks() {
+    try {
+      const response = await fetch("/api/tasks");
+      if (!response.ok) throw new Error("tasks unavailable");
+      const data = await response.json();
+      taskCount.textContent = data.count + " tugas";
+      taskList.replaceChildren();
+      if (!data.tasks.length) {
+        const empty = document.createElement("p");
+        empty.className = "task-empty";
+        empty.textContent = "Belum ada tugas. Tambahkan tugas pertama.";
+        taskList.appendChild(empty);
+        return;
+      }
+      data.tasks.forEach((task) => {
+        const card = document.createElement("article");
+        card.className = "task-card" + (task.status === "completed" ? " is-completed" : "");
+        const title = document.createElement("strong");
+        title.textContent = task.title;
+        const description = document.createElement("p");
+        description.textContent = task.description || "Tanpa catatan";
+        const meta = document.createElement("small");
+        const priorityLabel = {low: "Rendah", medium: "Sedang", high: "Tinggi"}[task.priority];
+        meta.textContent = "Prioritas " + priorityLabel + (task.due_date ? " · Tenggat " + task.due_date : "");
+        const actions = document.createElement("div");
+        actions.className = "task-actions";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.textContent = task.status === "completed" ? "Aktifkan lagi" : "Selesaikan";
+        toggle.addEventListener("click", async () => {
+          const response = await fetch("/api/tasks/" + encodeURIComponent(task.id), {
+            method: "PATCH",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({status: task.status === "completed" ? "pending" : "completed"})
+          });
+          if (response.ok) loadTasks();
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "task-delete";
+        remove.textContent = "Hapus";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Hapus tugas ini?")) return;
+          const response = await fetch("/api/tasks/" + encodeURIComponent(task.id), {method: "DELETE"});
+          if (response.ok) loadTasks();
+        });
+        actions.append(toggle, remove);
+        card.append(title, description, meta, actions);
+        taskList.appendChild(card);
+      });
+    } catch (_) {
+      taskCount.textContent = "Tidak tersedia";
+      taskList.textContent = "Daftar tugas tidak dapat dimuat.";
+    }
+  }
+
+  taskForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("task-save");
+    button.disabled = true;
+    try {
+      const dueDate = document.getElementById("task-due").value;
+      const response = await fetch("/api/tasks", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          title: document.getElementById("task-title").value,
+          description: document.getElementById("task-description").value,
+          priority: document.getElementById("task-priority").value,
+          due_date: dueDate || null
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        window.alert(data.error?.message || "Tugas gagal disimpan.");
+      } else {
+        taskForm.reset();
+        loadTasks();
+      }
+    } catch (_) {
+      window.alert("Tidak dapat menghubungi penyimpanan tugas.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  loadTasks();
       }
     } catch (_) {
       window.alert("Tidak dapat menghubungi penyimpanan memori.");
