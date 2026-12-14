@@ -22,7 +22,7 @@ class MemoryStore:
             return []
         with self.path.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
-        if not isinstance(data, list):
+        if not isinstance(data, list) or any(not isinstance(entry, dict) for entry in data):
             raise ValueError("Invalid memory store format")
         return data
 

@@ -224,6 +224,27 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.get_json()["error"]["code"], "provider_error")
         self.assertNotIn("test-key", response.get_data(as_text=True))
 
+    def test_memory_rejects_non_object_records(self):
+        memory_path = Path(self.app.config["MEMORY_FILE"])
+        memory_path.parent.mkdir(parents=True, exist_ok=True)
+        memory_path.write_text('[null, "invalid-record"]', encoding="utf-8")
+        listing = self.client.get("/api/memory")
+        self.assertEqual(listing.status_code, 500)
+        self.assertEqual(listing.get_json()["error"]["code"], "memory_unavailable")
+        chat_app = create_app(ConfigWithGroq)
+        chat_app.config["MEMORY_FILE"] = str(memory_path)
+        chat = chat_app.test_client().post("/api/chat", json={"message": "Halo"})
+        self.assertEqual(chat.status_code, 500)
+        self.assertEqual(chat.get_json()["error"]["code"], "memory_unavailable")
+
+    def test_tasks_reject_non_object_records(self):
+        tasks_path = Path(self.app.config["TASKS_FILE"])
+        tasks_path.parent.mkdir(parents=True, exist_ok=True)
+        tasks_path.write_text('[null, "invalid-record"]', encoding="utf-8")
+        listing = self.client.get("/api/tasks")
+        self.assertEqual(listing.status_code, 500)
+        self.assertEqual(listing.get_json()["error"]["code"], "tasks_unavailable")
+
     def test_tasks_start_empty_and_support_create_update_delete(self):
         self.assertEqual(self.client.get("/api/tasks").get_json()["count"], 0)
         created = self.client.post(
