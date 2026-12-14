@@ -188,6 +188,43 @@ class TestV2Application(unittest.TestCase):
         )
         self.assertEqual(invalid_priority.status_code, 400)
 
+    def test_agent_core_classifies_and_returns_planning_only(self):
+        response = self.client.post(
+            "/api/agent/plan", json={"request": "Buat tugas untuk besok"},
+        )
+        self.assertEqual(response.status_code, 200)
+        plan = response.get_json()["plan"]
+        self.assertEqual(plan["intent"], "tasks")
+        self.assertEqual(plan["mode"], "planning_only")
+        self.assertFalse(plan["execution_enabled"])
+        self.assertFalse(plan["allowed_to_execute"])
+        self.assertTrue(plan["approval_required"])
+        self.assertEqual(len(plan["steps"]), 3)
+
+    def test_agent_core_classifies_memory_and_game_requests(self):
+        memory = self.client.post(
+            "/api/agent/plan", json={"request": "Simpan catatan ini"},
+        )
+        game = self.client.post(
+            "/api/agent/plan", json={"request": "Analisis screenshot RollerCoin"},
+        )
+        self.assertEqual(memory.get_json()["plan"]["intent"], "memory")
+        self.assertEqual(game.get_json()["plan"]["intent"], "game_vision")
+
+    def test_agent_core_rejects_invalid_requests_and_reports_safe_status(self):
+        status = self.client.get("/api/agent/status").get_json()
+        self.assertEqual(status["mode"], "planning_only")
+        self.assertFalse(status["execution_enabled"])
+        self.assertEqual(self.client.post("/api/agent/plan").status_code, 400)
+        self.assertEqual(
+            self.client.post("/api/agent/plan", json={"request": " "}).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post("/api/agent/plan", json={"request": "x" * 1001}).status_code,
+            400,
+        )
+
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
         self.assertEqual(response.status_code, 404)
