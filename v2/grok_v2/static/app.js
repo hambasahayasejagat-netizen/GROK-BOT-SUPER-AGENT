@@ -7,7 +7,7 @@
   const chatStatus = document.getElementById("chat-status");
   const conversationHistory = [];
 
-  function addMessage(role, value) {
+  function addMessage(role, value, agent = null) {
     const item = document.createElement("div");
     item.className = "message " + (role === "user" ? "user" : "assistant");
     if (role !== "user") {
@@ -22,7 +22,14 @@
     label.textContent = role === "user" ? "ANDA" : "GROK BOT";
     const paragraph = document.createElement("p");
     paragraph.textContent = value;
-    bubble.append(label, paragraph);
+    bubble.append(label);
+    if (role !== "user" && agent && typeof agent.intent === "string") {
+      const category = document.createElement("small");
+      category.className = "agent-chat-category";
+      category.textContent = "Agent Core · " + agent.intent.replace("_", " ") + " · planning only";
+      bubble.appendChild(category);
+    }
+    bubble.appendChild(paragraph);
     item.appendChild(bubble);
     messages.appendChild(item);
     messages.scrollTop = messages.scrollHeight;
@@ -226,7 +233,8 @@
           ? "Menunggu konfigurasi provider AI"
           : "Provider AI mengalami gangguan";
       } else {
-        addMessage("assistant", data.reply);
+        addMessage("assistant", data.reply, data.agent);
+        if (data.agent?.intent) chatStatus.textContent = "Agent Core · " + data.agent.intent.replace("_", " ");
         conversationHistory.push({role: "user", content: message});
         conversationHistory.push({role: "assistant", content: data.reply});
         if (conversationHistory.length > 12) conversationHistory.splice(0, conversationHistory.length - 12);
