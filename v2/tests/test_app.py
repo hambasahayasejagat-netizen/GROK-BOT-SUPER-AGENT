@@ -312,10 +312,12 @@ class TestV2Application(unittest.TestCase):
             content_type="multipart/form-data",
         )
         item_id = uploaded.get_json()["screenshot"]["id"]
-        with patch(
-            "grok_v2.factory.analyze_screenshot",
-            return_value="Saldo yang terlihat: belum dapat dipastikan.",
-        ) as analyzer:
+        fake_response = io.BytesIO(json.dumps({
+            "choices": [{
+                "message": {"content": "Saldo yang terlihat: belum dapat dipastikan."},
+            }],
+        }).encode("utf-8"))
+        with patch("grok_v2.vision_service.urlopen", return_value=fake_response) as mocked:
             response = client.post(
                 f"/api/game-vision/analyze/{item_id}",
                 headers=self.same_origin,
@@ -323,7 +325,12 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.get_json()["execution_enabled"])
         self.assertIn("belum dapat dipastikan", response.get_json()["analysis"])
-        self.assertEqual(analyzer.call_args.args[1], "png")
+        outbound = mocked.call_args.args[0]
+        self.assertEqual(outbound.full_url, "https://api.groq.com/openai/v1/chat/completions")
+        payload = json.loads(outbound.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "test-vision-model")
+        image_url = payload["messages"][1]["content"][1]["image_url"]["url"]
+        self.assertTrue(image_url.startswith("data:image/png;base64,"))
 
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
