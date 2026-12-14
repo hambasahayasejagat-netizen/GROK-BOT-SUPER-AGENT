@@ -5,7 +5,6 @@ import base64
 import hashlib
 import json
 import os
-import shutil
 import stat
 import urllib.parse
 import urllib.request
@@ -125,14 +124,18 @@ def provision_v2(root: Path) -> str:
         for source, data in payloads.items():
             target = root / source
             parent = target.parent
-            missing = []
-            cursor = parent
-            while cursor != destination and not cursor.exists():
-                missing.append(cursor)
-                cursor = cursor.parent
-            for directory in reversed(missing):
-                directory.mkdir(mode=0o700)
-                created_dirs.append(directory)
+            relative_parent = parent.relative_to(root)
+            cursor = root
+            for part in relative_parent.parts:
+                cursor = cursor / part
+                try:
+                    info = cursor.lstat()
+                except FileNotFoundError:
+                    cursor.mkdir(mode=0o700)
+                    created_dirs.append(cursor)
+                    continue
+                if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                    raise RuntimeError("Direktori tujuan source V2 tidak aman.")
             device, inode = _write_exclusive(target, data)
             created_files.append((target, device, inode))
         return (
