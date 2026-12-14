@@ -145,6 +145,27 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"), "Bearer test-key-not-a-real-secret")
 
+    def test_chat_integrates_agent_core_plan_without_enabling_execution(self):
+        configured_app = create_app(ConfigWithGroq)
+        fake_response = io.BytesIO(json.dumps({
+            "choices": [{"message": {"content": "Saya bisa membantu menyusun tugas."}}],
+        }).encode("utf-8"))
+        with patch("grok_v2.chat_service.urlopen", return_value=fake_response) as mocked:
+            response = configured_app.test_client().post(
+                "/api/chat", json={"message": "Buat tugas untuk memeriksa Game Vision"},
+            )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["agent"]["intent"], "tasks")
+        self.assertEqual(data["agent"]["mode"], "planning_only")
+        self.assertFalse(data["agent"]["execution_enabled"])
+        self.assertTrue(data["agent"]["approval_required"])
+        outbound = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
+        system_message = outbound["messages"][0]["content"]
+        self.assertIn("Konteks Agent Core", system_message)
+        self.assertIn("planning_only", system_message)
+        self.assertIn("eksekusi dinonaktifkan", system_message)
+
     def test_chat_includes_bounded_history_and_saved_memory_context(self):
         configured_app = create_app(ConfigWithGroq)
         configured_app.config["MEMORY_FILE"] = str(Path(self.temp_dir.name) / "chat-memory.json")
