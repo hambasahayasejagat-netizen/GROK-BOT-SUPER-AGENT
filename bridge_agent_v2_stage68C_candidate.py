@@ -485,7 +485,7 @@ def handle(payload, ledger_context=None):
             ledger_context["ledger_path"],
             ledger_context["comment_id"],
             task_id,
-            "OWNER_AUTHORIZED" if owner_authorized else "APPROVAL_CONSUMED",
+"APPROVAL_CONSUMED",
         )
         result = bridge_update.apply_update(filename, encoded, expected)
         bridge_task_ledger.set_phase(
