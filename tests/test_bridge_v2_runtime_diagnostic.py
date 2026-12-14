@@ -51,6 +51,27 @@ class V2RuntimeDiagnosticTests(unittest.TestCase):
         self.assertIn("V2_RUNTIME_RESULT: NOT_RUN", result)
         popen.assert_not_called()
 
+    @patch("requests.Session")
+    @patch("socket.create_connection")
+    @patch("subprocess.Popen")
+    def test_existing_healthy_v2_is_verified_without_stopping_it(
+        self, popen, connect, session_factory
+    ):
+        with tempfile.TemporaryDirectory() as root:
+            make_v2_tree(root)
+            connect.return_value.__enter__.return_value = MagicMock()
+            session = session_factory.return_value.__enter__.return_value
+            session.get.return_value.status_code = 200
+            session.get.return_value.json.return_value = {
+                "status": "ok",
+                "application": "grok-bot-super-agent-v2",
+            }
+            result = v2_runtime_preflight("already-running", root)
+        self.assertIn("V2_HEALTH: PASS", result)
+        self.assertIn("V2_RUNTIME_RESULT: PASS", result)
+        self.assertIn("existing service preserved", result)
+        popen.assert_not_called()
+
     @patch("time.sleep")
     @patch("time.monotonic", side_effect=[0.0, 0.1])
     @patch("requests.Session")
