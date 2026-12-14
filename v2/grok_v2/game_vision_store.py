@@ -82,6 +82,20 @@ class ScreenshotStore:
             self._write(records)
             return record
 
+    def get_path(self, item_id):
+        with self._lock:
+            records = self._read()
+            selected = next((item for item in records if item.get("id") == item_id), None)
+            if selected is None:
+                return None
+            filename = selected.get("filename", "")
+            if Path(filename).name != filename or not filename.startswith(item_id + "."):
+                raise ValueError("Invalid screenshot filename")
+            target = self.directory / filename
+            if not target.is_file():
+                return None
+            return target, selected.get("format")
+
     def delete(self, item_id):
         with self._lock:
             records = self._read()
