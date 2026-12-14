@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPOSITORY = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
-BOOTSTRAP_REF = "770cb3a3011be4181342d5e047b481c0fffcfab6"
+BOOTSTRAP_REF = "dbff2c17972e8903c2bb76ab3b91cc6675066a07"
 INSTALLER_PATH = "bridge_v2_install.py"
 
 
@@ -137,7 +137,7 @@ def main() -> int:
         for line in (result.stdout + "\n" + result.stderr).splitlines():
             if line.startswith((
                 "INSTALL_STATUS:", "V2_PROVISION_STATUS:", "V2_SOURCE_REF:",
-                "V2_FILES_INSTALLED:", "BRIDGE_V2_PID:", "BACKUP_DIR:",
+                "V2_FILES_INSTALLED:", "BRIDGE_V2_PID:", "BACKUP_DIR:", "BOOT_SCRIPT:",
             )):
                 selected.append(line[:500])
         status = "SUCCESS" if result.returncode == 0 and any(
