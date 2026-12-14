@@ -73,7 +73,7 @@ def _fetch_file(path: str, token: str) -> bytes:
     data = base64.b64decode("".join(encoded.split()), validate=True)
     if len(data) > MAX_FILE_BYTES or item.get("size") != len(data):
         raise RuntimeError("Ukuran source V2 tidak cocok atau melebihi batas.")
-    git_blob = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\\0" + data).hexdigest()
+    git_blob = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
     if item.get("sha") != git_blob:
         raise RuntimeError("Hash Git source V2 tidak cocok.")
     return data
@@ -139,8 +139,8 @@ def provision_v2(root: Path) -> str:
             device, inode = _write_exclusive(target, data)
             created_files.append((target, device, inode))
         return (
-            f"V2_PROVISION_STATUS: SUCCESS\\n"
-            f"V2_SOURCE_REF: {V2_INSTALL_REF}\\n"
+            f"V2_PROVISION_STATUS: SUCCESS\n"
+            f"V2_SOURCE_REF: {V2_INSTALL_REF}\n"
             f"V2_FILES_INSTALLED: {len(created_files)}"
         )
     except Exception:
