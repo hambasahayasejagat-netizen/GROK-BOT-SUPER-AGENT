@@ -65,6 +65,11 @@ class TestV2Application(unittest.TestCase):
             "provider_not_configured",
         )
 
+    def test_api_status_reports_configured_provider(self):
+        configured_app = create_app(ConfigWithGroq)
+        response = configured_app.test_client().get("/api/status")
+        self.assertEqual(response.get_json()["chat"], "ready")
+
     def test_chat_uses_configured_groq_provider(self):
         configured_app = create_app(ConfigWithGroq)
         configured_client = configured_app.test_client()
