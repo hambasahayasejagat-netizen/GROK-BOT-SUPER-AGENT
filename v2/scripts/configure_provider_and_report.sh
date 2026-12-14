@@ -67,11 +67,11 @@ if not isinstance(token, str) or not token.strip():
     raise SystemExit(3)
 
 body = (
-    "GROK-REPORT: V2-PROVIDER-SETUP\\n"
-    f"RESULT: {os.environ.get('RESULT', 'UNKNOWN')}\\n"
-    f"EXIT_CODE: {os.environ.get('CONFIG_RC', 'unknown')}\\n"
-    "SECRET_STATUS: API key tidak dimasukkan ke laporan atau log.\\n"
-    "CONFIG_SCOPE: V2-only private config; legacy .env tidak diubah.\\n"
+    "GROK-REPORT: V2-PROVIDER-SETUP\n"
+    f"RESULT: {os.environ.get('RESULT', 'UNKNOWN')}\n"
+    f"EXIT_CODE: {os.environ.get('CONFIG_RC', 'unknown')}\n"
+    "SECRET_STATUS: API key tidak dimasukkan ke laporan atau log.\n"
+    "CONFIG_SCOPE: V2-only private config; legacy .env tidak diubah.\n"
 )
 url = "https://api.github.com/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/1/comments"
 response = requests.post(
