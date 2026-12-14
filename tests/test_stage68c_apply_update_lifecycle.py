@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import re
+import requests
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +37,10 @@ def load_handle(root):
         "bridge_approval": bridge_approval,
         "bridge_task_ledger": bridge_task_ledger,
         "TRUSTED_GITHUB_USER_ID": 366860106,
+        "BASE": "https://api.github.com",
+        "REPO": "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT",
+        "HEADERS": {"Authorization": "Bearer test"},
+        "requests": requests,
     }
     exec(compile(module, str(AGENT_PATH), "exec"), namespace)
     return namespace["handle"]
@@ -131,6 +136,75 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
         self.assertIn("otorisasi pemilik repo tidak valid", result)
         self.assertEqual(record["phase"], "PREPARED")
         self.assertEqual(self.target.read_bytes(), self.old_data)
+
+    def test_pinned_github_source_update_verifies_metadata_and_applies(self):
+        target = self.root / "app.py"
+        target.write_bytes(self.old_data)
+        blob_sha = hashlib.sha1(
+            b"blob " + str(len(self.new_data)).encode() + b"\0" + self.new_data
+        ).hexdigest()
+        payload = {
+            "id": "github-source-test",
+            "action": "apply_update_from_github",
+            "filename": "app.py",
+            "ref": "a" * 40,
+            "expected_sha256": self.old_hash,
+            "new_sha256": self.new_hash,
+            "expected_blob_sha": blob_sha,
+        }
+        context = {
+            "ledger_path": self.ledger_path,
+            "comment_id": self.comment_id,
+            "author_id": 366860106,
+        }
+        response = unittest.mock.Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            "type": "file",
+            "path": "app.py",
+            "sha": blob_sha,
+            "encoding": "base64",
+            "size": len(self.new_data),
+            "content": base64.b64encode(self.new_data).decode("ascii"),
+        }
+        with patch.object(requests, "get", return_value=response) as get:
+            result = self.handle(payload, context)
+        get.assert_called_once()
+        self.assertIn("HASIL:", result)
+        self.assertEqual(target.read_bytes(), self.new_data)
+
+    def test_pinned_github_source_rejects_wrong_blob_sha_without_write(self):
+        target = self.root / "app.py"
+        target.write_bytes(self.old_data)
+        payload = {
+            "id": "github-source-bad-blob",
+            "action": "apply_update_from_github",
+            "filename": "app.py",
+            "ref": "a" * 40,
+            "expected_sha256": self.old_hash,
+            "new_sha256": self.new_hash,
+            "expected_blob_sha": "0" * 40,
+        }
+        context = {
+            "ledger_path": self.ledger_path,
+            "comment_id": self.comment_id,
+            "author_id": 366860106,
+        }
+        response = unittest.mock.Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            "type": "file",
+            "path": "app.py",
+            "sha": "1" * 40,
+            "encoding": "base64",
+            "size": len(self.new_data),
+            "content": base64.b64encode(self.new_data).decode("ascii"),
+        }
+        with patch.object(requests, "get", return_value=response):
+            result = self.handle(payload, context)
+        self.assertIn("metadata sumber GitHub tidak cocok", result)
+        self.assertEqual(target.read_bytes(), self.old_data)
+
 
     def test_update_failure_after_consumption_never_marks_update_applied(self):
         self.approve()
