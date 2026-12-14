@@ -206,6 +206,16 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(invalid_role.status_code, 400)
         self.assertEqual(too_many.status_code, 400)
 
+    def test_chat_rejects_oversized_provider_response(self):
+        configured_app = create_app(ConfigWithGroq)
+        fake_response = io.BytesIO(b"x" * (1024 * 1024 + 1))
+        with patch("grok_v2.chat_service.urlopen", return_value=fake_response):
+            response = configured_app.test_client().post(
+                "/api/chat", json={"message": "Halo"},
+            )
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["error"]["code"], "provider_error")
+
     def test_chat_hides_upstream_failures(self):
         configured_app = create_app(ConfigWithGroq)
         with patch("grok_v2.chat_service.urlopen", side_effect=TimeoutError):
