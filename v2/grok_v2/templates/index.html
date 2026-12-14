@@ -17,7 +17,7 @@
       <div class="nav-label">WORKSPACE</div>
       <nav class="nav">
         <a class="nav-link active" href="#chat" aria-current="page"><span>✳</span> Chat</a>
-        <a class="nav-link disabled" href="#memory" aria-disabled="true"><span>◷</span> Memori <small>segera</small></a>
+        <a class="nav-link" href="#memory"><span>◷</span> Memori</a>
         <a class="nav-link disabled" href="#tasks" aria-disabled="true"><span>▤</span> Tugas <small>segera</small></a>
         <a class="nav-link disabled" href="#agent" aria-disabled="true"><span>⌘</span> Agent Core <small>segera</small></a>
         <a class="nav-link disabled" href="#vision" aria-disabled="true"><span>▧</span> Game Vision <small>segera</small></a>
@@ -49,6 +49,13 @@
           <button id="send-button" type="submit" aria-label="Kirim pesan">↑</button>
         </form>
         <div class="composer-note">Jangan kirim kata sandi, token, atau data rahasia.</div>
+      </section>
+      <section class="memory-section" id="memory" aria-label="Memori jangka panjang">
+        <div class="memory-title"><div><span class="eyebrow">PERSONAL KNOWLEDGE</span><h2>Memori</h2><p>Simpan catatan yang memang ingin kamu ingat oleh V2. Data disimpan lokal di perangkat ini.</p></div><span class="panel-chip">OPT-IN</span></div>
+        <form id="memory-form" class="memory-form"><label class="sr-only" for="memory-input">Catatan memori baru</label><textarea id="memory-input" rows="2" maxlength="2000" placeholder="Tulis catatan untuk disimpan…" required></textarea><button id="memory-save" type="submit">Simpan memori</button></form>
+        <div class="memory-list-heading"><strong>Catatan tersimpan</strong><span id="memory-count">Memuat…</span></div>
+        <div id="memory-list" class="memory-list" aria-live="polite"><p class="memory-empty">Memuat memori…</p></div>
+        <p class="memory-footnote">Maksimal 500 catatan, 2.000 karakter per catatan. Tidak mengambil data dari aplikasi lama.</p>
       </section>
       <footer class="footer">GROK BOT SUPER AGENT V2 <span>•</span> Pengembangan terisolasi</footer>
     </main>
