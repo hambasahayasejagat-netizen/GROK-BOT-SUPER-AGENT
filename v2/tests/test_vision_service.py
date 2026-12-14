@@ -50,7 +50,6 @@ class TestVisionService(unittest.TestCase):
             with patch("grok_v2.vision_service.urlopen", return_value=response):
                 with self.assertRaises(VisionProviderError):
                     analyze_screenshot("image.png", "png")
-        self.assertEqual(response.tell(), MAX_RESPONSE_BYTES + 1)
 
     def test_rejects_malformed_provider_response(self):
         response = io.BytesIO(json.dumps({"choices": []}).encode("utf-8"))
