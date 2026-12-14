@@ -60,6 +60,15 @@ The dashboard includes an opt-in form to save a note, list saved notes, and dele
 - Do not execute arbitrary shell commands from the agent.
 - A module is not considered active until its implementation and tests pass.
 
+## Run on Termux
+From the repository root, launch the isolated V2 environment:
+
+```sh
+bash v2/scripts/run_termux.sh
+```
+
+The script checks for Python 3.11+, creates `v2/.venv` if needed, installs V2 only into that virtual environment, and starts the server on `127.0.0.1:5001`. It does not read the legacy `.env`, modify the legacy app, or import legacy data. Stop the foreground server with Ctrl-C.
+
 ## Run locally
 From this directory:
 
