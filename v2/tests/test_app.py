@@ -350,6 +350,25 @@ class TestV2Application(unittest.TestCase):
             self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
         )
 
+    def test_game_vision_rejects_non_object_screenshot_metadata(self):
+        screenshots_dir = Path(self.app.config["SCREENSHOTS_DIR"])
+        screenshots_dir.mkdir(parents=True, exist_ok=True)
+        (screenshots_dir / "screenshots.json").write_text(
+            '[null, "invalid-record"]', encoding="utf-8",
+        )
+        listing = self.client.get("/api/game-vision/screenshots")
+        self.assertEqual(listing.status_code, 500)
+        self.assertEqual(
+            listing.get_json()["error"]["code"], "screenshots_unavailable",
+        )
+        analyze = self.client.post(
+            "/api/game-vision/analyze/not-a-real-id", headers=self.same_origin,
+        )
+        self.assertEqual(analyze.status_code, 500)
+        self.assertEqual(
+            analyze.get_json()["error"]["code"], "screenshots_unavailable",
+        )
+
     def test_game_vision_rejects_cross_origin_and_non_image_upload(self):
         blocked = self.client.post(
             "/api/game-vision/screenshots",
