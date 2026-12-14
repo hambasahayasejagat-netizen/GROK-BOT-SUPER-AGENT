@@ -216,13 +216,13 @@ def _install_v2_boot_script(root: Path) -> None:
     log_file = shlex.quote(str(root / "bridge_v2.log"))
     working_dir = shlex.quote(str(root))
     content = (
-        "#!/data/data/com.termux/files/usr/bin/bash\\n"
-        "termux-wake-lock\\n"
-        f"cd {working_dir} || exit 1\\n"
-        "sleep 15\\n"
-        "if ! pgrep -f '[b]ridge_agent_v2.py' >/dev/null; then\\n"
-        f"    nohup {python_bin} {script} >> {log_file} 2>&1 &\\n"
-        "fi\\n"
+        "#!/data/data/com.termux/files/usr/bin/bash\n"
+        "termux-wake-lock\n"
+        f"cd {working_dir} || exit 1\n"
+        "sleep 15\n"
+        "if ! pgrep -f '[b]ridge_agent_v2.py' >/dev/null; then\n"
+        f"    nohup {python_bin} {script} >> {log_file} 2>&1 &\n"
+        "fi\n"
     ).encode("utf-8")
     _atomic_replace(boot_path, content, 0o700)
 
