@@ -450,10 +450,17 @@ def create_app(config_object=Config):
         agent_plan = agent_core.create_plan(message.strip())
         try:
             memory_entries = memory_store().list_entries()[:20]
-            memories = [
-                entry["content"] for entry in memory_entries
-                if isinstance(entry, dict) and isinstance(entry.get("content"), str)
-            ]
+        except (OSError, ValueError):
+            app.logger.exception("V2 memory store could not be read for chat context")
+            return jsonify({"error": {
+                "code": "memory_unavailable",
+                "message": "Konteks memori belum dapat dibaca.",
+            }}), 500
+        memories = [
+            entry["content"] for entry in memory_entries
+            if isinstance(entry.get("content"), str)
+        ]
+        try:
             reply = generate_reply(messages, memories, agent_plan)
         except ChatProviderNotConfigured:
             return jsonify({"error": {
