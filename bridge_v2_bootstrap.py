@@ -195,31 +195,40 @@ def report_issue(root: Path, token: str, body: str) -> None:
 def main() -> int:
     root = Path(__file__).resolve().parent
     token = ""
-    outcome = "FAILED"
-    detail = "Bootstrap belum dimulai."
+    exit_code = 1
+    detail = "BOOTSTRAP_STATUS: FAILED\\nBootstrap belum dimulai."
     try:
         if not (root / ".git").is_dir():
             raise RuntimeError("Jalankan dari root repository proyek.")
         token = token_from_env(root)
         provision_v2(root, token)
-        v2_state, pid = start_or_check_v2(root)
         install_bridge_v2(root, token)
-        outcome = "SUCCESS"
-        detail = f"V2_SOURCE: {V2_REF}\nV2_HEALTH: {v2_state}\nV2_PID: {pid or 'existing'}\nBRIDGE_INSTALL: SUCCESS"
-        print("BOOTSTRAP_STATUS: SUCCESS")
+        v2_state, pid = start_or_check_v2(root)
+        detail = (
+            "BOOTSTRAP_STATUS: SUCCESS\\n"
+            f"V2_SOURCE: {V2_REF}\\nV2_HEALTH: {v2_state}\\n"
+            f"V2_PID: {pid or 'existing'}\\nBRIDGE_INSTALL: SUCCESS"
+        )
+        exit_code = 0
         print(detail)
-        return 0
     except Exception as exc:
-        detail = f"BOOTSTRAP_STATUS: FAILED\nERROR_TYPE: {type(exc).__name__}\nDETAIL: {str(exc)[:500]}"
+        detail = (
+            "BOOTSTRAP_STATUS: FAILED\\n"
+            f"ERROR_TYPE: {type(exc).__name__}\\nDETAIL: {str(exc)[:500]}"
+        )
         print(detail, file=sys.stderr)
-        return 1
-    finally:
-        if token:
-            try:
-                report_issue(root, token, "GROK-REPORT: TERMUX-V2-BOOTSTRAP\n" + detail)
-                print("ISSUE_1_REPORT: CONFIRMED")
-            except Exception as report_exc:
-                print(f"ISSUE_1_REPORT: FAILED ({type(report_exc).__name__})", file=sys.stderr)
+
+    if token:
+        try:
+            report_issue(root, token, "GROK-REPORT: TERMUX-V2-BOOTSTRAP\\n" + detail)
+            print("ISSUE_1_REPORT: CONFIRMED")
+        except Exception as report_exc:
+            print(f"ISSUE_1_REPORT: FAILED ({type(report_exc).__name__})", file=sys.stderr)
+            exit_code = 2
+    else:
+        print("ISSUE_1_REPORT: NOT_SENT (token unavailable)", file=sys.stderr)
+        exit_code = 2
+    return exit_code
 
 
 if __name__ == "__main__":
