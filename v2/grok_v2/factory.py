@@ -23,6 +23,9 @@ from .memory_store import MemoryStore
 from .task_store import TaskStore
 
 
+MAX_CHAT_CONTEXT_CHARS = 16_000
+
+
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
@@ -432,6 +435,7 @@ def create_app(config_object=Config):
                 "message": "Riwayat percakapan tidak valid atau terlalu panjang.",
             }}), 400
         messages = []
+        context_chars = len(message.strip())
         for item in history:
             if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
                 return jsonify({"error": {
@@ -444,6 +448,12 @@ def create_app(config_object=Config):
                     "code": "invalid_history",
                     "message": "Isi pesan dalam riwayat tidak valid.",
                 }}), 400
+            context_chars += len(content.strip())
+            if context_chars > MAX_CHAT_CONTEXT_CHARS:
+                return jsonify({"error": {
+                    "code": "chat_context_too_large",
+                    "message": "Gabungan pesan dan riwayat maksimal 16000 karakter.",
+                }}), 413
             messages.append({"role": item["role"], "content": content.strip()})
         messages.append({"role": "user", "content": message.strip()})
 
