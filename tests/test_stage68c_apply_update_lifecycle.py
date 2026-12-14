@@ -110,7 +110,7 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
     def test_missing_approval_leaves_prepared_metadata_and_does_not_modify_target(self):
         result = self.handle(self.payload, self.context)
         record = bridge_task_ledger.get(self.ledger_path, self.comment_id)
-        self.assertIn("persetujuan lokal tidak ada", result)
+        self.assertIn("otorisasi pemilik repo tidak valid", result)
         self.assertEqual(record["phase"], "PREPARED")
         self.assertEqual(record["update"]["old_sha256"], self.old_hash)
         self.assertEqual(record["update"]["new_sha256"], self.new_hash)
