@@ -443,6 +443,34 @@ class TestV2Application(unittest.TestCase):
             self.client.get("/api/game-vision/screenshots").get_json()["count"], 0,
         )
 
+    def test_game_vision_analysis_and_delete_reject_cross_origin(self):
+        uploaded = self.client.post(
+            "/api/game-vision/screenshots",
+            data={"screenshot": (io.BytesIO(make_png()), "shot.png")},
+            headers=self.same_origin,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        item_id = uploaded.get_json()["screenshot"]["id"]
+
+        with patch("grok_v2.factory.analyze_screenshot") as mocked:
+            analyzed = self.client.post(
+                f"/api/game-vision/analyze/{item_id}",
+                headers={"Origin": "https://attacker.example"},
+            )
+        self.assertEqual(analyzed.status_code, 403)
+        self.assertEqual(analyzed.get_json()["error"]["code"], "origin_rejected")
+        mocked.assert_not_called()
+
+        deleted = self.client.delete(
+            f"/api/game-vision/screenshots/{item_id}",
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(deleted.status_code, 403)
+        self.assertEqual(
+            self.client.get("/api/game-vision/screenshots").get_json()["count"], 1,
+        )
+
     def test_game_vision_analysis_requires_separate_vision_model(self):
         uploaded = self.client.post(
             "/api/game-vision/screenshots",
