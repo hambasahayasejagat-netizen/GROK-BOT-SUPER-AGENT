@@ -3,9 +3,9 @@
 V2 is being built as an isolated application under `v2/`. The legacy application, local user data, Bridge runtime, and existing deployment remain untouched.
 
 ## Current modules
-- **Dashboard:** responsive, chat-first interface with navigation placeholders for Memory, Tasks, Agent Core, and Game Vision.
+- **Dashboard:** responsive, chat-first interface with working Chat and Memory areas plus navigation placeholders for Tasks, Agent Core, and Game Vision.
 - **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with the dedicated V2 provider and API-key environment variables.
-- **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data under the Flask instance directory outside the source tree.
+- **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data by default at `~/.grok-bot-super-agent-v2/memory.json`, outside the source tree.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
 
 ## Configure Groq for V2
@@ -17,7 +17,10 @@ Set these variables in the environment used to launch V2; do not put secrets in 
 
 If V2-specific settings are absent, Chat stays disabled. No API key is bundled with this project.
 
-## Memory API
+## Memory interface and API
+The dashboard includes an opt-in form to save a note, list saved notes, and delete an individual note. Deletion asks for confirmation in the browser.
+
+
 - `GET /api/memory` lists saved entries.
 - `POST /api/memory` saves `{"content":"..."}`.
 - `DELETE /api/memory/<id>` removes one entry.
