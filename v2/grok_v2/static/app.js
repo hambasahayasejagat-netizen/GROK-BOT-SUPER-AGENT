@@ -233,4 +233,46 @@
       input.focus();
     }
   });
+
+  const agentForm = document.getElementById("agent-form");
+  const agentResult = document.getElementById("agent-result");
+
+  agentForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("agent-submit");
+    const requestText = document.getElementById("agent-request").value.trim();
+    if (!requestText || button.disabled) return;
+    button.disabled = true;
+    agentResult.textContent = "Menyusun rencana…";
+    try {
+      const response = await fetch("/api/agent/plan", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({request: requestText})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "Rencana gagal dibuat.");
+      const plan = data.plan;
+      agentResult.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = "Rencana siap ditinjau";
+      const intent = document.createElement("p");
+      intent.className = "agent-intent";
+      intent.textContent = "Kategori: " + plan.intent.replace("_", " ");
+      const list = document.createElement("ol");
+      plan.steps.forEach((step) => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        list.appendChild(item);
+      });
+      const safety = document.createElement("p");
+      safety.className = "agent-plan-safety";
+      safety.textContent = "Mode: " + plan.mode + " · Eksekusi: dinonaktifkan · Persetujuan: diperlukan";
+      agentResult.append(heading, intent, list, safety);
+    } catch (error) {
+      agentResult.textContent = error.message || "Agent Core tidak dapat membuat rencana.";
+    } finally {
+      button.disabled = false;
+    }
+  });
 })();
