@@ -13,7 +13,9 @@ FILES = ("bridge_agent.py", "bridge_agent_v2.py", "bridge_task_ledger.json",
          "bridge_last_comment.txt", "bridge_update.py", "bridge_approval.py",
          "bridge_runtime_diagnostic.py", ".termux/boot/start-grok-bridge")
 def info(rel):
-    p = ROOT / rel
+    # Termux:Boot lives under the Android app's HOME, not the repository.
+    p = (Path.home() / ".termux" / "boot" / "start-grok-bridge"
+         if rel == ".termux/boot/start-grok-bridge" else ROOT / rel)
     try:
         if p.is_symlink(): return {"state": "SYMLINK"}
         if not p.exists(): return {"state": "MISSING"}
