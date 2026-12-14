@@ -42,6 +42,7 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap._fetch_pinned_installer("test-token")
 
     def test_bootstrap_ref_is_a_full_commit_sha(self):
+        self.assertEqual(bootstrap.BOOTSTRAP_REF, "f40e66c6e0af89c24fb39a172170bd5f67b36d58")
         self.assertRegex(bootstrap.BOOTSTRAP_REF, r"^[0-9a-f]{40}$")
 
 
