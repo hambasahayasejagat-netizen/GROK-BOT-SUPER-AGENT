@@ -37,6 +37,9 @@ class BridgeBootInstallerTests(unittest.TestCase):
         installed = boot.read_text()
 
         self.assertIn("bridge_agent_v2.py", installed)
+        self.assertIn("nohup", installed)
+        self.assertIn("exclusive instance lock", installed)
+        self.assertNotIn("pgrep", installed)
         self.assertNotIn("python bridge_agent.py", installed)
         self.assertEqual(stat.S_IMODE(boot.stat().st_mode), 0o700)
 
