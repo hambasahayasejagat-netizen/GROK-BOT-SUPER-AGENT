@@ -19,11 +19,16 @@ def create_app(config_object=Config):
     app.config.from_object(config_object)
     app.config.setdefault(
         "MEMORY_FILE",
-        str(Path(app.instance_path) / "data" / "memory.json"),
+        str(Path.home() / ".grok-bot-super-agent-v2" / "memory.json"),
     )
 
     def memory_store():
-        return MemoryStore(app.config["MEMORY_FILE"])
+        store = app.extensions.get("v2_memory_store")
+        configured_path = str(app.config["MEMORY_FILE"])
+        if store is None or str(store.path) != configured_path:
+            store = MemoryStore(configured_path)
+            app.extensions["v2_memory_store"] = store
+        return store
 
     def same_origin_request():
         origin = request.headers.get("Origin", "").rstrip("/")
