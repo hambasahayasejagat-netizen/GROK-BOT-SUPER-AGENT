@@ -59,7 +59,7 @@ def _fetch_pinned_installer(token: str) -> bytes:
         raise RuntimeError("Konten installer tidak tersedia.")
     data = base64.b64decode("".join(encoded.split()), validate=True)
     expected = hashlib.sha1(
-        b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+        b"blob " + str(len(data)).encode("ascii") + b"\0" + data
     ).hexdigest()
     if item.get("size") != len(data) or item.get("sha") != expected:
         raise RuntimeError("Hash installer tidak cocok.")
@@ -87,9 +87,19 @@ def main() -> int:
         print("BOOTSTRAP_STATUS: REJECTED (jalankan dari root repository)")
         return 2
     try:
-        from bridge_v2_install import run_git
-        remote = run_git(root, "remote", "get-url", "origin")
-        if "GROK-BOT-SUPER-AGENT" not in remote or "hambasahayasejagat-netizen" not in remote:
+        remote_result = subprocess.run(
+            ["git", "-C", str(root), "remote", "get-url", "origin"],
+            check=True, capture_output=True, text=True, timeout=15,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+        remote = remote_result.stdout.strip()
+        allowed = {
+            "https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT.git",
+            "https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT",
+            "git@github.com:hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT.git",
+        }
+        if remote not in allowed:
             raise RuntimeError("Remote repository tidak sesuai.")
         token = _credentials(root)
         installer_data = _fetch_pinned_installer(token)
@@ -124,7 +134,7 @@ def main() -> int:
                 pass
 
         selected = []
-        for line in (result.stdout + "\\n" + result.stderr).splitlines():
+        for line in (result.stdout + "\n" + result.stderr).splitlines():
             if line.startswith((
                 "INSTALL_STATUS:", "V2_PROVISION_STATUS:", "V2_SOURCE_REF:",
                 "V2_FILES_INSTALLED:", "BRIDGE_V2_PID:", "BACKUP_DIR:",
@@ -135,11 +145,11 @@ def main() -> int:
         ) else "FAIL"
         task_id = "bridge-v2-deploy-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         report = (
-            "GROK-REPORT: BRIDGE-V2-DEPLOY\\n"
-            f"ID: {task_id}\\n"
-            f"STATUS: {status}\\n"
-            f"INSTALLER_REF: {BOOTSTRAP_REF}\\n"
-            + ("\\n".join(selected) if selected else "DETAIL: no safe installer status lines")
+            "GROK-REPORT: BRIDGE-V2-DEPLOY\n"
+            f"ID: {task_id}\n"
+            f"STATUS: {status}\n"
+            f"INSTALLER_REF: {BOOTSTRAP_REF}\n"
+            + ("\n".join(selected) if selected else "DETAIL: no safe installer status lines")
         )
         _post_report(token, report)
         print(report)
@@ -153,8 +163,8 @@ def main() -> int:
                 task_id = "bridge-v2-bootstrap-fail-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
                 _post_report(
                     token,
-                    "GROK-REPORT: BRIDGE-V2-DEPLOY\\n"
-                    f"ID: {task_id}\\nSTATUS: FAIL\\n"
+                    "GROK-REPORT: BRIDGE-V2-DEPLOY\n"
+                    f"ID: {task_id}\nSTATUS: FAIL\n"
                     f"BOOTSTRAP_ERROR: {type(exc).__name__}",
                 )
                 print("ISSUE_1_REPORT: SENT")
