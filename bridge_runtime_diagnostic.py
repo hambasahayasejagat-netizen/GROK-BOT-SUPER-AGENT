@@ -108,9 +108,32 @@ def v2_runtime_preflight(task_id, root=None):
 
     try:
         with socket.create_connection(("127.0.0.1", 5001), timeout=0.25):
+            try:
+                with requests.Session() as session:
+                    session.trust_env = False
+                    response = session.get(
+                        "http://127.0.0.1:5001/health",
+                        timeout=0.5, allow_redirects=False,
+                    )
+                body = response.json() if response.status_code == 200 else {}
+                if (
+                    response.status_code == 200
+                    and isinstance(body, dict)
+                    and body.get("status") == "ok"
+                    and body.get("application") == "grok-bot-super-agent-v2"
+                ):
+                    return (
+                        f"ID: {task_id}\nV2_SOURCE: PRESENT\n"
+                        "V2_PORT: 5001 ALREADY_IN_USE\n"
+                        "V2_HEALTH: PASS (existing V2 service verified)\n"
+                        "V2_RUNTIME_RESULT: PASS (existing service preserved)"
+                    )
+            except Exception:
+                pass
             return (
                 f"ID: {task_id}\nV2_SOURCE: PRESENT\n"
                 "V2_PORT: 5001 ALREADY_IN_USE\n"
+                "V2_HEALTH: UNVERIFIED\n"
                 "V2_RUNTIME_RESULT: NOT_RUN (existing service preserved)"
             )
     except OSError:
