@@ -32,7 +32,7 @@ class TestGeminiProvider(unittest.TestCase):
         self.assertEqual(req.get_header('X-goog-api-key'),'test-gemini-key')
         body=json.loads(req.data)
         self.assertEqual(body['contents'][0]['parts'][0]['text'],'Halo')
-        self.assertIn('catatan',body['system_instruction']['parts'][0]['text'])
+        self.assertIn('catatan',body['systemInstruction']['parts'][0]['text'])
 
     def test_gemini_vision_request_and_response(self):
         with tempfile.TemporaryDirectory() as d:
@@ -44,7 +44,7 @@ class TestGeminiProvider(unittest.TestCase):
                 self.assertEqual(analyze_screenshot(image,'png'),'Saldo terlihat')
             req=mocked.call_args.args[0]; body=json.loads(req.data)
             self.assertEqual(req.get_header('X-goog-api-key'),'test-gemini-key')
-            self.assertEqual(body['contents'][0]['parts'][1]['inline_data']['mime_type'],'image/png')
+            self.assertEqual(body['contents'][0]['parts'][1]['inlineData']['mimeType'],'image/png')
 
 if __name__ == '__main__':
     unittest.main()
