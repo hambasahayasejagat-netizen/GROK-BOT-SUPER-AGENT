@@ -4,9 +4,9 @@ V2 is being built as an isolated application under `v2/`. The legacy application
 
 ## Current modules
 - **Dashboard:** responsive, chat-first interface with navigation placeholders for Memory, Tasks, Agent Core, and Game Vision.
-- **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. The provider is enabled only when the dedicated V2 provider and API-key environment variables are set.
+- **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with the dedicated V2 provider and API-key environment variables.
+- **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data under the Flask instance directory outside the source tree.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
-- **Data safety:** chat messages are not persisted; no legacy memory or credentials are imported. Provider errors and response bodies are not exposed to the browser.
 
 ## Configure Groq for V2
 Set these variables in the environment used to launch V2; do not put secrets in GitHub or copy the legacy `.env` file:
@@ -15,9 +15,17 @@ Set these variables in the environment used to launch V2; do not put secrets in 
 - `GROK_V2_GROQ_API_KEY=<your Groq API key>`
 - Optional: `GROK_V2_GROQ_MODEL=openai/gpt-oss-20b`
 
-If the V2-specific settings are absent, Chat stays disabled and returns `503 provider_not_configured`. No API key is bundled with this project.
+If V2-specific settings are absent, Chat stays disabled. No API key is bundled with this project.
 
-## Design and safety rules
+## Memory API
+- `GET /api/memory` lists saved entries.
+- `POST /api/memory` saves `{"content":"..."}`.
+- `DELETE /api/memory/<id>` removes one entry.
+- Mutating requests require a matching same-origin `Origin` header.
+- Each entry is limited to 2,000 characters; storage is capped at 500 entries.
+- Memory is local to V2 and is not synchronized with the legacy app.
+
+## Safety rules
 - Keep V2 code under this directory until migration is explicitly approved.
 - Bind the development server to loopback only.
 - Keep secrets in environment variables; never commit credentials or `.env`.
@@ -35,7 +43,7 @@ pip install -e ".[test]"
 python -m grok_v2
 ```
 
-The server listens on `127.0.0.1:5001` by default. Open `/` for the dashboard and `/health` for the health check.
+The server listens on `127.0.0.1:5001` by default.
 
 ## Test
 ```sh
