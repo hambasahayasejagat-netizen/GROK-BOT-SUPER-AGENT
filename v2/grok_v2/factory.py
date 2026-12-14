@@ -12,15 +12,15 @@ from .chat_service import (
 )
 from .config import Config
 from .memory_store import MemoryStore
+from .task_store import TaskStore
 
 
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
-    app.config.setdefault(
-        "MEMORY_FILE",
-        str(Path.home() / ".grok-bot-super-agent-v2" / "memory.json"),
-    )
+    data_dir = Path.home() / ".grok-bot-super-agent-v2"
+    app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
+    app.config.setdefault("TASKS_FILE", str(data_dir / "tasks.json"))
 
     def memory_store():
         store = app.extensions.get("v2_memory_store")
@@ -28,6 +28,14 @@ def create_app(config_object=Config):
         if store is None or str(store.path) != configured_path:
             store = MemoryStore(configured_path)
             app.extensions["v2_memory_store"] = store
+        return store
+
+    def task_store():
+        store = app.extensions.get("v2_task_store")
+        configured_path = str(app.config["TASKS_FILE"])
+        if store is None or str(store.path) != configured_path:
+            store = TaskStore(configured_path)
+            app.extensions["v2_task_store"] = store
         return store
 
     def same_origin_request():
@@ -50,7 +58,7 @@ def create_app(config_object=Config):
             "application": "grok-bot-super-agent-v2",
             "chat": chat_state,
             "memory": "ready",
-            "tasks": "not_implemented",
+            "tasks": "ready",
             "agent": "not_implemented",
             "game_vision": "not_implemented",
         })
@@ -127,6 +135,105 @@ def create_app(config_object=Config):
                 "message": "Entri memori tidak ditemukan.",
             }}), 404
         return jsonify({"deleted": True, "id": entry_id})
+
+    @app.route("/api/tasks", methods=["GET", "POST"])
+    def task_collection():
+        if request.method == "GET":
+            try:
+                tasks = task_store().list_tasks()
+            except (OSError, ValueError):
+                app.logger.exception("V2 task store could not be read")
+                return jsonify({"error": {
+                    "code": "tasks_unavailable",
+                    "message": "Daftar tugas belum dapat dibaca.",
+                }}), 500
+            return jsonify({"tasks": tasks, "count": len(tasks)})
+
+        if not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Kirim tugas dalam format JSON.",
+            }}), 400
+        title = payload.get("title")
+        description = payload.get("description", "")
+        priority = payload.get("priority", "medium")
+        due_date = payload.get("due_date")
+        if not isinstance(title, str) or not isinstance(description, str):
+            return jsonify({"error": {
+                "code": "invalid_task",
+                "message": "Judul dan deskripsi tugas harus berupa teks.",
+            }}), 400
+        if not isinstance(priority, str) or (due_date is not None and not isinstance(due_date, str)):
+            return jsonify({"error": {
+                "code": "invalid_task",
+                "message": "Prioritas atau tanggal tenggat tidak valid.",
+            }}), 400
+        try:
+            task = task_store().add(title, description, priority, due_date)
+        except OverflowError:
+            return jsonify({"error": {
+                "code": "task_capacity_reached",
+                "message": "Kapasitas tugas V2 sudah penuh.",
+            }}), 409
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_task",
+                "message": "Periksa judul, deskripsi, prioritas, dan tanggal tenggat.",
+            }}), 400
+        except OSError:
+            app.logger.exception("V2 task store could not be written")
+            return jsonify({"error": {
+                "code": "tasks_unavailable",
+                "message": "Tugas tidak dapat disimpan saat ini.",
+            }}), 500
+        return jsonify({"task": task}), 201
+
+    @app.route("/api/tasks/<task_id>", methods=["PATCH", "DELETE"])
+    def task_item(task_id):
+        if not same_origin_request():
+            return jsonify({"error": {
+                "code": "origin_rejected",
+                "message": "Permintaan ditolak karena asal permintaan tidak valid.",
+            }}), 403
+        try:
+            if request.method == "DELETE":
+                deleted = task_store().delete(task_id)
+                if not deleted:
+                    return jsonify({"error": {
+                        "code": "task_not_found",
+                        "message": "Tugas tidak ditemukan.",
+                    }}), 404
+                return jsonify({"deleted": True, "id": task_id})
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                return jsonify({"error": {
+                    "code": "invalid_request",
+                    "message": "Kirim perubahan tugas dalam format JSON.",
+                }}), 400
+            task = task_store().update(task_id, payload)
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_task",
+                "message": "Perubahan tugas tidak valid.",
+            }}), 400
+        except OSError:
+            app.logger.exception("V2 task store could not be updated")
+            return jsonify({"error": {
+                "code": "tasks_unavailable",
+                "message": "Tugas tidak dapat diperbarui saat ini.",
+            }}), 500
+        if task is None:
+            return jsonify({"error": {
+                "code": "task_not_found",
+                "message": "Tugas tidak ditemukan.",
+            }}), 404
+        return jsonify({"task": task})
 
     @app.post("/api/chat")
     def chat():
