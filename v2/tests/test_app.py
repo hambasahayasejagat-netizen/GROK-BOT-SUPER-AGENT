@@ -285,7 +285,7 @@ class TestV2Application(unittest.TestCase):
     def test_game_vision_analysis_requires_separate_vision_model(self):
         uploaded = self.client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
@@ -307,7 +307,7 @@ class TestV2Application(unittest.TestCase):
         client = configured_app.test_client()
         uploaded = client.post(
             "/api/game-vision/screenshots",
-            data={"screenshot": (io.BytesIO(b"\\x89PNG\\r\\n\\x1a\\n" + b"test"), "shot.png")},
+            data={"screenshot": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"test"), "shot.png")},
             headers=self.same_origin,
             content_type="multipart/form-data",
         )
