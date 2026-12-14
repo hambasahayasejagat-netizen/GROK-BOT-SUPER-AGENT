@@ -144,7 +144,7 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
             b"blob " + str(len(self.new_data)).encode() + b"\0" + self.new_data
         ).hexdigest()
         payload = {
-            "id": "github-source-test",
+            "id": self.task_id,
             "action": "apply_update_from_github",
             "filename": "app.py",
             "ref": "a" * 40,
@@ -177,7 +177,7 @@ class ApplyUpdateLifecycleTests(unittest.TestCase):
         target = self.root / "app.py"
         target.write_bytes(self.old_data)
         payload = {
-            "id": "github-source-bad-blob",
+            "id": self.task_id,
             "action": "apply_update_from_github",
             "filename": "app.py",
             "ref": "a" * 40,
