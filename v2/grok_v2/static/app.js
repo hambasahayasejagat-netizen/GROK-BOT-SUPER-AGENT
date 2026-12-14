@@ -27,13 +27,16 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
-  fetch("/health").then((response) => {
-    if (!response.ok) throw new Error("offline");
-    return response.json();
-  }).then(() => {
+  Promise.all([fetch("/health"), fetch("/api/status")]).then(async ([health, status]) => {
+    if (!health.ok || !status.ok) throw new Error("offline");
+    const state = await status.json();
     connection.textContent = "API V2 aktif";
+    chatStatus.textContent = state.chat === "ready"
+      ? "Provider Groq siap"
+      : "Provider AI belum dikonfigurasi";
   }).catch(() => {
     connection.textContent = "API tidak tersedia";
+    chatStatus.textContent = "Layanan belum terhubung";
   });
 
   form.addEventListener("submit", async (event) => {
@@ -52,7 +55,9 @@
       const data = await response.json();
       if (!response.ok) {
         addMessage("assistant", data.error?.message || "Layanan chat belum siap.");
-        chatStatus.textContent = "Menunggu konfigurasi provider AI";
+        chatStatus.textContent = response.status === 503
+          ? "Menunggu konfigurasi provider AI"
+          : "Provider AI mengalami gangguan";
       } else {
         addMessage("assistant", data.reply);
       }
