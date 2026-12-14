@@ -61,6 +61,8 @@ jobs:
       - name: Exercise Game Vision on Termux Pillow version
         run: |
           python -m pip install --force-reinstall --no-deps "Pillow==12.2.0"
+          python -m pip install pip-audit
+          python -m pip-audit
           python -m unittest discover -s tests -p "test_game_vision_service.py" -v
           python -m unittest discover -s tests -p "test_game_vision_routes.py" -v
           python -m unittest discover -s tests -p "test_bridge_runtime_diagnostic.py" -v
