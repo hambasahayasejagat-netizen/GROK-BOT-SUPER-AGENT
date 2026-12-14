@@ -437,13 +437,14 @@ def create_app(config_object=Config):
             messages.append({"role": item["role"], "content": content.strip()})
         messages.append({"role": "user", "content": message.strip()})
 
+        agent_plan = agent_core.create_plan(message.strip())
         try:
             memory_entries = memory_store().list_entries()[:20]
             memories = [
                 entry["content"] for entry in memory_entries
                 if isinstance(entry, dict) and isinstance(entry.get("content"), str)
             ]
-            reply = generate_reply(messages, memories)
+            reply = generate_reply(messages, memories, agent_plan)
         except ChatProviderNotConfigured:
             return jsonify({"error": {
                 "code": "provider_not_configured",
@@ -456,6 +457,11 @@ def create_app(config_object=Config):
                 "message": "Layanan AI sedang gagal merespons. Coba lagi nanti.",
             }}), 502
 
-        return jsonify({"reply": reply})
+        return jsonify({"reply": reply, "agent": {
+            "intent": agent_plan["intent"],
+            "mode": agent_plan["mode"],
+            "execution_enabled": False,
+            "approval_required": True,
+        }})
 
     return app

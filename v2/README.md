@@ -4,26 +4,40 @@ V2 is being built as an isolated application under `v2/`. The legacy application
 
 ## Current modules
 - **Dashboard:** responsive, chat-first interface with working Chat, Memory, Tasks, and planning-only Agent Core areas plus Game Vision screenshot intake.
-- **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with the dedicated V2 provider and API-key environment variables.
+- **Chat:** supports the Groq OpenAI-compatible chat-completions endpoint. It activates only with dedicated V2 provider settings.
 - **Memory:** opt-in local JSON store with list, add, and delete APIs. It starts empty, does not import legacy memory, and stores data by default at `~/.grok-bot-super-agent-v2/memory.json`, outside the source tree.
 - **Tasks:** local JSON task list with create, list, update-status, and delete operations. It stores data at `~/.grok-bot-super-agent-v2/tasks.json`, separate from legacy tasks.
 - **Agent Core:** deterministic request classification and plan generation. It is planning-only; execution is disabled and no shell/tool actions are run.
 - **Game Vision:** bounded local screenshot intake for PNG/JPEG/WebP. It stores up to 10 files, each at most 8 MB, under `~/.grok-bot-super-agent-v2/screenshots/`. The Analyze action is available only when a separate `GROK_V2_GROQ_VISION_MODEL` is configured with a vision-capable Groq model. It sends the selected screenshot to the Groq API for description; it never controls the game or executes actions.
 - **Health/status:** `/health` and `/api/status` report service and module readiness.
 
-## Configure Groq for V2
-Set these variables in the environment used to launch V2; do not put secrets in GitHub or copy the legacy `.env` file:
+## Configure Groq securely on Termux
 
+The setup helper prompts for the API key with hidden input. It stores V2-only settings outside the repository at `~/.config/grok-bot-super-agent-v2/provider.json`, with directory mode `0700` and file mode `0600`. The key is not printed, placed in shell history, committed to GitHub, or read from the legacy `.env`.
+
+From the repository root:
+
+```sh
+bash v2/scripts/configure_provider_termux.sh
+```
+
+The helper asks for:
+- Groq API key (hidden input; required for chat and vision)
+- Chat model (defaults to `openai/gpt-oss-20b`)
+- Optional vision-capable model (leave blank to keep screenshot analysis disabled)
+
+Restart V2 after configuration. The application reads the private settings at startup. Explicit `GROK_V2_*` environment variables take precedence over the local config file. If the file is missing, malformed, or has group/other permissions, it is ignored and Chat remains disabled.
+
+To use environment variables instead, set:
 - `GROK_V2_CHAT_PROVIDER=groq`
 - `GROK_V2_GROQ_API_KEY=<your Groq API key>`
 - Optional: `GROK_V2_GROQ_MODEL=openai/gpt-oss-20b`
 - Optional, only for screenshot analysis: `GROK_V2_GROQ_VISION_MODEL=<vision-capable Groq model>`
 
-If V2-specific settings are absent, Chat stays disabled. No API key is bundled with this project.
+No API key is bundled with this project.
 
 ## Memory interface and API
 The dashboard includes an opt-in form to save a note, list saved notes, and delete an individual note. Deletion asks for confirmation in the browser.
-
 
 - `GET /api/memory` lists saved entries.
 - `POST /api/memory` saves `{"content":"..."}`.
@@ -50,18 +64,18 @@ The dashboard includes an opt-in form to save a note, list saved notes, and dele
 - `DELETE /api/game-vision/screenshots/<id>` deletes one saved screenshot.
 - `POST /api/game-vision/analyze/<id>` sends one stored screenshot to the configured vision model and returns descriptive text; without a vision model it returns `503`.
 - Upload and delete require a matching same-origin `Origin` header. The server checks image signatures and enforces file-count and byte-size limits.
-- Analysis requires a separate vision model setting and sends the image to Groq. No model is selected by default. No game interaction is performed.
+- Analysis requires a separate vision model setting and sends the image to Groq. No game interaction is performed.
 
 ## Safety rules
 - Keep V2 code under this directory until migration is explicitly approved.
 - Bind the development server to loopback only.
-- Keep secrets in environment variables; never commit credentials or `.env`.
+- Keep secrets outside the repository; never commit credentials or `.env`.
 - Keep user data outside the source tree.
 - Do not execute arbitrary shell commands from the agent.
 - A module is not considered active until its implementation and tests pass.
 
 ## Run on Termux
-From the repository root, launch the isolated V2 environment:
+From the repository root:
 
 ```sh
 bash v2/scripts/run_termux.sh
