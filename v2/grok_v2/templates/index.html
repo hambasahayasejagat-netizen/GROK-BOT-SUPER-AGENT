@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10141d">
+  <title>GROK BOT SUPER AGENT — V2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <a class="brand" href="/" aria-label="GROK BOT V2 beranda">
+        <span class="brand-mark">G</span>
+        <span><strong>GROK BOT</strong><small>SUPER AGENT · V2</small></span>
+      </a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav">
+        <a class="nav-link active" href="#chat" aria-current="page"><span>✳</span> Chat</a>
+        <a class="nav-link disabled" href="#memory" aria-disabled="true"><span>◷</span> Memori <small>segera</small></a>
+        <a class="nav-link disabled" href="#tasks" aria-disabled="true"><span>▤</span> Tugas <small>segera</small></a>
+        <a class="nav-link disabled" href="#agent" aria-disabled="true"><span>⌘</span> Agent Core <small>segera</small></a>
+        <a class="nav-link disabled" href="#vision" aria-disabled="true"><span>▧</span> Game Vision <small>segera</small></a>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span><span>V2 foundation aktif</span>
+        <small>Terpisah dari aplikasi lama</small>
+      </div>
+    </aside>
+    <main class="main" id="chat">
+      <header class="topbar">
+        <div><span class="eyebrow">WORKSPACE / CHAT</span><h1>Asisten AI</h1></div>
+        <div class="top-status"><span class="status-dot"></span> <span id="connection-label">Memeriksa layanan…</span></div>
+      </header>
+      <section class="welcome">
+        <div class="welcome-icon">✳</div>
+        <p class="eyebrow">GROK BOT SUPER AGENT · V2</p>
+        <h2>Mulai dari sini.</h2>
+        <p class="welcome-copy">Ruang kerja baru yang lebih rapi dan modular. Fitur akan diaktifkan bertahap setelah setiap modul siap diuji.</p>
+      </section>
+      <section class="chat-panel" aria-label="Percakapan">
+        <div class="panel-heading"><div><strong>Percakapan baru</strong><small id="chat-status">Provider AI belum dikonfigurasi</small></div><span class="panel-chip">SESSION SEMENTARA</span></div>
+        <div id="messages" class="messages" aria-live="polite">
+          <div class="message assistant"><span class="avatar">G</span><div class="bubble"><strong>GROK BOT</strong><p>Fondasi V2 siap. Antarmuka chat sudah tersedia, tetapi koneksi model AI belum diaktifkan. Pesan tidak disimpan ke memori.</p></div></div>
+        </div>
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="message-input">Tulis pesan</label>
+          <textarea id="message-input" rows="1" maxlength="4000" placeholder="Tulis pesan…" required></textarea>
+          <button id="send-button" type="submit" aria-label="Kirim pesan">↑</button>
+        </form>
+        <div class="composer-note">Jangan kirim kata sandi, token, atau data rahasia.</div>
+      </section>
+      <footer class="footer">GROK BOT SUPER AGENT V2 <span>•</span> Pengembangan terisolasi</footer>
+    </main>
+  </div>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
