@@ -18,11 +18,25 @@ DEFAULT_CONFIG_PATH = (
 DEFAULT_CHAT_MODEL = "openai/gpt-oss-20b"
 
 
+def _is_private_directory(path):
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and not stat.S_IMODE(info.st_mode) & 0o077
+
+
 def load_provider_settings(path=None):
-    """Load only valid V2 provider fields; reject files accessible by other users."""
+    """Load valid V2 settings only from a regular file in a private directory."""
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
     try:
-        file_stat = config_path.stat()
+        if config_path.is_symlink() or config_path.parent.is_symlink():
+            return {}
+        if not _is_private_directory(config_path.parent):
+            return {}
+        file_stat = config_path.lstat()
+        if not stat.S_ISREG(file_stat.st_mode):
+            return {}
         if stat.S_IMODE(file_stat.st_mode) & 0o077:
             return {}
         raw = json.loads(config_path.read_text(encoding="utf-8"))
@@ -59,8 +73,13 @@ def save_provider_settings(api_key, chat_model=DEFAULT_CHAT_MODEL, vision_model=
         raise ValueError("Model vision tidak valid.")
 
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
+    if config_path.parent.is_symlink():
+        raise ValueError("Direktori konfigurasi tidak boleh berupa symbolic link.")
     config_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(config_path.parent, 0o700)
+    if config_path.is_symlink():
+        raise ValueError("File konfigurasi tidak boleh berupa symbolic link.")
+
     payload = {
         "chat_provider": "groq",
         "groq_api_key": api_key.strip(),
