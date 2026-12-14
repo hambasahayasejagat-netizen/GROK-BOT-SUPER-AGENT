@@ -29,6 +29,7 @@ class TestV2Application(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.app = create_app(ConfigWithoutProvider)
         self.app.config["MEMORY_FILE"] = str(Path(self.temp_dir.name) / "memory.json")
+        self.app.config["TASKS_FILE"] = str(Path(self.temp_dir.name) / "tasks.json")
         self.client = self.app.test_client()
         self.same_origin = {"Origin": "http://localhost"}
 
@@ -51,7 +52,7 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["chat"], "not_configured")
         self.assertEqual(response.get_json()["memory"], "ready")
-        self.assertEqual(response.get_json()["tasks"], "not_implemented")
+        self.assertEqual(response.get_json()["tasks"], "ready")
 
     def test_memory_starts_empty_and_can_be_saved_listed_and_deleted(self):
         self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
@@ -131,6 +132,44 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["error"]["code"], "provider_error")
         self.assertNotIn("test-key", response.get_data(as_text=True))
+
+    def test_tasks_start_empty_and_support_create_update_delete(self):
+        self.assertEqual(self.client.get("/api/tasks").get_json()["count"], 0)
+        created = self.client.post(
+            "/api/tasks",
+            json={"title": "Uji tugas", "description": "Catatan", "priority": "high"},
+            headers=self.same_origin,
+        )
+        self.assertEqual(created.status_code, 201)
+        task = created.get_json()["task"]
+        self.assertEqual(task["status"], "pending")
+        updated = self.client.patch(
+            f"/api/tasks/{task['id']}",
+            json={"status": "completed"},
+            headers=self.same_origin,
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.get_json()["task"]["status"], "completed")
+        deleted = self.client.delete(
+            f"/api/tasks/{task['id']}", headers=self.same_origin,
+        )
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(self.client.get("/api/tasks").get_json()["count"], 0)
+
+    def test_tasks_validate_input_and_origin(self):
+        no_origin = self.client.post("/api/tasks", json={"title": "Blocked"})
+        self.assertEqual(no_origin.status_code, 403)
+        invalid = self.client.post(
+            "/api/tasks", json={"title": "", "priority": "urgent"},
+            headers=self.same_origin,
+        )
+        self.assertEqual(invalid.status_code, 400)
+        invalid_date = self.client.post(
+            "/api/tasks", json={"title": "Bad date", "due_date": "tomorrow"},
+            headers=self.same_origin,
+        )
+        self.assertEqual(invalid_date.status_code, 400)
+        self.assertEqual(self.client.get("/api/tasks").get_json()["count"], 0)
 
     def test_unknown_route_is_not_found(self):
         response = self.client.get("/not-a-route")
