@@ -220,9 +220,8 @@ def _install_v2_boot_script(root: Path) -> None:
         "termux-wake-lock\n"
         f"cd {working_dir} || exit 1\n"
         "sleep 15\n"
-        "if ! pgrep -f '[b]ridge_agent_v2.py' >/dev/null; then\n"
-        f"    nohup {python_bin} {script} >> {log_file} 2>&1 &\n"
-        "fi\n"
+        "# Bridge V2 enforces a repository-local exclusive instance lock.\n"
+        f"nohup {python_bin} {script} >> {log_file} 2>&1 &\n"
     ).encode("utf-8")
     _atomic_replace(boot_path, content, 0o700)
 
