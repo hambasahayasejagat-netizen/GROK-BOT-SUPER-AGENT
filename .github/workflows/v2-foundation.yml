@@ -15,6 +15,9 @@ on:
 jobs:
   foundation:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
     defaults:
       run:
         working-directory: v2
@@ -22,9 +25,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: Install package
         run: python -m pip install -e .
+      - name: Check Termux launcher syntax
+        run: bash -n scripts/run_termux.sh
       - name: Compile
         run: python -m compileall -q grok_v2 tests
       - name: Unit tests
