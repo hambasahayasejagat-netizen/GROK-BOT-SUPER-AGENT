@@ -16,7 +16,7 @@ class BootstrapTests(unittest.TestCase):
             "encoding": "base64",
             "content": base64.b64encode(data).decode("ascii"),
             "size": len(data),
-            "sha": hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest(),
+            "sha": hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest(),
         }
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
