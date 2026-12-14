@@ -64,7 +64,7 @@ def generate_reply(messages, memories=None, agent_plan=None):
     provider=current_app.config["CHAT_PROVIDER"]
     system=_system_content(memories,agent_plan)
     if provider=="gemini":
-        payload={"system_instruction":{"parts":[{"text":system}]},"contents":_gemini_contents(messages),
+        payload={"systemInstruction":{"parts":[{"text":system}]},"contents":_gemini_contents(messages),
                  "generationConfig":{"temperature":0.4,"maxOutputTokens":1024}}
         url=GEMINI_CHAT_URL.format(model=current_app.config["GEMINI_MODEL"])
         headers={"x-goog-api-key":current_app.config["GEMINI_API_KEY"],"Content-Type":"application/json"}
