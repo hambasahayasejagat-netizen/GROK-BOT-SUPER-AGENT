@@ -104,4 +104,4 @@ if [[ "$REPORT_RC" -ne 0 ]]; then
 fi
 
 printf 'HASIL: %s | laporan Issue #1 terkirim.\n' "$RESULT"
-[[ "$RESULT" == "SUCCESS" || "$RESULT" == "SAVED_EXIT_WARNING" || "$RESULT" == "VERIFIED_CONFIG_WITH_EXIT_WARNING" ]]
+[[ "$RESULT" == "SUCCESS" || "$RESULT" == "ALREADY_CONFIGURED" || "$RESULT" == "SAVED_EXIT_WARNING" || "$RESULT" == "VERIFIED_CONFIG_WITH_EXIT_WARNING" ]]
