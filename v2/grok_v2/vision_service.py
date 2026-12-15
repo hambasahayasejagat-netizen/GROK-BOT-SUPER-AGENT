@@ -31,8 +31,8 @@ def analyze_screenshot(image_path,image_format):
     except OSError: raise VisionProviderError from None
     if not data or len(data)>MAX_IMAGE_BYTES: raise VisionProviderError
     prompt=("Analisis screenshot RollerCoin. Keluarkan SATU objek JSON valid saja, tanpa markdown, "
-            "dengan bentuk {\\"analysis\\":string,\\"observation\\":{\\"game\\":\\"RollerCoin\\","
-            "\\"confidence\\":number 0..1,\\"metrics\\":{\\"mining_power_ehs\\":number}}}. "
+            "dengan bentuk {\"analysis\":string,\"observation\":{\"game\":\"RollerCoin\","
+            "\"confidence\":number 0..1,\"metrics\":{\"mining_power_ehs\":number}}}. "
             "Isi mining_power_ehs hanya jika angka Mining Power/EH/s terlihat jelas; jika tidak, "
             "gunakan metrics kosong. Confidence harus mencerminkan keterbacaan bukti. "
             "Jangan menebak angka, jangan mengendalikan game, dan jangan mengklaim tindakan.")
