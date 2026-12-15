@@ -75,6 +75,35 @@ class TestV2Application(unittest.TestCase):
         self.assertEqual(response.get_json()["agent"], "planning_only")
         self.assertEqual(response.get_json()["game_vision"], "capture_ready")
 
+    def test_agent_strategy_uses_structured_observation_without_execution(self):
+        response = self.client.post("/api/agent/strategy", json={
+            "objective": "Optimalkan Mining Power saya",
+            "observation": {
+                "game": "RollerCoin",
+                "observed_at": "2026-12-16T10:00:00+07:00",
+                "source": "screenshot",
+                "confidence": 0.9,
+                "metrics": {"mining_power_ehs": 58.879},
+            },
+        })
+        self.assertEqual(response.status_code, 200)
+        strategy = response.get_json()["strategy"]
+        self.assertEqual(strategy["target_metric"], "mining_power")
+        self.assertEqual(strategy["observed_metric"], "mining_power_ehs")
+        self.assertFalse(strategy["execution_enabled"])
+        self.assertEqual(strategy["allowed_actions"], [])
+
+    def test_agent_strategy_rejects_missing_or_invalid_observation(self):
+        missing = self.client.post("/api/agent/strategy", json={
+            "objective": "Optimalkan Mining Power saya",
+        })
+        self.assertEqual(missing.status_code, 400)
+        invalid = self.client.post("/api/agent/strategy", json={
+            "objective": "Optimalkan Mining Power saya",
+            "observation": {"game": "RollerCoin"},
+        })
+        self.assertEqual(invalid.status_code, 400)
+
     def test_memory_starts_empty_and_can_be_saved_listed_and_deleted(self):
         self.assertEqual(self.client.get("/api/memory").get_json()["count"], 0)
         created = self.client.post(
