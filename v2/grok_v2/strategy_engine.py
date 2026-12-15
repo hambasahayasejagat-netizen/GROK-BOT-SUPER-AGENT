@@ -27,7 +27,7 @@ class StrategyEngine:
             (name for name in self.METRIC_ALIASES if name in observation.metrics),
             None,
         ) if is_mining_goal else None
-        target_metric = metric or ("mining_power" if is_mining_goal else None)
+        target_metric = "mining_power" if is_mining_goal else None
         direction = "maximize" if is_mining_goal else None
         present = metric is not None
         confidence_ok = observation.confidence >= self.MIN_CONFIDENCE
