@@ -9,6 +9,7 @@ from grok_v2.vision_service import (
     MAX_RESPONSE_BYTES,
     VisionProviderError,
     analyze_screenshot,
+    parse_structured_observation,
 )
 
 

@@ -1,9 +1,12 @@
 """Optional screenshot analysis through Groq or Gemini; never controls a game."""
 import base64, json
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from flask import current_app
+
+from .game_state import GameObservation
 
 VISION_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_VISION_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -27,9 +30,12 @@ def analyze_screenshot(image_path,image_format):
     try: data=Path(image_path).read_bytes()
     except OSError: raise VisionProviderError from None
     if not data or len(data)>MAX_IMAGE_BYTES: raise VisionProviderError
-    prompt=("Analisis screenshot game ini dalam bahasa Indonesia. Laporkan hanya informasi "
-            "yang benar-benar terlihat, tandai ketidakpastian, jangan mengarang angka. "
-            "Jangan mengendalikan game atau mengklaim melakukan tindakan.")
+    prompt=("Analisis screenshot RollerCoin. Keluarkan SATU objek JSON valid saja, tanpa markdown, "
+            "dengan bentuk {\"analysis\":string,\"observation\":{\"game\":\"RollerCoin\","
+            "\"confidence\":number 0..1,\"metrics\":{\"mining_power_ehs\":number}}}. "
+            "Isi mining_power_ehs hanya jika angka Mining Power/EH/s terlihat jelas; jika tidak, "
+            "gunakan metrics kosong. Confidence harus mencerminkan keterbacaan bukti. "
+            "Jangan menebak angka, jangan mengendalikan game, dan jangan mengklaim tindakan.")
     provider=current_app.config["CHAT_PROVIDER"]
     if provider=="gemini":
         payload={"contents":[{"role":"user","parts":[{"text":prompt},
@@ -65,3 +71,41 @@ def analyze_screenshot(image_path,image_format):
         answer=" ".join(p.get("text","") for p in answer if isinstance(p,dict) and isinstance(p.get("text"),str))
     if not isinstance(answer,str) or not answer.strip(): raise VisionProviderError
     return answer.strip()
+
+
+def parse_structured_observation(answer, frame_id=None):
+    """Accept only strict JSON observations with a whitelisted, visibly-grounded metric."""
+    try:
+        payload = json.loads(answer)
+        if not isinstance(payload, dict) or set(payload) != {"analysis", "observation"}:
+            return None
+        analysis = payload["analysis"]
+        raw = payload["observation"]
+        if not isinstance(analysis, str) or not analysis.strip() or not isinstance(raw, dict):
+            return None
+        if set(raw) != {"game", "confidence", "metrics"} or raw.get("game") != "RollerCoin":
+            return None
+        confidence = raw.get("confidence")
+        metrics = raw.get("metrics")
+        if not isinstance(metrics, dict) or any(
+            key not in {"mining_power_ehs", "mining_power", "my_power_ehs"}
+            for key in metrics
+        ):
+            return None
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not __import__("math").isfinite(float(value)) or value < 0
+            for value in metrics.values()
+        ):
+            return None
+        observation = GameObservation(
+            game="RollerCoin",
+            observed_at=datetime.now(timezone.utc).isoformat(),
+            source="vision_model",
+            confidence=confidence,
+            metrics=metrics,
+            frame_id=frame_id,
+        )
+        return {"analysis": analysis.strip(), "observation": observation.to_dict()}
+    except (ValueError, TypeError, KeyError):
+        return None

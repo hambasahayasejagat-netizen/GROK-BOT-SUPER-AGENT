@@ -12,12 +12,15 @@ from .chat_service import (
 )
 from .config import Config
 from .agent_core import AgentCore
+from .game_state import GameObservation
+from .strategy_engine import StrategyEngine
 from .game_vision_store import ScreenshotStore
 from .vision_service import (
     VisionProviderError,
     VisionProviderNotConfigured,
     analyze_screenshot,
     is_vision_configured,
+    parse_structured_observation,
 )
 from .memory_store import MemoryStore
 from .task_store import TaskStore
@@ -32,6 +35,7 @@ def create_app(config_object=Config):
     if app.config.get("MAX_CONTENT_LENGTH") is None:
         app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024 + 64 * 1024
     agent_core = AgentCore()
+    strategy_engine = StrategyEngine()
     data_dir = Path.home() / ".grok-bot-super-agent-v2"
     app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
     app.config.setdefault("TASKS_FILE", str(data_dir / "tasks.json"))
@@ -297,6 +301,26 @@ def create_app(config_object=Config):
             }}), 400
         return jsonify({"plan": plan})
 
+    @app.post("/api/agent/strategy")
+    def agent_strategy():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Kirim objective dan observation dalam format JSON.",
+            }}), 400
+        objective = payload.get("objective")
+        observation_payload = payload.get("observation")
+        try:
+            observation = GameObservation.from_dict(observation_payload)
+            strategy = strategy_engine.create_strategy(observation, objective)
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_strategy_input",
+                "message": "Tujuan atau data observasi game tidak valid.",
+            }}), 400
+        return jsonify({"strategy": strategy})
+
     @app.route("/api/game-vision/screenshots", methods=["GET", "POST"])
     def game_vision_screenshots():
         if request.method == "GET":
@@ -373,9 +397,20 @@ def create_app(config_object=Config):
                 "code": "vision_provider_error",
                 "message": "Analisis gambar gagal. Coba lagi nanti.",
             }}), 502
+        structured = parse_structured_observation(analysis, frame_id=item_id)
+        if structured is not None:
+            analysis_text = structured["analysis"]
+            observation = structured["observation"]
+            strategy = strategy_engine.create_strategy(
+                GameObservation.from_dict(observation), "tingkatkan mining power"
+            )
+        else:
+            analysis_text = analysis
+            observation = None
+            strategy = None
         agent_plan = agent_core.create_plan("Analisis screenshot game")
-        return jsonify({
-            "analysis": analysis,
+        response_payload = {
+            "analysis": analysis_text,
             "agent": {
                 "intent": agent_plan["intent"],
                 "mode": agent_plan["mode"],
@@ -383,7 +418,11 @@ def create_app(config_object=Config):
                 "approval_required": True,
             },
             "execution_enabled": False,
-        })
+        }
+        if observation is not None:
+            response_payload["observation"] = observation
+            response_payload["strategy"] = strategy
+        return jsonify(response_payload)
 
     @app.delete("/api/game-vision/screenshots/<item_id>")
     def delete_game_vision_screenshot(item_id):
