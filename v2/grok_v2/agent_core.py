@@ -10,6 +10,7 @@ class AgentCore:
     INTENTS = {
         "tasks": ("tugas", "task", "deadline", "tenggat"),
         "memory": ("memori", "memory", "catatan"),
+        "game_strategy": ("mining power", "daya mining", "optimalkan mining", "optimize mining"),
         "game_vision": ("rollercoin", "game", "screenshot", "permainan"),
         "chat": (),
     }
@@ -26,7 +27,10 @@ class AgentCore:
         for candidate, keywords in self.INTENTS.items():
             if candidate == "chat":
                 continue
-            if any(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", lowered) for word in keywords):
+            if any(
+                re.search(r"(?<!\\w)" + re.escape(word) + r"(?!\\w)", lowered)
+                for word in keywords
+            ):
                 intent = candidate
                 break
 
@@ -40,6 +44,12 @@ class AgentCore:
                 "Periksa informasi yang ingin disimpan atau dicari.",
                 "Susun operasi memori sebagai usulan.",
                 "Tampilkan rencana untuk ditinjau sebelum perubahan data.",
+            ],
+            "game_strategy": [
+                "Identifikasi tujuan game tingkat tinggi dan metrik sasaran.",
+                "Periksa observasi game beserta sumber dan tingkat keyakinannya.",
+                "Susun strategi berbasis bukti; tandai data yang belum tersedia sebagai tidak diketahui.",
+                "Jangan menjalankan kontrol game dari rencana ini.",
             ],
             "game_vision": [
                 "Identifikasi konteks game dan bukti visual yang tersedia.",
