@@ -83,7 +83,7 @@ def parse_structured_observation(answer, frame_id=None):
         raw = payload["observation"]
         if not isinstance(analysis, str) or not analysis.strip() or not isinstance(raw, dict):
             return None
-        if raw.get("game") != "RollerCoin":
+        if set(raw) != {"game", "confidence", "metrics"} or raw.get("game") != "RollerCoin":
             return None
         confidence = raw.get("confidence")
         metrics = raw.get("metrics")
