@@ -12,6 +12,8 @@ from .chat_service import (
 )
 from .config import Config
 from .agent_core import AgentCore
+from .game_state import GameObservation
+from .strategy_engine import StrategyEngine
 from .game_vision_store import ScreenshotStore
 from .vision_service import (
     VisionProviderError,
@@ -32,6 +34,7 @@ def create_app(config_object=Config):
     if app.config.get("MAX_CONTENT_LENGTH") is None:
         app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024 + 64 * 1024
     agent_core = AgentCore()
+    strategy_engine = StrategyEngine()
     data_dir = Path.home() / ".grok-bot-super-agent-v2"
     app.config.setdefault("MEMORY_FILE", str(data_dir / "memory.json"))
     app.config.setdefault("TASKS_FILE", str(data_dir / "tasks.json"))
@@ -296,6 +299,26 @@ def create_app(config_object=Config):
                 "message": "Permintaan harus berisi 1–1000 karakter.",
             }}), 400
         return jsonify({"plan": plan})
+
+    @app.post("/api/agent/strategy")
+    def agent_strategy():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": {
+                "code": "invalid_request",
+                "message": "Kirim objective dan observation dalam format JSON.",
+            }}), 400
+        objective = payload.get("objective")
+        observation_payload = payload.get("observation")
+        try:
+            observation = GameObservation.from_dict(observation_payload)
+            strategy = strategy_engine.create_strategy(observation, objective)
+        except ValueError:
+            return jsonify({"error": {
+                "code": "invalid_strategy_input",
+                "message": "Tujuan atau data observasi game tidak valid.",
+            }}), 400
+        return jsonify({"strategy": strategy})
 
     @app.route("/api/game-vision/screenshots", methods=["GET", "POST"])
     def game_vision_screenshots():
