@@ -20,6 +20,7 @@ from .vision_service import (
     VisionProviderNotConfigured,
     analyze_screenshot,
     is_vision_configured,
+    parse_structured_observation,
 )
 from .memory_store import MemoryStore
 from .task_store import TaskStore
@@ -396,9 +397,20 @@ def create_app(config_object=Config):
                 "code": "vision_provider_error",
                 "message": "Analisis gambar gagal. Coba lagi nanti.",
             }}), 502
+        structured = parse_structured_observation(analysis, frame_id=item_id)
+        if structured is not None:
+            analysis_text = structured["analysis"]
+            observation = structured["observation"]
+            strategy = strategy_engine.create_strategy(
+                GameObservation.from_dict(observation), "tingkatkan mining power"
+            )
+        else:
+            analysis_text = analysis
+            observation = None
+            strategy = None
         agent_plan = agent_core.create_plan("Analisis screenshot game")
-        return jsonify({
-            "analysis": analysis,
+        response_payload = {
+            "analysis": analysis_text,
             "agent": {
                 "intent": agent_plan["intent"],
                 "mode": agent_plan["mode"],
@@ -406,7 +418,11 @@ def create_app(config_object=Config):
                 "approval_required": True,
             },
             "execution_enabled": False,
-        })
+        }
+        if observation is not None:
+            response_payload["observation"] = observation
+            response_payload["strategy"] = strategy
+        return jsonify(response_payload)
 
     @app.delete("/api/game-vision/screenshots/<item_id>")
     def delete_game_vision_screenshot(item_id):
