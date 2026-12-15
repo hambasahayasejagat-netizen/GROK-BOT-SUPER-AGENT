@@ -28,7 +28,7 @@ class AgentCore:
             if candidate == "chat":
                 continue
             if any(
-                re.search(r"(?<!\\w)" + re.escape(word) + r"(?!\\w)", lowered)
+                re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", lowered)
                 for word in keywords
             ):
                 intent = candidate
