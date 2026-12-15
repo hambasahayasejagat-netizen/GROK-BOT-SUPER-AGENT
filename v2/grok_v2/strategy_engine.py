@@ -10,6 +10,7 @@ class StrategyEngine:
 
     MAX_OBJECTIVE_LENGTH = 300
     MIN_CONFIDENCE = 0.5
+    METRIC_ALIASES = ("mining_power", "mining_power_ehs", "my_power_ehs")
 
     def create_strategy(self, observation: GameObservation, objective: str) -> dict[str, Any]:
         if not isinstance(observation, GameObservation):
@@ -21,16 +22,17 @@ class StrategyEngine:
             raise ValueError("objective must contain 1–300 characters")
 
         lowered = goal.casefold()
-        if "mining power" in lowered or "daya mining" in lowered:
-            metric = "mining_power"
-            direction = "maximize"
-        else:
-            metric = None
-            direction = None
-
-        present = metric is not None and metric in observation.metrics
+        is_mining_goal = "mining power" in lowered or "daya mining" in lowered
+        metric = next(
+            (name for name in self.METRIC_ALIASES if name in observation.metrics),
+            None,
+        ) if is_mining_goal else None
+        target_metric = metric or ("mining_power" if is_mining_goal else None)
+        direction = "maximize" if is_mining_goal else None
+        present = metric is not None
         confidence_ok = observation.confidence >= self.MIN_CONFIDENCE
-        if metric is None:
+
+        if not is_mining_goal:
             status = "objective_needs_metric_mapping"
             steps = [
                 "Tentukan metrik game yang secara langsung mewakili tujuan.",
@@ -40,7 +42,7 @@ class StrategyEngine:
         elif not present:
             status = "insufficient_evidence"
             steps = [
-                f"Kumpulkan observasi terverifikasi untuk metrik {metric}.",
+                "Kumpulkan observasi terverifikasi untuk metrik Mining Power.",
                 "Jangan menganggap metrik yang tidak tercatat bernilai nol.",
                 "Bandingkan observasi berikutnya sebelum menilai kemajuan.",
             ]
@@ -61,7 +63,8 @@ class StrategyEngine:
         return {
             "game": observation.game,
             "objective": goal,
-            "target_metric": metric,
+            "target_metric": target_metric,
+            "observed_metric": metric,
             "direction": direction,
             "status": status,
             "evidence": {
