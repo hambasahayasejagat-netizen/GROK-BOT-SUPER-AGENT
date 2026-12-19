@@ -20,6 +20,9 @@ AI_ROOT = base.ROOT.parent / "AI-GAMER-SUPER-AGENT"
 MAX_FILE_BYTES = 200_000
 MAX_EXCERPT_CHARS = 8_000
 
+_original_handle = base.handle
+_original_classify_result = base.classify_result
+
 AI_ALLOWED_FILES = frozenset({
     "app/src/main/java/com/example/aigamebuddy/ScreenCaptureService.kt",
     "app/src/main/java/com/example/aigamebuddy/MainActivity.kt",
@@ -127,7 +130,7 @@ def _read_ai_file(name: str, offset: int, task_id: str):
 def _handle_extended(payload, ledger_context=None):
     action = payload.get("action") if isinstance(payload, dict) else None
     if action not in {"ai_gamer_preflight", "ai_gamer_status", "ai_gamer_read_file"}:
-        return base.handle(payload, ledger_context)
+        return _original_handle(payload, ledger_context)
 
     task_id = payload.get("id")
     if not isinstance(task_id, str):
@@ -156,7 +159,7 @@ def _handle_extended(payload, ledger_context=None):
 
 def _classify_extended(action, result):
     if action not in {"ai_gamer_preflight", "ai_gamer_status", "ai_gamer_read_file"}:
-        return base.classify_result(action, result)
+        return _original_classify_result(action, result)
     if not isinstance(result, str):
         return "NEEDS_REVIEW"
     if "AI_GAMER_PREFLIGHT: BLOCKED" in result:
