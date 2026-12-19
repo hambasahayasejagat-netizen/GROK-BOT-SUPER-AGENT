@@ -66,7 +66,7 @@ def _repo_check():
     dirty_count = sum(1 for line in status.splitlines() if line.strip())
     return root, branch, commit, dirty_count
 
-def _read_ai_file(name: str, offset: int):
+def _read_ai_file(name: str, offset: int, task_id: str):
     if not isinstance(name, str) or name not in AI_ALLOWED_FILES:
         raise ValueError("File AI-GAMER tidak ada dalam allowlist")
     if type(offset) is not int or offset < 0:
@@ -142,9 +142,7 @@ def _handle_extended(payload, ledger_context=None):
             )
         name = payload.get("filename")
         offset = payload.get("offset", 0)
-        data = _read_ai_file(name, offset)
-        data = data.replace("{{task_id_placeholder}}", task_id, 1)
-        return data
+        return _read_ai_file(name, offset, task_id)
     except (OSError, UnicodeError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         return f"ID: {task_id}\nAI_GAMER_PREFLIGHT: BLOCKED\nDETAIL: {type(exc).__name__}: {exc}"
 
