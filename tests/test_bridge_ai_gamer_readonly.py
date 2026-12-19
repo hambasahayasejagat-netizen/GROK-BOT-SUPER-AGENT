@@ -15,7 +15,7 @@ class BridgeReadOnlyCandidateTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.home = Path(self.temp.name)
         self.grok = self.home / "GROK-BOT-SUPER-AGENT"
-        self.ai = self.home / "AI-GAMER-SUPER-AGENT"
+        self.ai = self.home / "AI-GAMER-SUPER-AGENT-READONLY"
         self.grok.mkdir()
         (self.ai / ".git").mkdir(parents=True)
         self.source = self.ai / "app/src/main/java/com/example/aigamebuddy/ScreenCaptureService.kt"
