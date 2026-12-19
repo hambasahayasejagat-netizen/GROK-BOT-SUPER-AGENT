@@ -109,11 +109,11 @@ def _read_ai_file(name: str, offset: int, task_id: str):
     next_offset = offset + len(excerpt)
     digest = hashlib.sha256(raw).hexdigest()
     return (
-        f"ID: {{task_id_placeholder}}\n"
-        f"AI_REPO: {{root.name}}\nBRANCH: {{branch}}\nCOMMIT: {{commit}}\n"
-        f"TRACKED_DIRTY_COUNT: {{dirty_count}}\nFILE: {{name}}\n"
-        f"TOTAL_CHARS: {{len(text)}}\nSHA256: {{digest}}\n"
-        f"BERIKUTNYA: {{next_offset}}\nISI:\n{{excerpt}}"
+        f"ID: {task_id}\n"
+        f"AI_REPO: {root.name}\nBRANCH: {branch}\nCOMMIT: {commit}\n"
+        f"TRACKED_DIRTY_COUNT: {dirty_count}\nFILE: {name}\n"
+        f"TOTAL_CHARS: {len(text)}\nSHA256: {digest}\n"
+        f"BERIKUTNYA: {next_offset}\nISI:\n{excerpt}"
     )
 
 def _handle_extended(payload, ledger_context=None):
