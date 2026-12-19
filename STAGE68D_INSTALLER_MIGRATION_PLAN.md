@@ -91,3 +91,49 @@ This plan proposes a separately reviewed installer candidate. It does not modify
 ## Current status
 
 Design document only. No installer source changed. No tests, imports, integration tests, or runtime checks were run.
+
+
+## Follow-up static audit: installer integrity and phase boundaries
+
+The installer source was re-read at the plan branch head. These are additional concrete findings that must be addressed in any future implementation:
+
+1. The current Bridge installer fetcher is weaker than the V2 provisioner:
+   - `fetch_install_payloads()` checks that the Contents API response is a dictionary, says `encoding == "base64"`, and has a string `content`.
+   - It decodes with `base64.b64decode(..., validate=False)`.
+   - It does not verify response `path`, declared `size`, decoded size against metadata, or the Git blob SHA.
+   - It performs only a substring check for `runtime_preflight` after fetching.
+   - By contrast, `bridge_v2_provision.py` validates the returned path, strict base64, declared size, and Git blob SHA for each V2 file. That stronger pattern is a useful reference, but it does not verify the Bridge installer payloads.
+   - Future Stage 68D installer must add equivalent strict validation for every Bridge payload before any backup or target write.
+
+2. There are currently multiple independent source pins:
+   - Bridge installer payloads use `INSTALL_REF`.
+   - V2 provisioner uses its own `V2_INSTALL_REF`.
+   - The migration must explicitly decide whether V2 provisioning is out of scope and disabled, or separately pinned and reviewed. It must not imply that a single Bridge commit also pins the V2 payload set.
+
+3. Current installer has no dry-run mode:
+   - Even before replacing files, `main()` invokes Git subprocess commands to inspect the origin remote and enumerates `/proc` to inspect running Bridge processes.
+   - It fetches payloads using the local GitHub token, creates a backup directory, backs up Bridge targets and the boot script, and then enters the write/provision/check/stop/start/launcher sequence.
+   - A future dry-run must be a separately implemented code path that returns before all process inspection, credential reads, backup creation, subprocess calls, network calls, writes, imports, and launcher operations. A flag that merely skips the final replacement loop is insufficient.
+
+4. Current runtime validation is active, not static:
+   - `validate_bridge_runtime()` starts a Python subprocess to import dependencies.
+   - The installer runs `py_compile`, performs an import subprocess, may create a virtual environment and install packages, and invokes `v2_runtime_preflight()` after new V2 provisioning.
+   - Those steps must be individually disabled by default in any future design-only/dry-run path and separately authorized before execution.
+
+5. Current rollback can restart a previous Bridge:
+   - On failure, the installer may terminate the newly started process, restore the boot script, restore source files, and launch the previously detected Bridge again.
+   - A future installer must not silently treat rollback as a harmless file restore. Process restart is a distinct operational action requiring separate authorization, consistent with the HOLD.
+
+6. Target-state preconditions need stronger definition:
+   - Current backup code preserves file bytes and mode, but the plan should require recording and verifying hashes, modes, file type, and ownership before mutation.
+   - Future installation should compare pre-install target hashes again immediately before replacement to detect concurrent changes since backup.
+   - Rollback must verify the exact expected post-install hash before replacing a target, so it does not overwrite an unrelated concurrent modification.
+
+## Revised implementation boundary
+
+For the first future Stage 68D installer candidate, keep the scope narrow:
+- Replace only the Bridge entrypoint payload mapping and the exact Bridge companion payloads required by Stage 68D.
+- Do not invoke `bridge_v2_provision.provision_v2()`, create or modify a V2 virtual environment, install packages, run V2 runtime checks, stop/start Bridge, or edit the Termux launcher.
+- Separate any later activation/launcher migration into its own owner-approved change.
+- Keep Stage 68C installer and historical pins unchanged.
+- Do not execute the candidate during the current HOLD.
