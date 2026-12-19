@@ -138,6 +138,7 @@ def load_runtime_config():
         token = dotenv_values(ROOT / ".env").get("GITHUB_TOKEN")
     if not isinstance(token, str) or not token.strip():
         raise RuntimeError("GITHUB_TOKEN tidak ditemukan")
+    token = token.strip()
     return {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
@@ -969,8 +970,8 @@ def _monitor_loop(headers):
         time.sleep(INTERVAL)
 
 def monitor():
-    headers = load_runtime_config()
     with _monitor_instance_lock(ROOT / ".bridge-monitor.lock"):
+        headers = load_runtime_config()
         _monitor_loop(headers)
 
 
