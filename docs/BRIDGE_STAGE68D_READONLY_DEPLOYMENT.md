@@ -3,7 +3,7 @@
 ## Purpose
 
 This candidate extends the existing GROK Bridge V2 monitor with three fixed,
-read-only actions for the sibling local checkout `~/AI-GAMER-SUPER-AGENT`.
+read-only actions for the sibling local checkout `~/AI-GAMER-SUPER-AGENT-READONLY`.
 It is a wrapper around the existing `bridge_agent_v2.py`; it does not create
 a second polling loop or expose arbitrary shell commands.
 
