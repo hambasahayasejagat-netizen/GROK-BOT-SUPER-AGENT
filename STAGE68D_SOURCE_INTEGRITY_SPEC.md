@@ -158,3 +158,33 @@ No phase implies authorization for the next phase.
 - PR #110 and PR #3–#6 remain OPEN / DRAFT / UNMERGED.
 - No pull request was created, updated, or merged.
 - GESTURE_EXECUTION_ENABLED=false and AI_DECISION_ENGINE_READY=false remain unchanged.
+
+
+## 10. Read-only Git tree verification result
+
+The manifest path-to-blob associations were independently checked against the recursive Git tree for the pinned commit.
+
+- Commit: `f5507d6df7ed60088cfa44f5a879a49be3731505`
+- Root tree SHA: `5ea599b9a6b71b0f306a8c748ac80cb3e0eacc2e`
+- Recursive tree response: `truncated=false`
+- All five required paths were present as Git blobs.
+- Every returned blob SHA exactly matched the manifest.
+
+Verified entries:
+
+| Source path | Blob SHA-1 | Size (bytes) |
+|---|---|---:|
+| bridge_agent_v2_stage68D_candidate.py | 8acdab08fdd8ab5fc55f077ffe68ae7e92add301 | 36,900 |
+| bridge_task_ledger_stage68B_candidate.py | 0144cdf17fda2afca3c8b47745ae00a2027ee561 | 15,925 |
+| bridge_update.py | dda3aff9e7eea8acb652035a84fb86744100433d | 9,179 |
+| bridge_approval.py | deab599a2fc660826057844d84c4bd8b8cf0a98b | 6,964 |
+| bridge_runtime_diagnostic.py | 259fa8b4eaabed7b7790e9094b7c1e58a5691c5e | 7,978 |
+
+Result: `PINNED_TREE_PATH_SHA_SIZE_MATCH: PASS (5/5)`.
+
+Scope qualification:
+- This verifies the Git tree metadata and path-to-blob identity at the pinned commit.
+- It does not execute the future installer's Contents API decoder or prove that local Termux files have these bytes.
+- It does not establish deployment or activation provenance.
+- No local files, running processes, credentials, launcher, or GitHub environment were accessed or changed.
+- No tests, imports, compilation, integration tests, or runtime checks were performed.
