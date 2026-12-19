@@ -43,13 +43,21 @@ def _repo_check():
         raise RuntimeError("Checkout AI-GAMER tidak ditemukan sebagai repository lokal")
 
     def git(*args):
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        clean_env.update({
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_TERMINAL_PROMPT": "0",
+        })
         result = subprocess.run(
-            ["git", "-C", str(root), *args],
+            ["git", "-C", str(root), "-c", "core.fsmonitor=false", *args],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
+            env=clean_env,
         )
         if result.returncode != 0:
             raise RuntimeError("Pemeriksaan Git gagal: " + " ".join(args))
