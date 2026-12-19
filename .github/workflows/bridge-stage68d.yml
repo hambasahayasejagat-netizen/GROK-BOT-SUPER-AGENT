@@ -1,0 +1,32 @@
+name: Bridge Stage 68D Read-only Candidate
+
+on:
+  push:
+    branches:
+      - feature/bridge-ai-gamer-readonly-20261219
+    paths:
+      - bridge_agent_v2_stage68D_candidate.py
+      - .github/workflows/bridge-stage68d.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - bridge_agent_v2_stage68D_candidate.py
+      - .github/workflows/bridge-stage68d.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile candidate without importing live Bridge
+        run: python -m py_compile bridge_agent_v2_stage68D_candidate.py
+      - name: Check patch whitespace
+        run: git diff --check
