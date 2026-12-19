@@ -83,7 +83,7 @@ def _read_ai_file(name: str, offset: int, task_id: str, repo_info=None):
     if type(offset) is not int or offset < 0:
         raise ValueError("Offset tidak valid")
 
-    root, branch, commit, dirty_count = _repo_check()
+    root, branch, commit, dirty_count = repo_info or _repo_check()
     parts = name.split("/")
     current = root
     for part in parts[:-1]:
