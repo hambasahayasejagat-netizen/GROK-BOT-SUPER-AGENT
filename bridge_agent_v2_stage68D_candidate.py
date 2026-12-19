@@ -16,7 +16,7 @@ import bridge_agent_v2 as base
 
 EXPECTED_BRANCH = "work/media-projection-session-generation-guard"
 EXPECTED_COMMIT = "cbffe081aacd5d0a2c1bbb2695946e57a50be33e"
-AI_ROOT = base.ROOT.parent / "AI-GAMER-SUPER-AGENT"
+AI_ROOT = base.ROOT.parent / "AI-GAMER-SUPER-AGENT-READONLY"
 MAX_FILE_BYTES = 200_000
 MAX_EXCERPT_CHARS = 8_000
 
