@@ -28,5 +28,7 @@ jobs:
           python-version: "3.12"
       - name: Compile candidate without importing live Bridge
         run: python -m py_compile bridge_agent_v2_stage68D_candidate.py
+      - name: Run isolated read-only action tests
+        run: python tests/test_bridge_ai_gamer_readonly.py -v
       - name: Check patch whitespace
         run: git diff --check
