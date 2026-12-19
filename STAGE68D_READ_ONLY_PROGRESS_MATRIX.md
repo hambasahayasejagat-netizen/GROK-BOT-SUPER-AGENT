@@ -181,3 +181,12 @@ https://github.com/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/pull/110
 - No PR was created, modified, commented on, retargeted, or merged.
 - GESTURE_EXECUTION_ENABLED=false.
 - AI_DECISION_ENGINE_READY=false.
+
+
+## 8. CI provenance distinction
+
+- The exact pinned source commit f5507d6df7ed60088cfa44f5a879a49be3731505 returned no workflow runs for the push event queried.
+- Separate Stage 68D-labeled workflow runs exist on branch feature/bridge-ai-gamer-readonly-20261219, including successful run 50447719194 at commit 79c237ed9cadf4aa1721077aeae1e2be870ac480.
+- That run belongs to a different branch and commit. It is not evidence that the five-file snapshot at f5507d6... passed the same workflow.
+- Run 50447719194 has no uploaded artifacts.
+- Do not merge CI results across branches or commits. Record CI as provenance-specific, not as a general Stage 68D baseline pass.
