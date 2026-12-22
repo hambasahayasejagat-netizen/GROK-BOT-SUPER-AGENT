@@ -353,6 +353,7 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
     except subprocess.TimeoutExpired:
         timed_out = True
         process.kill()
+        process.wait()
         exit_code = None
     finally:
         for reader in readers:
