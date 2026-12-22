@@ -93,6 +93,7 @@ def _target(root: Path, relative: str, *, must_exist: bool = True) -> Path:
 
 
 def _regular_bytes(path: Path, limit: int) -> bytes:
+    """Read a regular file without following a symlink at the final component."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags)
     try:
@@ -101,19 +102,56 @@ def _regular_bytes(path: Path, limit: int) -> bytes:
             raise WorkspaceError("Target bukan file biasa")
         if info.st_size > limit:
             raise WorkspaceError("File melewati batas ukuran")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, min(65536, limit + 1 - total))
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > limit:
-                raise WorkspaceError("File melewati batas ukuran")
-            chunks.append(chunk)
-        return b"".join(chunks)
+        return _read_fd(fd, limit)
     finally:
         os.close(fd)
+
+
+def _read_fd(fd: int, limit: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = os.read(fd, min(65536, limit + 1 - total))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise WorkspaceError("File melewati batas ukuran")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _regular_bytes_beneath(root: Path, relative: str, limit: int) -> bytes:
+    """Open every path component relative to pinned directory FDs (no symlink race)."""
+    parts = Path(relative).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        raise WorkspaceError("Path relatif tidak valid")
+    if _is_sensitive(relative):
+        raise WorkspaceError("Berkas kredensial/rahasia tidak dapat diakses")
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    directory = getattr(os, "O_DIRECTORY", 0)
+    flags = os.O_RDONLY | nofollow | directory
+    current_fd = os.open(root, flags)
+    try:
+        for part in parts[:-1]:
+            next_fd = os.open(part, flags, dir_fd=current_fd)
+            os.close(current_fd)
+            current_fd = next_fd
+        file_fd = os.open(parts[-1], os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0),
+                          dir_fd=current_fd)
+        try:
+            info = os.fstat(file_fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise WorkspaceError("Target bukan file biasa")
+            if info.st_size > limit:
+                raise WorkspaceError("File melewati batas ukuran")
+            return _read_fd(file_fd, limit)
+        finally:
+            os.close(file_fd)
+    except OSError as exc:
+        raise WorkspaceError("Path berubah atau tidak dapat dibuka dengan aman") from exc
+    finally:
+        os.close(current_fd)
 
 
 def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict[str, Any]:
@@ -163,7 +201,7 @@ def read_file(root: str | os.PathLike[str] | None, relative: str, offset: int = 
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 8000:
         raise WorkspaceError("Offset/limit tidak valid")
     path = _target(base, relative)
-    raw = _regular_bytes(path, MAX_READ_BYTES)
+    raw = _regular_bytes_beneath(base, relative, MAX_READ_BYTES)
     try:
         content = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -179,7 +217,7 @@ def read_file(root: str | os.PathLike[str] | None, relative: str, offset: int = 
 def file_hash(root: str | os.PathLike[str] | None, relative: str) -> dict[str, str]:
     base = _root(root)
     path = _target(base, relative)
-    data = _regular_bytes(path, 20_000_000)
+    data = _regular_bytes_beneath(base, relative, 20_000_000)
     return {"path": relative, "sha256": hashlib.sha256(data).hexdigest(),
             "size": str(len(data))}
 
@@ -225,7 +263,7 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
                 truncated = True
                 break
             try:
-                data = _regular_bytes(path, min(256_000, MAX_SEARCH_BYTES - scanned))
+                data = _regular_bytes_beneath(base, name, min(256_000, MAX_SEARCH_BYTES - scanned))
                 scanned += len(data)
                 content = data.decode("utf-8")
             except (WorkspaceError, UnicodeDecodeError, OSError):
