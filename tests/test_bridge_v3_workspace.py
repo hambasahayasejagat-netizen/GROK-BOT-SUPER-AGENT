@@ -61,12 +61,18 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.file_hash(self.root, "signing.jks")
 
+    def test_task_execution_is_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace.run_task(self.root, "python_tests", timeout=30)
+
     def test_unknown_task_and_invalid_timeout_rejected(self):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.run_task(self.root, "arbitrary_shell")
         with self.assertRaises(workspace.WorkspaceError):
             workspace.run_task(self.root, "python_tests", timeout=9999)
 
+    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
     @patch("bridge_v3_workspace.subprocess.run")
     def test_task_uses_fixed_argv_and_no_shell(self, run):
         run.return_value = SimpleNamespace(returncode=0, stdout="ok", stderr="")
