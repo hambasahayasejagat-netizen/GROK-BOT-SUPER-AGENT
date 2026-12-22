@@ -17,7 +17,7 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - Never return environment variables, `.env`, tokens, credentials or arbitrary process environments.
 - Never interpolate user strings into shell commands; use fixed argv task definitions and `shell=False`.
 - Bound file sizes, search bytes, output bytes and task timeouts.
-- Keep build/test separate from install/sign/publish/deploy. Those remain disabled pending explicit authorization.
+- Keep build/test separate from install/sign/publish/deploy. Task execution is denied by default and requires the local device environment variable `BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION=1`; a remote workspace payload cannot enable it. This is not an OS sandbox: opted-in tasks still execute repository code with the Termux user permissions.
 - All commands retain task IDs, source comment IDs, timestamps, operation names, exit codes and bounded output in the Bridge audit ledger.
 
 ## Rollout
