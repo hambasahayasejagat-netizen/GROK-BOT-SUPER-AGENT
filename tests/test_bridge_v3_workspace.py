@@ -1,4 +1,5 @@
 import os
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,15 +74,32 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             workspace.run_task(self.root, "python_tests", timeout=9999)
 
     @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.subprocess.run")
-    def test_task_uses_fixed_argv_and_no_shell(self, run):
-        run.return_value = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_task_uses_fixed_argv_and_no_shell(self, popen):
+        fake = SimpleNamespace(
+            stdout=io.BytesIO(b"ok"), stderr=io.BytesIO(b""),
+            wait=lambda timeout: 0, kill=lambda: None,
+        )
+        popen.return_value = fake
         result = workspace.run_task(self.root, "python_tests", timeout=30)
-        args, kwargs = run.call_args
+        args, kwargs = popen.call_args
         self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
-        self.assertIs(kwargs["shell"], False) if "shell" in kwargs else self.assertNotIn("shell", kwargs)
+        self.assertIs(kwargs["shell"], False)
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(kwargs["cwd"], self.root)
+
+    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_task_output_is_bounded_during_streaming(self, popen):
+        payload = b"x" * (workspace.MAX_OUTPUT_BYTES * 4)
+        fake = SimpleNamespace(
+            stdout=io.BytesIO(payload), stderr=io.BytesIO(payload),
+            wait=lambda timeout: 0, kill=lambda: None,
+        )
+        popen.return_value = fake
+        result = workspace.run_task(self.root, "python_tests", timeout=30)
+        self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
+        self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
 
     def test_fd_relative_reader_rejects_symlink_components(self):
         outside = self.root.parent / (self.root.name + "-fd-outside")
