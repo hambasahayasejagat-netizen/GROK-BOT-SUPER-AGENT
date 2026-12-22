@@ -47,13 +47,19 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         finally:
             outside.unlink(missing_ok=True)
 
-    def test_sensitive_and_build_directories_are_not_listed(self):
+    def test_sensitive_and_build_directories_are_not_listed_or_readable(self):
         (self.root / ".env").write_text("DO_NOT_READ=1", encoding="utf-8")
+        (self.root / "signing.jks").write_bytes(b"private")
         (self.root / "build").mkdir()
         (self.root / "build" / "output.txt").write_text("ignored", encoding="utf-8")
         paths = [x["path"] for x in workspace.list_files(self.root)["items"]]
         self.assertNotIn(".env", paths)
+        self.assertNotIn("signing.jks", paths)
         self.assertFalse(any(path.startswith("build/") for path in paths))
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.read_file(self.root, ".env")
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.file_hash(self.root, "signing.jks")
 
     def test_unknown_task_and_invalid_timeout_rejected(self):
         with self.assertRaises(workspace.WorkspaceError):
