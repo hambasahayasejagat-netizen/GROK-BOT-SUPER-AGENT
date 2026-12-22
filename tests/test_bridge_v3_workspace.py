@@ -97,6 +97,15 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(result["truncated"])
 
 
+    def test_listing_enforces_directory_traversal_cap(self):
+        current = self.root
+        for index in range(4):
+            current = current / f"nested-{index}"
+            current.mkdir()
+        with patch.object(workspace, "MAX_LIST_DIRECTORIES", 2):
+            result = workspace.list_files(self.root)
+        self.assertTrue(result["truncated"])
+
     def test_search_scans_beyond_listing_display_cap(self):
         for index in range(workspace.MAX_LIST_ITEMS + 5):
             text = "needle" if index == workspace.MAX_LIST_ITEMS + 4 else "ordinary"
