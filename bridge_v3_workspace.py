@@ -169,7 +169,7 @@ def file_hash(root: str | os.PathLike[str] | None, relative: str) -> dict[str, s
 
 
 def search_text(root: str | os.PathLike[str] | None, query: str,
-                relative: str = ".", max_results: int = 100) -> dict[str, Any]:
+                relative: str = ".", max_results: int = 40) -> dict[str, Any]:
     base = _root(root)
     if not isinstance(query, str) or not query or len(query) > 256:
         raise WorkspaceError("Query pencarian tidak valid")
@@ -272,7 +272,7 @@ def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[
         return file_hash(workspace_root, payload.get("path", ""))
     if action == "search":
         return search_text(workspace_root, payload.get("query", ""),
-                           payload.get("path", "."), payload.get("max_results", 100))
+                           payload.get("path", "."), payload.get("max_results", 40))
     if action == "git_status":
         return git_status(workspace_root)
     if action == "run":
