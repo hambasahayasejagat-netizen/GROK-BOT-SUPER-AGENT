@@ -353,7 +353,7 @@ def report(message, delivery_marker, source_id, task_id):
         + message
     )
     r = requests.post(
-        url, headers=HEADERS,
+        url, headers=_github_headers(),
         json={"body": body[:60000]}, timeout=20,
         allow_redirects=False,
     )
