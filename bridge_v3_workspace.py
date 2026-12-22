@@ -17,7 +17,7 @@ MAX_SEARCH_FILES = 2_000
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
-SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build"}
+SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
 SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.properties",
                    "keystore.properties", "credentials.json", "secrets.json"}
 
