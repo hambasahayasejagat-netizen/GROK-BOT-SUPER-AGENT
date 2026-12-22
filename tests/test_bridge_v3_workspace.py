@@ -1,0 +1,80 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+
+import bridge_v3_workspace as workspace
+
+
+class BridgeV3WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "src").mkdir()
+        (self.root / "src" / "hello.py").write_text("alpha\nbeta needle\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_list_and_read_are_scoped(self):
+        listing = workspace.list_files(self.root)
+        self.assertEqual([x["path"] for x in listing["items"]], ["src/hello.py"])
+        result = workspace.read_file(self.root, "src/hello.py", offset=6, limit=4)
+        self.assertEqual(result["content"], "beta")
+        self.assertTrue(result["truncated"])
+
+    def test_search_and_hash(self):
+        found = workspace.search_text(self.root, "needle")
+        self.assertEqual(found["results"][0]["path"], "src/hello.py")
+        digest = workspace.file_hash(self.root, "src/hello.py")
+        self.assertEqual(len(digest["sha256"]), 64)
+
+    def test_path_traversal_and_absolute_path_rejected(self):
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.read_file(self.root, "../outside.txt")
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.read_file(self.root, str(self.root / "src" / "hello.py"))
+
+    def test_symlink_rejected(self):
+        outside = self.root.parent / (self.root.name + "-outside.txt")
+        outside.write_text("secret", encoding="utf-8")
+        try:
+            (self.root / "escape.txt").symlink_to(outside)
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace.read_file(self.root, "escape.txt")
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_sensitive_and_build_directories_are_not_listed(self):
+        (self.root / ".env").write_text("DO_NOT_READ=1", encoding="utf-8")
+        (self.root / "build").mkdir()
+        (self.root / "build" / "output.txt").write_text("ignored", encoding="utf-8")
+        paths = [x["path"] for x in workspace.list_files(self.root)["items"]]
+        self.assertNotIn(".env", paths)
+        self.assertFalse(any(path.startswith("build/") for path in paths))
+
+    def test_unknown_task_and_invalid_timeout_rejected(self):
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.run_task(self.root, "arbitrary_shell")
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.run_task(self.root, "python_tests", timeout=9999)
+
+    @patch("bridge_v3_workspace.subprocess.run")
+    def test_task_uses_fixed_argv_and_no_shell(self, run):
+        run.return_value = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        result = workspace.run_task(self.root, "python_tests", timeout=30)
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
+        self.assertIs(kwargs["shell"], False) if "shell" in kwargs else self.assertNotIn("shell", kwargs)
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(kwargs["cwd"], self.root)
+
+    def test_payload_dispatch_rejects_unknown_operation(self):
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.handle_workspace({"operation": "shell", "command": "id"}, self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()
