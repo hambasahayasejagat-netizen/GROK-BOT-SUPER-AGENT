@@ -32,3 +32,9 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - No unrestricted `shell`, `exec`, arbitrary command strings or arbitrary working directories.
 - No reading credentials or files outside the configured workspace.
 - No automatic app installation, device gestures, signing, publishing, PR merge, Bridge restart or launcher mutation.
+
+## Isolated command channel
+- Bridge V2 continues polling Issue #1.
+- The Bridge V3 candidate is pinned to Issue #112 for commands and reports, so both processes cannot execute the same incoming command.
+- V3 delivery markers, cursor, task ledger, and process lock use V3-specific names.
+- Initial V3 testing is limited to health and read-only workspace operations. The V3 candidate rejects `apply_update`.
