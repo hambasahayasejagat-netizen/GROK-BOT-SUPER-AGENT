@@ -13,12 +13,9 @@ import requests
 from pathlib import Path
 from urllib.parse import urlsplit
 from dotenv import dotenv_values
-import bridge_update
-import bridge_approval
 from bridge_runtime_diagnostic import runtime_preflight
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import bridge_v3_workspace
-import base64
 import hashlib
 
 BASE = "https://api.github.com"
@@ -434,83 +431,6 @@ def handle(payload, ledger_context=None):
         source = raw.decode("utf-8")
         compile(source, name, "exec")
         return f"ID: {task_id}\nPYTHON_SYNTAX: PASS\nFILE: {name}"
-
-    if action == "apply_update":
-        filename = payload.get("filename")
-        encoded = payload.get("content_base64")
-        expected = payload.get("expected_sha256")
-
-        if not isinstance(filename, str) or filename not in bridge_update.ALLOWED_FILES:
-            return f"ID: {task_id}\nDITOLAK: file tidak diizinkan"
-
-        if not isinstance(encoded, str):
-            return f"ID: {task_id}\nDITOLAK: konten tidak valid"
-
-        if not isinstance(expected, str) or not re.fullmatch(
-            r"[0-9a-f]{64}", expected
-        ):
-            return f"ID: {task_id}\nDITOLAK: SHA-256 tidak valid"
-
-        if len(encoded) > 266668:
-            return f"ID: {task_id}\nDITOLAK: konten terlalu besar"
-
-        try:
-            content = base64.b64decode(encoded, validate=True)
-        except Exception:
-            return f"ID: {task_id}\nDITOLAK: Base64 tidak valid"
-
-        if len(content) > bridge_update.MAX_SIZE:
-            return f"ID: {task_id}\nDITOLAK: konten terlalu besar"
-
-        new_hash = hashlib.sha256(content).hexdigest()
-
-        if (
-            not isinstance(ledger_context, dict)
-            or not isinstance(ledger_context.get("ledger_path"), Path)
-            or type(ledger_context.get("comment_id")) is not int
-        ):
-            return f"ID: {task_id}\nDITOLAK: konteks ledger pembaruan tidak tersedia"
-
-        target = ROOT / filename
-        try:
-            old_data, _ = bridge_update._read_regular_file(target)
-        except (OSError, ValueError):
-            return f"ID: {task_id}\nDITOLAK: file target tidak valid atau terlalu besar"
-
-        old_hash = hashlib.sha256(old_data).hexdigest()
-        if old_hash != expected:
-            return f"ID: {task_id}\nDITOLAK: SHA-256 file lama tidak cocok"
-
-        bridge_task_ledger.prepare_update(
-            ledger_context["ledger_path"],
-            ledger_context["comment_id"],
-            task_id,
-            filename,
-            old_hash,
-            new_hash,
-        )
-
-        approved = bridge_approval.consume(
-            task_id, ledger_context["comment_id"], filename, expected, new_hash
-        )
-
-        if not approved:
-            return f"ID: {task_id}\nDITOLAK: persetujuan lokal tidak ada atau sudah digunakan"
-
-        bridge_task_ledger.set_phase(
-            ledger_context["ledger_path"],
-            ledger_context["comment_id"],
-            task_id,
-            "APPROVAL_CONSUMED",
-        )
-        result = bridge_update.apply_update(filename, encoded, expected)
-        bridge_task_ledger.set_phase(
-            ledger_context["ledger_path"],
-            ledger_context["comment_id"],
-            task_id,
-            "UPDATE_APPLIED",
-        )
-        return f"ID: {task_id}\nHASIL: {json.dumps(result)}"
 
     return f"ID: {task_id}\nDITOLAK: tindakan tidak dikenal"
 
