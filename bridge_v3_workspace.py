@@ -20,6 +20,7 @@ MAX_LIST_FILES_VISITED = 10_000
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
+ALLOW_TASK_EXECUTION_ENV = "BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION"
 SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
 SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.properties",
                    "keystore.properties", "credentials.json", "secrets.json"}
@@ -256,6 +257,10 @@ def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
 def run_task(root: str | os.PathLike[str] | None, task: str,
              timeout: int = 120) -> dict[str, Any]:
     base = _root(root)
+    # Running tests/builds executes repository-controlled code as the Termux user.
+    # Require an explicit local opt-in; remote workspace payloads cannot enable it.
+    if os.environ.get(ALLOW_TASK_EXECUTION_ENV) != "1":
+        raise WorkspaceError("Eksekusi task dinonaktifkan; aktifkan melalui konfigurasi lokal perangkat")
     if not isinstance(task, str) or task not in TASKS:
         raise WorkspaceError("Task tidak diizinkan")
     if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
