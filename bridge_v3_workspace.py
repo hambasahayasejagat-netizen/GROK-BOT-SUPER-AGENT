@@ -15,6 +15,8 @@ from typing import Any
 MAX_READ_BYTES = 256_000
 MAX_SEARCH_FILES = 2_000
 MAX_LIST_ITEMS = 100
+MAX_LIST_DIRECTORIES = 2_000
+MAX_LIST_FILES_VISITED = 10_000
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
@@ -119,9 +121,20 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
     if not folder.is_dir():
         raise WorkspaceError("Target bukan direktori")
     items = []
+    directories_seen = 0
+    files_seen = 0
+    truncated = False
     for current, dirs, files in os.walk(folder, followlinks=False):
+        directories_seen += 1
+        if directories_seen > MAX_LIST_DIRECTORIES:
+            truncated = True
+            break
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(current) / d).is_symlink())
         for name in sorted(files):
+            files_seen += 1
+            if files_seen > MAX_LIST_FILES_VISITED:
+                truncated = True
+                break
             if _is_sensitive((Path(current) / name).relative_to(base).as_posix()):
                 continue
             path = Path(current) / name
@@ -138,7 +151,9 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
                 items.append({"path": relative_path, "size": info.st_size})
                 if len(items) >= MAX_LIST_ITEMS:
                     return {"items": items, "truncated": True}
-    return {"items": items, "truncated": False}
+        if truncated:
+            break
+    return {"items": items, "truncated": truncated}
 
 
 def read_file(root: str | os.PathLike[str] | None, relative: str, offset: int = 0,
