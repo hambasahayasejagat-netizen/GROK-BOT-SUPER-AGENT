@@ -175,29 +175,55 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
         raise WorkspaceError("Query pencarian tidak valid")
     if type(max_results) is not int or not 1 <= max_results <= 40:
         raise WorkspaceError("Batas hasil tidak valid")
-    listing = list_files(base, relative)
+    folder = base if relative == "." else _target(base, relative)
+    if not folder.is_dir():
+        raise WorkspaceError("Target bukan direktori")
     results = []
     scanned = 0
+    files_seen = 0
+    truncated = False
     needle = query.casefold()
-    for item in listing["items"]:
-        name = item["path"]
-        if item["size"] > 256_000:
-            continue
-        path = _target(base, name)
-        try:
-            data = _regular_bytes(path, 256_000)
-            scanned += len(data)
-            if scanned > MAX_SEARCH_BYTES:
+    for current, dirs, files in os.walk(folder, followlinks=False):
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in SKIP_DIRS and not (Path(current) / d).is_symlink()
+        )
+        for filename in sorted(files):
+            path = Path(current) / filename
+            if path.is_symlink():
+                continue
+            name = path.relative_to(base).as_posix()
+            if _is_sensitive(name):
+                continue
+            try:
+                info = path.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 256_000:
+                continue
+            files_seen += 1
+            if files_seen > MAX_SEARCH_FILES:
+                truncated = True
                 break
-            text = data.decode("utf-8")
-        except (WorkspaceError, UnicodeDecodeError, OSError):
-            continue
-        for line_no, line in enumerate(text.splitlines(), 1):
-            if needle in line.casefold():
-                results.append({"path": name, "line": line_no, "text": line[:300]})
-                if len(results) >= max_results:
-                    return {"results": results, "truncated": True, "bytes_scanned": scanned}
-    return {"results": results, "truncated": listing["truncated"], "bytes_scanned": scanned}
+            if scanned >= MAX_SEARCH_BYTES:
+                truncated = True
+                break
+            try:
+                data = _regular_bytes(path, min(256_000, MAX_SEARCH_BYTES - scanned))
+                scanned += len(data)
+                content = data.decode("utf-8")
+            except (WorkspaceError, UnicodeDecodeError, OSError):
+                continue
+            for line_no, line in enumerate(content.splitlines(), 1):
+                if needle in line.casefold():
+                    results.append({"path": name, "line": line_no, "text": line[:300]})
+                    if len(results) >= max_results:
+                        return {"results": results, "truncated": True,
+                                "bytes_scanned": scanned, "files_scanned": files_seen}
+        if truncated:
+            break
+    return {"results": results, "truncated": truncated, "bytes_scanned": scanned,
+            "files_scanned": files_seen}
 
 
 def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
