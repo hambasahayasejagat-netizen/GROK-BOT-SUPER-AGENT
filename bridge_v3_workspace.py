@@ -9,6 +9,7 @@ import hashlib
 import os
 import stat
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -322,25 +323,47 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
         value = os.environ.get(key)
         if value:
             safe_env[key] = value
+    process = subprocess.Popen(
+        list(command), cwd=base, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=safe_env, shell=False, close_fds=True,
+    )
+    # Drain both pipes concurrently while retaining only a bounded tail per stream.
+    buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    def drain(name, stream):
+        buffer = buffers[name]
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            buffer.extend(chunk)
+            excess = len(buffer) - MAX_OUTPUT_BYTES
+            if excess > 0:
+                del buffer[:excess]
+
+    readers = [
+        threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
+        threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    timed_out = False
     try:
-        result = subprocess.run(
-            list(command), cwd=base, stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=timeout, check=False,
-            env=safe_env, shell=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout or ""
-        stderr = exc.stderr or ""
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode("utf-8", "replace")
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", "replace")
-        return {"task": task, "exit_code": None, "timed_out": True,
-                "stdout": stdout[-MAX_OUTPUT_BYTES:],
-                "stderr": stderr[-MAX_OUTPUT_BYTES:]}
-    return {"task": task, "exit_code": result.returncode, "timed_out": False,
-            "stdout": result.stdout[-MAX_OUTPUT_BYTES:],
-            "stderr": result.stderr[-MAX_OUTPUT_BYTES:]}
+        exit_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        process.kill()
+        exit_code = None
+    finally:
+        for reader in readers:
+            reader.join()
+        if process.stdout:
+            process.stdout.close()
+        if process.stderr:
+            process.stderr.close()
+    return {"task": task, "exit_code": exit_code, "timed_out": timed_out,
+            "stdout": bytes(buffers["stdout"]).decode("utf-8", "replace"),
+            "stderr": bytes(buffers["stderr"]).decode("utf-8", "replace")}
 
 
 def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[str] | None = None) -> dict[str, Any]:
