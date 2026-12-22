@@ -222,15 +222,35 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
             raise WorkspaceError("Gradle wrapper tidak ditemukan sebagai file biasa")
         if not os.access(wrapper, os.X_OK):
             raise WorkspaceError("Gradle wrapper tidak executable")
-    result = subprocess.run(
-        list(command), cwd=base, stdin=subprocess.DEVNULL,
-        capture_output=True, text=True, timeout=timeout, check=False,
-        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-             "HOME": os.environ.get("HOME", str(base)),
-             "CI": "1", "GIT_TERMINAL_PROMPT": "0",
-             "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(base / ".gradle"))},
-    )
-    return {"task": task, "exit_code": result.returncode,
+    safe_env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", str(base)),
+        "CI": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(base / ".gradle")),
+    }
+    # Pass only build-tool configuration; never inherit tokens or arbitrary secrets.
+    for key in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "TMPDIR", "LANG", "LC_ALL"):
+        value = os.environ.get(key)
+        if value:
+            safe_env[key] = value
+    try:
+        result = subprocess.run(
+            list(command), cwd=base, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=timeout, check=False,
+            env=safe_env, shell=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout or ""
+        stderr = exc.stderr or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", "replace")
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        return {"task": task, "exit_code": None, "timed_out": True,
+                "stdout": stdout[-MAX_OUTPUT_BYTES:],
+                "stderr": stderr[-MAX_OUTPUT_BYTES:]}
+    return {"task": task, "exit_code": result.returncode, "timed_out": False,
             "stdout": result.stdout[-MAX_OUTPUT_BYTES:],
             "stderr": result.stderr[-MAX_OUTPUT_BYTES:]}
 
