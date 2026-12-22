@@ -1,0 +1,77 @@
+import ast
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "bridge_agent_v3_candidate.py"
+
+
+class BridgeV3CandidateStaticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SOURCE.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source, filename=str(SOURCE))
+
+    def test_report_uses_lazy_github_headers(self):
+        report = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "report"
+        )
+        calls = [
+            node for node in ast.walk(report)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "post"
+        ]
+        self.assertEqual(len(calls), 1)
+        headers = next(
+            keyword.value for keyword in calls[0].keywords
+            if keyword.arg == "headers"
+        )
+        self.assertIsInstance(headers, ast.Call)
+        self.assertIsInstance(headers.func, ast.Name)
+        self.assertEqual(headers.func.id, "_github_headers")
+        self.assertFalse(any(
+            isinstance(node, ast.Name) and node.id == "HEADERS"
+            for node in ast.walk(self.tree)
+        ))
+
+    def test_apply_update_is_explicitly_rejected_without_write_call(self):
+        handler = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "handle"
+        )
+        apply_checks = [
+            node for node in ast.walk(handler)
+            if isinstance(node, ast.Compare)
+            and isinstance(node.left, ast.Name)
+            and node.left.id == "action"
+            and any(
+                isinstance(value, ast.Constant) and value.value == "apply_update"
+                for value in node.comparators
+            )
+        ]
+        self.assertEqual(len(apply_checks), 1)
+        self.assertFalse(any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "apply_update"
+            for node in ast.walk(handler)
+        ))
+
+    def test_v3_uses_dedicated_issue_and_state_names(self):
+        self.assertIn("ISSUE = 112", self.source)
+        self.assertIn('bridge_v3_last_comment.txt', self.source)
+        self.assertIn('bridge_v3_task_ledger.json', self.source)
+        self.assertIn('.bridge-v3-monitor.lock', self.source)
+        self.assertIn('GROK-REPORT: BRIDGE-V3', self.source)
+        self.assertNotIn('ISSUE = 1\\n', self.source)
+
+    def test_v2_report_markers_are_not_used(self):
+        self.assertNotIn("GROK-REPORT: BRIDGE-V2", self.source)
+        self.assertNotIn("bridge-v2:", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
