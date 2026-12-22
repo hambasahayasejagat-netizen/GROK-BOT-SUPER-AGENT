@@ -6,7 +6,7 @@ on:
     paths:
       - "bridge_agent_v3_candidate.py"
       - "bridge_v3_workspace.py"
-      - "tests/test_bridge_v3_workspace.py tests/test_bridge_v3_candidate_static.py"
+      - "tests/test_bridge_v3_*.py"
       - ".github/workflows/bridge-v3-check.yml"
 
 permissions:
@@ -25,6 +25,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile candidate without importing it
-        run: python -m py_compile bridge_agent_v3_candidate.py bridge_v3_workspace.py tests/test_bridge_v3_workspace.py
-      - name: Run isolated workspace boundary tests
-        run: python -m unittest discover -s tests -p test_bridge_v3_*.py -v
+        run: python -m py_compile bridge_agent_v3_candidate.py bridge_v3_workspace.py tests/test_bridge_v3_workspace.py tests/test_bridge_v3_candidate_static.py
+      - name: Run isolated V3 safety and workspace tests
+        run: python -m unittest discover -s tests -p 'test_bridge_v3_*.py' -v
