@@ -96,6 +96,23 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(result["items"]), workspace.MAX_LIST_ITEMS)
         self.assertTrue(result["truncated"])
 
+
+    def test_search_scans_beyond_listing_display_cap(self):
+        for index in range(workspace.MAX_LIST_ITEMS + 5):
+            text = "needle" if index == workspace.MAX_LIST_ITEMS + 4 else "ordinary"
+            (self.root / f"item-{index:03}.txt").write_text(text, encoding="utf-8")
+        result = workspace.search_text(self.root, "needle")
+        self.assertTrue(any(item["path"] == "item-104.txt" for item in result["results"]))
+        self.assertGreaterEqual(result["files_scanned"], workspace.MAX_LIST_ITEMS + 5)
+
+    def test_search_enforces_hard_file_scan_cap(self):
+        for index in range(10):
+            (self.root / f"scan-{index:02}.txt").write_text("ordinary", encoding="utf-8")
+        with patch.object(workspace, "MAX_SEARCH_FILES", 5):
+            result = workspace.search_text(self.root, "absent")
+        self.assertTrue(result["truncated"])
+        self.assertLessEqual(result["files_scanned"], 6)
+
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.handle_workspace({"operation": "shell", "command": "id"}, self.root)
