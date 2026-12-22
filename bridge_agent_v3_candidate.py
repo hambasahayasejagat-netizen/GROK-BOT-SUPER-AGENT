@@ -23,7 +23,7 @@ import hashlib
 
 BASE = "https://api.github.com"
 REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
-ISSUE = 1
+ISSUE = 112
 INTERVAL = 30
 
 def _reject_json_constant(value):
