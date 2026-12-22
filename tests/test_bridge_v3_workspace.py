@@ -77,6 +77,25 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(kwargs["cwd"], self.root)
 
+    def test_nested_symlink_directory_is_rejected(self):
+        outside = self.root.parent / (self.root.name + "-outside-dir")
+        outside.mkdir()
+        try:
+            (outside / "secret.txt").write_text("secret", encoding="utf-8")
+            (self.root / "linked").symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace.read_file(self.root, "linked/secret.txt")
+        finally:
+            (outside / "secret.txt").unlink(missing_ok=True)
+            outside.rmdir()
+
+    def test_listing_has_a_hard_item_cap(self):
+        for index in range(workspace.MAX_LIST_ITEMS + 5):
+            (self.root / f"item-{index:03}.txt").write_text("x", encoding="utf-8")
+        result = workspace.list_files(self.root)
+        self.assertEqual(len(result["items"]), workspace.MAX_LIST_ITEMS)
+        self.assertTrue(result["truncated"])
+
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.handle_workspace({"operation": "shell", "command": "id"}, self.root)
