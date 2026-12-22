@@ -17,7 +17,19 @@ MAX_SEARCH_FILES = 2_000
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
-SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
+SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build"}
+SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.properties",
+                   "keystore.properties", "credentials.json", "secrets.json"}
+
+
+def _is_sensitive(relative: str) -> bool:
+    for part in Path(relative).parts:
+        name = part.casefold()
+        if name in SENSITIVE_NAMES or name.startswith(".env."):
+            return True
+        if name.endswith((".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")):
+            return True
+    return False
 TASKS = {
     "python_syntax": ("python", "-m", "compileall", "-q", "."),
     "python_tests": ("python", "-m", "unittest", "discover", "-s", "tests", "-v"),
@@ -48,6 +60,8 @@ def _target(root: Path, relative: str, *, must_exist: bool = True) -> Path:
     candidate = Path(relative)
     if candidate.is_absolute() or any(part in ("..", "") for part in candidate.parts):
         raise WorkspaceError("Path absolut atau traversal ditolak")
+    if _is_sensitive(relative):
+        raise WorkspaceError("Berkas kredensial/rahasia tidak dapat diakses")
     target = root / candidate
     # Reject symlinks in every existing path component, not only the leaf.
     cursor = root
@@ -107,6 +121,8 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
     for current, dirs, files in os.walk(folder, followlinks=False):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(current) / d).is_symlink())
         for name in sorted(files):
+            if _is_sensitive((Path(current) / name).relative_to(base).as_posix()):
+                continue
             path = Path(current) / name
             if path.is_symlink():
                 continue
