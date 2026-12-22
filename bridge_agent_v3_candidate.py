@@ -714,7 +714,7 @@ def reconcile_pending_reports(ledger_path):
 
         if existing is None:
             report(
-                "GROK-REPORT: BRIDGE-V2\n" + result,
+                "GROK-REPORT: BRIDGE-V3\n" + result,
                 marker, cid, task_id
             )
 
@@ -928,7 +928,7 @@ def _monitor_loop():
                 report_status = record.get("report_status")
                 if report_status == "PENDING":
                     delivery_marker = hashlib.sha256(
-                        f"bridge-v2:{cid}:{task_id}".encode("utf-8")
+                        f"bridge-v3:{cid}:{task_id}".encode("utf-8")
                     ).hexdigest()
 
                     existing = find_existing_report(
@@ -937,7 +937,7 @@ def _monitor_loop():
 
                     if existing is None:
                         report(
-                            "GROK-REPORT: BRIDGE-V2\n" + record["result"],
+                            "GROK-REPORT: BRIDGE-V3\n" + record["result"],
                             delivery_marker, cid, task_id
                         )
 
