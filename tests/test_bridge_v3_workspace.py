@@ -83,6 +83,18 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(kwargs["cwd"], self.root)
 
+    def test_fd_relative_reader_rejects_symlink_components(self):
+        outside = self.root.parent / (self.root.name + "-fd-outside")
+        outside.mkdir()
+        try:
+            (outside / "secret.txt").write_text("secret", encoding="utf-8")
+            (self.root / "linked").symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace._regular_bytes_beneath(self.root, "linked/secret.txt", 100)
+        finally:
+            (outside / "secret.txt").unlink(missing_ok=True)
+            outside.rmdir()
+
     def test_nested_symlink_directory_is_rejected(self):
         outside = self.root.parent / (self.root.name + "-outside-dir")
         outside.mkdir()
