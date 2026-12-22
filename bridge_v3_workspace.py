@@ -14,6 +14,7 @@ from typing import Any
 
 MAX_READ_BYTES = 256_000
 MAX_SEARCH_FILES = 2_000
+MAX_LIST_ITEMS = 100
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
@@ -131,8 +132,11 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
             except OSError:
                 continue
             if stat.S_ISREG(info.st_mode):
-                items.append({"path": path.relative_to(base).as_posix(), "size": info.st_size})
-                if len(items) >= MAX_SEARCH_FILES:
+                relative_path = path.relative_to(base).as_posix()
+                if len(relative_path) > 512:
+                    continue
+                items.append({"path": relative_path, "size": info.st_size})
+                if len(items) >= MAX_LIST_ITEMS:
                     return {"items": items, "truncated": True}
     return {"items": items, "truncated": False}
 
@@ -169,7 +173,7 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
     base = _root(root)
     if not isinstance(query, str) or not query or len(query) > 256:
         raise WorkspaceError("Query pencarian tidak valid")
-    if type(max_results) is not int or not 1 <= max_results <= 100:
+    if type(max_results) is not int or not 1 <= max_results <= 40:
         raise WorkspaceError("Batas hasil tidak valid")
     listing = list_files(base, relative)
     results = []
@@ -190,7 +194,7 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
             if needle in line.casefold():
-                results.append({"path": name, "line": line_no, "text": line[:500]})
+                results.append({"path": name, "line": line_no, "text": line[:300]})
                 if len(results) >= max_results:
                     return {"results": results, "truncated": True, "bytes_scanned": scanned}
     return {"results": results, "truncated": listing["truncated"], "bytes_scanned": scanned}
