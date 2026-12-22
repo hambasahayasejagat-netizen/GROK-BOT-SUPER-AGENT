@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
-import shlex
 import stat
 import subprocess
 from pathlib import Path
@@ -51,15 +49,28 @@ def _target(root: Path, relative: str, *, must_exist: bool = True) -> Path:
     if candidate.is_absolute() or any(part in ("..", "") for part in candidate.parts):
         raise WorkspaceError("Path absolut atau traversal ditolak")
     target = root / candidate
+    # Reject symlinks in every existing path component, not only the leaf.
+    cursor = root
+    for part in candidate.parts:
+        if part in (".", ""):
+            continue
+        cursor = cursor / part
+        try:
+            info = cursor.lstat()
+        except FileNotFoundError:
+            if must_exist:
+                raise WorkspaceError("Path tidak ditemukan")
+            break
+        except OSError as exc:
+            raise WorkspaceError("Path tidak dapat diperiksa") from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise WorkspaceError("Symlink tidak diizinkan")
     try:
         resolved = target.resolve(strict=must_exist)
     except (OSError, RuntimeError) as exc:
         raise WorkspaceError("Path tidak dapat diresolusikan") from exc
     if resolved != root and root not in resolved.parents:
         raise WorkspaceError("Path keluar dari workspace")
-    if must_exist and target.is_symlink():
-        # Symlinks are not accepted even when their destination stays inside root.
-        raise WorkspaceError("Symlink tidak diizinkan")
     return resolved
 
 
