@@ -13,7 +13,6 @@ import requests
 from pathlib import Path
 from urllib.parse import urlsplit
 from dotenv import dotenv_values
-from bridge_runtime_diagnostic import runtime_preflight
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import bridge_v3_workspace
 import hashlib
@@ -387,9 +386,6 @@ def handle(payload, ledger_context=None):
     if action == "apply_update":
         return f"ID: {task_id}\nDITOLAK: apply_update belum tersedia pada Bridge V3 candidate"
 
-    if action == "runtime_preflight":
-        return runtime_preflight(task_id)
-
     if action == "project_status":
         r = subprocess.run(
             ["git", "-C", str(ROOT), "status", "--short", "--branch"],
@@ -474,11 +470,6 @@ def classify_result(action, result):
         ):
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
-
-    if action == "runtime_preflight":
-        diagnostic_complete = "DIAGNOSTIC: COMPLETE" in lines
-        runtime_passed = "RUNTIME_RESULT: PASS" in lines
-        return "SUCCEEDED" if diagnostic_complete and runtime_passed else "NEEDS_REVIEW"
 
     if action == "read_file":
         if "FILE: tidak ditemukan" in lines:
