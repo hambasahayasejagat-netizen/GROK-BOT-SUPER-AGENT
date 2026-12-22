@@ -68,6 +68,10 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
         self.assertIn('GROK-REPORT: BRIDGE-V3', self.source)
         self.assertNotIn('ISSUE = 1\\n', self.source)
 
+    def test_candidate_has_no_legacy_runtime_preflight_dependency(self):
+        self.assertNotIn("bridge_runtime_diagnostic", self.source)
+        self.assertNotIn("runtime_preflight", self.source)
+
     def test_v2_report_markers_are_not_used(self):
         self.assertNotIn("GROK-REPORT: BRIDGE-V2", self.source)
         self.assertNotIn("bridge-v2:", self.source)
