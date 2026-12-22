@@ -1,0 +1,230 @@
+"""Bounded workspace operations for the Bridge V3 candidate.
+
+This module deliberately exposes structured operations instead of arbitrary shell
+execution. The workspace root is explicit and every path is resolved beneath it.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shlex
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any
+
+MAX_READ_BYTES = 256_000
+MAX_SEARCH_FILES = 2_000
+MAX_SEARCH_BYTES = 2_000_000
+MAX_OUTPUT_BYTES = 32_000
+MAX_TIMEOUT_SECONDS = 300
+SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
+TASKS = {
+    "python_syntax": ("python", "-m", "compileall", "-q", "."),
+    "python_tests": ("python", "-m", "unittest", "discover", "-s", "tests", "-v"),
+    "gradle_tasks": ("./gradlew", "tasks", "--all"),
+    "gradle_test": ("./gradlew", "test"),
+    "gradle_debug_assemble": ("./gradlew", "assembleDebug"),
+}
+_TASKS_WITH_GRADLEW = {"gradle_tasks", "gradle_test", "gradle_debug_assemble"}
+
+
+class WorkspaceError(ValueError):
+    """A request violates workspace boundaries or operation limits."""
+
+
+def _root(root: str | os.PathLike[str] | None) -> Path:
+    raw = root if root is not None else os.environ.get("BRIDGE_WORKSPACE_ROOT")
+    if not raw:
+        raise WorkspaceError("BRIDGE_WORKSPACE_ROOT belum dikonfigurasi")
+    path = Path(raw).expanduser().resolve(strict=True)
+    if not path.is_dir():
+        raise WorkspaceError("Workspace bukan direktori")
+    return path
+
+
+def _target(root: Path, relative: str, *, must_exist: bool = True) -> Path:
+    if not isinstance(relative, str) or not relative or len(relative) > 1024:
+        raise WorkspaceError("Path tidak valid")
+    candidate = Path(relative)
+    if candidate.is_absolute() or any(part in ("..", "") for part in candidate.parts):
+        raise WorkspaceError("Path absolut atau traversal ditolak")
+    target = root / candidate
+    try:
+        resolved = target.resolve(strict=must_exist)
+    except (OSError, RuntimeError) as exc:
+        raise WorkspaceError("Path tidak dapat diresolusikan") from exc
+    if resolved != root and root not in resolved.parents:
+        raise WorkspaceError("Path keluar dari workspace")
+    if must_exist and target.is_symlink():
+        # Symlinks are not accepted even when their destination stays inside root.
+        raise WorkspaceError("Symlink tidak diizinkan")
+    return resolved
+
+
+def _regular_bytes(path: Path, limit: int) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise WorkspaceError("Target bukan file biasa")
+        if info.st_size > limit:
+            raise WorkspaceError("File melewati batas ukuran")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise WorkspaceError("File melewati batas ukuran")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict[str, Any]:
+    base = _root(root)
+    folder = base if relative == "." else _target(base, relative)
+    if not folder.is_dir():
+        raise WorkspaceError("Target bukan direktori")
+    items = []
+    for current, dirs, files in os.walk(folder, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(current) / d).is_symlink())
+        for name in sorted(files):
+            path = Path(current) / name
+            if path.is_symlink():
+                continue
+            try:
+                info = path.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                items.append({"path": path.relative_to(base).as_posix(), "size": info.st_size})
+                if len(items) >= MAX_SEARCH_FILES:
+                    return {"items": items, "truncated": True}
+    return {"items": items, "truncated": False}
+
+
+def read_file(root: str | os.PathLike[str] | None, relative: str, offset: int = 0,
+              limit: int = 8000) -> dict[str, Any]:
+    base = _root(root)
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 8000:
+        raise WorkspaceError("Offset/limit tidak valid")
+    path = _target(base, relative)
+    raw = _regular_bytes(path, MAX_READ_BYTES)
+    try:
+        content = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise WorkspaceError("File bukan UTF-8; gunakan hash untuk pemeriksaan biner") from exc
+    if offset > len(content):
+        raise WorkspaceError("Offset melewati panjang file")
+    excerpt = content[offset:offset + limit]
+    return {"path": relative, "total_chars": len(content), "offset": offset,
+            "next_offset": offset + len(excerpt), "content": excerpt,
+            "truncated": offset + len(excerpt) < len(content)}
+
+
+def file_hash(root: str | os.PathLike[str] | None, relative: str) -> dict[str, str]:
+    base = _root(root)
+    path = _target(base, relative)
+    data = _regular_bytes(path, 20_000_000)
+    return {"path": relative, "sha256": hashlib.sha256(data).hexdigest(),
+            "size": str(len(data))}
+
+
+def search_text(root: str | os.PathLike[str] | None, query: str,
+                relative: str = ".", max_results: int = 100) -> dict[str, Any]:
+    base = _root(root)
+    if not isinstance(query, str) or not query or len(query) > 256:
+        raise WorkspaceError("Query pencarian tidak valid")
+    if type(max_results) is not int or not 1 <= max_results <= 100:
+        raise WorkspaceError("Batas hasil tidak valid")
+    listing = list_files(base, relative)
+    results = []
+    scanned = 0
+    needle = query.casefold()
+    for item in listing["items"]:
+        name = item["path"]
+        if item["size"] > 256_000:
+            continue
+        path = _target(base, name)
+        try:
+            data = _regular_bytes(path, 256_000)
+            scanned += len(data)
+            if scanned > MAX_SEARCH_BYTES:
+                break
+            text = data.decode("utf-8")
+        except (WorkspaceError, UnicodeDecodeError, OSError):
+            continue
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if needle in line.casefold():
+                results.append({"path": name, "line": line_no, "text": line[:500]})
+                if len(results) >= max_results:
+                    return {"results": results, "truncated": True, "bytes_scanned": scanned}
+    return {"results": results, "truncated": listing["truncated"], "bytes_scanned": scanned}
+
+
+def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
+    base = _root(root)
+    result = subprocess.run(
+        ["git", "-C", str(base), "status", "--short", "--branch"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
+        check=False, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                          "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+    )
+    return {"exit_code": result.returncode, "stdout": result.stdout[:MAX_OUTPUT_BYTES],
+            "stderr": result.stderr[:MAX_OUTPUT_BYTES]}
+
+
+def run_task(root: str | os.PathLike[str] | None, task: str,
+             timeout: int = 120) -> dict[str, Any]:
+    base = _root(root)
+    if not isinstance(task, str) or task not in TASKS:
+        raise WorkspaceError("Task tidak diizinkan")
+    if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
+        raise WorkspaceError("Timeout di luar batas")
+    command = TASKS[task]
+    if task in _TASKS_WITH_GRADLEW:
+        wrapper = base / "gradlew"
+        if not wrapper.is_file() or wrapper.is_symlink():
+            raise WorkspaceError("Gradle wrapper tidak ditemukan sebagai file biasa")
+        if not os.access(wrapper, os.X_OK):
+            raise WorkspaceError("Gradle wrapper tidak executable")
+    result = subprocess.run(
+        list(command), cwd=base, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=timeout, check=False,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+             "HOME": os.environ.get("HOME", str(base)),
+             "CI": "1", "GIT_TERMINAL_PROMPT": "0",
+             "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(base / ".gradle"))},
+    )
+    return {"task": task, "exit_code": result.returncode,
+            "stdout": result.stdout[-MAX_OUTPUT_BYTES:],
+            "stderr": result.stderr[-MAX_OUTPUT_BYTES:]}
+
+
+def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise WorkspaceError("Payload harus berupa objek")
+    action = payload.get("operation")
+    if action == "list":
+        return list_files(workspace_root, payload.get("path", "."))
+    if action == "read":
+        return read_file(workspace_root, payload.get("path", ""),
+                         payload.get("offset", 0), payload.get("limit", 8000))
+    if action == "hash":
+        return file_hash(workspace_root, payload.get("path", ""))
+    if action == "search":
+        return search_text(workspace_root, payload.get("query", ""),
+                           payload.get("path", "."), payload.get("max_results", 100))
+    if action == "git_status":
+        return git_status(workspace_root)
+    if action == "run":
+        return run_task(workspace_root, payload.get("task", ""),
+                        payload.get("timeout", 120))
+    raise WorkspaceError("Operasi workspace tidak dikenal")
