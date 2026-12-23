@@ -170,55 +170,27 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.run_task(self.root, "python_tests", timeout=9999)
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
-        fake = SimpleNamespace(
-            stdout=_pipe_stream(b"ok")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
-        result = workspace.run_task(self.root, "python_tests", timeout=30)
-        args, kwargs = popen.call_args
-        self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
-        self.assertIs(kwargs["shell"], False)
-        self.assertIs(kwargs["start_new_session"], True)
-        killpg.assert_not_called()
-        self.assertEqual(result["exit_code"], 0)
-        self.assertEqual(kwargs["cwd"], self.root)
+    def test_task_execution_remains_disabled_even_with_legacy_opt_in(self, popen):
+        with patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"}):
+            with self.assertRaisesRegex(
+                workspace.WorkspaceError, "Eksekusi task lokal dinonaktifkan"
+            ):
+                workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_output_is_bounded_during_streaming(self, popen, killpg):
-        payload = b"x" * 64
-        stdout, _ = _pipe_stream(payload)
-        stderr, _ = _pipe_stream(payload)
-        fake = SimpleNamespace(
-            stdout=stdout, stderr=stderr,
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
+    def test_task_output_is_not_streamed_when_execution_is_disabled(self, popen):
         with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
-            result = workspace.run_task(self.root, "python_tests", timeout=30)
-        self.assertEqual(len(result["stdout"].encode()), 16)
-        self.assertEqual(len(result["stderr"].encode()), 16)
-        self.assertTrue(result["stdout_truncated"])
-        self.assertTrue(result["stderr_truncated"])
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_output_reports_when_not_truncated(self, popen, killpg):
-        fake = SimpleNamespace(
-            stdout=_pipe_stream(b"short output")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
-        result = workspace.run_task(self.root, "python_tests", timeout=30)
-        self.assertFalse(result["stdout_truncated"])
-        self.assertFalse(result["stderr_truncated"])
+    def test_task_execution_never_spawns_local_process(self, popen):
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
     def test_listing_and_search_do_not_follow_symlink_directories(self):
         outside = self.root.parent / (self.root.name + "-walk-outside")
