@@ -47,6 +47,12 @@ It checks both upstream overflow operations and verifies the Game Vision input p
 
 Then run the complete project test suite using the repository's documented CI workflow. A successful Linux CI build is not proof of Android ARM64 compatibility; a device-native Termux build and test run must still be recorded before this dependency is declared device-validated.
 
+## Automated Termux ARM64 build gate
+
+The repository workflow `.github/workflows/pillow-termux-aarch64.yml` now uses the official Termux package-builder source pinned to Termux commit `cb0c515d3eda23204bed794ed82e080b57abc5ee`. It temporarily adapts the official `python-pillow` recipe to fetch the exact Pillow fix commit above, builds the `aarch64` package, then verifies the package metadata and that the compiled Pillow extension modules are AArch64 ELF binaries. The generated package and verification report are retained as a GitHub Actions artifact.
+
+This is a target-ABI cross-build and binary-inspection gate. It is not an installation, and it does not replace the final import/feature/runtime test on the actual Android/Termux phone.
+
 ## Current validation boundary
 
 - Python 3.12, 3.13, and 3.14 are checked in GitHub Actions.
