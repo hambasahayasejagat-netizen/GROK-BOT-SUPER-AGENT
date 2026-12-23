@@ -84,6 +84,23 @@ class BridgeV3HealthTests(unittest.TestCase):
         with self.assertRaises(OSError):
             bridge_v3_health.read_snapshot(self.path)
 
+    def test_duplicate_keys_and_nonfinite_json_values_are_rejected(self):
+        for raw in ('{"schema":1,"schema":1}', '{"schema":1,"updated_epoch":NaN}'):
+            with self.subTest(raw=raw):
+                self.path.write_text(raw, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.read_snapshot(self.path)
+
+    def test_boolean_schema_is_rejected(self):
+        self.path.write_text(json.dumps({
+            "schema": True, "state": "HEALTHY",
+            "updated_at": "1970-01-01T00:16:40+00:00",
+            "updated_epoch": 1000, "poll_ok": True,
+            "last_error": None, "last_comment_id": 1,
+        }))
+        with self.assertRaises(ValueError):
+            bridge_v3_health.read_snapshot(self.path)
+
     def test_unhashable_state_values_are_rejected_as_value_errors(self):
         for state in ([], {}, ["HEALTHY"]):
             with self.subTest(state=state):
