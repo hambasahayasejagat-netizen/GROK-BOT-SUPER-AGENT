@@ -64,7 +64,7 @@ class BridgeV3HealthTests(unittest.TestCase):
                     bridge_v3_health.read_snapshot(self.path)
 
     def test_non_finite_and_invalid_write_timestamps_are_rejected(self):
-        for instant in (float("nan"), float("inf"), -1, True):
+        for instant in (float("nan"), float("inf"), -1, True, 1e308):
             with self.subTest(instant=instant):
                 with self.assertRaises(ValueError):
                     bridge_v3_health.write_snapshot(
