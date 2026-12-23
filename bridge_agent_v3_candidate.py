@@ -428,6 +428,8 @@ def handle(payload, ledger_context=None):
         return (
             f"ID: {task_id}\nEXIT: {result['exit_code']}\n"
             f"TIMED_OUT: {result['timed_out']}\n"
+            f"STDOUT_TRUNCATED: {result['stdout_truncated']}\n"
+            f"STDERR_TRUNCATED: {result['stderr_truncated']}\n"
             f"{result['stdout']}\n{result['stderr']}"
         )
 
@@ -927,6 +929,6 @@ if __name__ == "__main__":
     try:
         monitor()
     except KeyboardInterrupt:
-        log("Bridge V2 dihentikan dengan aman.")
+        log("Bridge V3 candidate dihentikan dengan aman.")
 
 
