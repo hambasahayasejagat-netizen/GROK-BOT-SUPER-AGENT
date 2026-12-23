@@ -172,7 +172,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         stderr, _ = _pipe_stream(payload)
         fake = SimpleNamespace(
             stdout=stdout, stderr=stderr,
-            pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
+            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
         )
         popen.return_value = fake
         with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
@@ -310,7 +310,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
             result = workspace.git_status(self.root)
         self.assertEqual(len(result["stdout"].encode()), 16)
-        self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
+        self.assertEqual(len(result["stderr"].encode()), 16)
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
