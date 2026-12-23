@@ -153,7 +153,7 @@ class QuarantineSpoolTests(unittest.TestCase):
     def test_spool_lock_timeout_is_bounded_and_validated(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
-            for invalid_timeout in (True, 0, -1, float("nan"), float("inf"), 31):
+            for invalid_timeout in (True, 0, -1, float("nan"), float("inf"), 31, 10**10000):
                 with self.subTest(timeout=repr(invalid_timeout)):
                     with self.assertRaises(ValueError):
                         with spool._lock(path, timeout_sec=invalid_timeout):
