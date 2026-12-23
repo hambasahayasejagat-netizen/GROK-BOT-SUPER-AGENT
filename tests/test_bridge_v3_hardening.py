@@ -136,6 +136,28 @@ class QuarantineSpoolTests(unittest.TestCase):
             json.loads(path.read_text())
 
 
+    def test_spool_rejects_inconsistent_retry_and_delivery_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            original = spool.enqueue(path, 128, "task-state-check", "invalid", "ValueError")
+            for mutate in (
+                lambda item: item.update(attempts=spool.MAX_ATTEMPTS + 1),
+                lambda item: item.update(attempts=spool.MAX_ATTEMPTS),
+                lambda item: item.update(retry_exhausted=True),
+                lambda item: item.update(report_delivered=True),
+                lambda item: item.update(delivered_at=time.time()),
+            ):
+                item = original.copy()
+                mutate(item)
+                path.write_text(json.dumps([item]), encoding="utf-8")
+                with self.subTest(item=item):
+                    with self.assertRaises(spool.SpoolError):
+                        spool.list_due(path)
+            delivered = spool.mark_delivered(path, original["spool_id"])
+            self.assertTrue(delivered["report_delivered"])
+            self.assertIn("delivered_at", delivered)
+            self.assertEqual(spool.list_due(path, now=time.time() + 1), [])
+
     def test_oversized_integer_timestamps_are_rejected_as_spool_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
