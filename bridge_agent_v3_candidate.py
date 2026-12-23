@@ -783,7 +783,7 @@ def _report_unledgered_needs_review(cid, task_id, action, error):
     """Persist quarantine locally; never wait for the external report sink."""
     spool_path = ROOT / "bridge_v3_quarantine_spool.json"
     item = bridge_v3_quarantine_spool.enqueue(
-        spool_path, cid, task_id, action, type(error).__name__
+        spool_path, cid, task_id, action, str(error)[:500]
     )
     log(
         f"Komentar {cid} tersimpan pada quarantine spool "
