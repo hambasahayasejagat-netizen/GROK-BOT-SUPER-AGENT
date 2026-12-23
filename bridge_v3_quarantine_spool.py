@@ -9,6 +9,8 @@ import contextlib
 import fcntl
 import hashlib
 import json
+import math
+import re
 import os
 import stat
 import tempfile
@@ -83,6 +85,35 @@ def _load(path: Path):
         os.close(fd)
     if not isinstance(data, list) or len(data) > MAX_ITEMS:
         raise SpoolError("Struktur quarantine spool tidak valid")
+    seen = set()
+    for item in data:
+        if not isinstance(item, dict):
+            raise SpoolError("Record quarantine spool bukan objek")
+        cid = item.get("comment_id")
+        task_id = item.get("task_id")
+        spool_id = item.get("spool_id")
+        if (
+            not isinstance(cid, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", cid)
+            or not isinstance(task_id, str) or not task_id or len(task_id) > 100
+            or not isinstance(spool_id, str) or not re.fullmatch(r"[0-9a-f]{64}", spool_id)
+            or spool_id != hashlib.sha256(f"bridge-v3-quarantine:{cid}:{task_id}".encode()).hexdigest()
+            or spool_id in seen
+            or not isinstance(item.get("action"), str) or len(item["action"]) > 64
+            or not isinstance(item.get("reason"), str) or len(item["reason"]) > 500
+            or item.get("status") != "NEEDS_REVIEW"
+            or type(item.get("attempts")) is not int or item["attempts"] < 0
+            or type(item.get("report_delivered")) is not bool
+            or type(item.get("created_at")) not in (int, float)
+            or not math.isfinite(item["created_at"])
+            or type(item.get("next_attempt_at")) not in (int, float)
+            or not math.isfinite(item["next_attempt_at"])
+            or ("delivered_at" in item and (
+                type(item["delivered_at"]) not in (int, float)
+                or not math.isfinite(item["delivered_at"])
+            ))
+        ):
+            raise SpoolError("Record quarantine spool tidak valid")
+        seen.add(spool_id)
     return data
 
 
