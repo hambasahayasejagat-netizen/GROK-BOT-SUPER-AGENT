@@ -265,6 +265,20 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(any(item["path"] == "src/hello.py" for item in listed["items"]))
         self.assertTrue(any(item["path"] == "src/hello.py" for item in searched["results"]))
 
+    def test_listing_and_search_bound_total_directory_entries_including_symlinks(self):
+        outside = self.root.parent / (self.root.name + "-entry-cap-outside")
+        outside.mkdir()
+        try:
+            for index in range(12):
+                (self.root / f"link-{index:02}.txt").symlink_to(outside / "missing.txt")
+            with patch.object(workspace, "MAX_DIRECTORY_ENTRIES_VISITED", 5):
+                listed = workspace.list_files(self.root)
+                searched = workspace.search_text(self.root, "needle")
+            self.assertTrue(listed["truncated"])
+            self.assertTrue(searched["truncated"])
+        finally:
+            outside.rmdir()
+
     def test_listing_has_a_hard_item_cap(self):
         for index in range(workspace.MAX_LIST_ITEMS + 5):
             (self.root / f"item-{index:03}.txt").write_text("x", encoding="utf-8")
