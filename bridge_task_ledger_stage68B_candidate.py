@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import stat
+import socket
 import tempfile
 import time
 from pathlib import Path
@@ -90,7 +91,7 @@ def _locked(path, timeout_sec=0.5, stale_sec=30.0):
         owner = {
             "pid": os.getpid(),
             "acquired_at": time.time(),
-            "host": os.environ.get("HOSTNAME") or getattr(os, "uname", lambda: type("U", (), {"nodename":"unknown"})())().nodename,
+            "host": os.environ.get("HOSTNAME") or socket.gethostname(),
             "session": os.environ.get("BRIDGE_SESSION_ID", "unknown"),
         }
         encoded = json.dumps(owner, separators=(",", ":")).encode("utf-8")
