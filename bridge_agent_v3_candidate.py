@@ -813,7 +813,14 @@ def reconcile_quarantine_spool():
             bridge_v3_quarantine_spool.mark_delivered(spool_path, marker)
         except Exception as exc:
             try:
-                bridge_v3_quarantine_spool.mark_failed(spool_path, item["spool_id"])
+                failed_item = bridge_v3_quarantine_spool.mark_failed(
+                    spool_path, item["spool_id"]
+                )
+                if failed_item.get("retry_exhausted"):
+                    log(
+                        f"Laporan karantina {failed_item['spool_id'][:12]} "
+                        "mencapai batas retry; perlu pemeriksaan manual."
+                    )
             except Exception as spool_exc:
                 log(f"Gagal memperbarui retry spool: {type(spool_exc).__name__}")
             log(f"Retry laporan karantina tertunda: {type(exc).__name__}")
