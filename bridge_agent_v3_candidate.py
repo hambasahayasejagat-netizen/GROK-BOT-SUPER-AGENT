@@ -155,12 +155,14 @@ def _is_trusted_pagination_url(value):
         return False
     try:
         parsed = urlsplit(value)
+        expected_path = f"/repos/{REPO}/issues/{ISSUE}/comments"
         return (
             parsed.scheme == "https"
             and parsed.hostname == "api.github.com"
             and parsed.port in (None, 443)
             and parsed.username is None
             and parsed.password is None
+            and parsed.path == expected_path
             and not parsed.fragment
         )
     except ValueError:
