@@ -81,6 +81,16 @@ class QuarantineSpoolTests(unittest.TestCase):
             self.assertTrue(delivered["report_delivered"])
             self.assertEqual(spool.list_due(path, now=time.time() + 10000), [])
 
+    def test_report_retries_stop_at_a_bounded_attempt_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            item = spool.enqueue(path, 125, "task-c", "invalid", "ValueError")
+            for _ in range(spool.MAX_ATTEMPTS):
+                item = spool.mark_failed(path, item["spool_id"])
+            self.assertTrue(item["retry_exhausted"])
+            self.assertEqual(item["attempts"], spool.MAX_ATTEMPTS)
+            self.assertEqual(spool.list_due(path, now=time.time() + 100000), [])
+
     def test_failed_atomic_replace_preserves_previous_valid_spool(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
