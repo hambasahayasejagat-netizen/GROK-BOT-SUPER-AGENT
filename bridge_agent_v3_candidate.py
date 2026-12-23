@@ -828,6 +828,8 @@ def reconcile_quarantine_spool():
                         f"Laporan karantina {failed_item['spool_id'][:12]} "
                         "mencapai batas retry; perlu pemeriksaan manual."
                     )
+            except bridge_v3_quarantine_spool.SpoolLockTimeout:
+                raise
             except Exception as spool_exc:
                 log(f"Gagal memperbarui retry spool: {type(spool_exc).__name__}")
             log(f"Retry laporan karantina tertunda: {type(exc).__name__}")
