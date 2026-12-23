@@ -153,6 +153,7 @@ class QuarantineSpoolTests(unittest.TestCase):
                 with self.subTest(item=item):
                     with self.assertRaises(spool.SpoolError):
                         spool.list_due(path)
+            path.write_text(json.dumps([original]), encoding="utf-8")
             delivered = spool.mark_delivered(path, original["spool_id"])
             self.assertTrue(delivered["report_delivered"])
             self.assertIn("delivered_at", delivered)
