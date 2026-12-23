@@ -51,6 +51,24 @@ class BridgeV3HealthTests(unittest.TestCase):
                 last_error="token=secret", now=1000
             )
 
+    def test_non_finite_or_negative_snapshot_timestamps_are_rejected(self):
+        for epoch in (float("nan"), float("inf"), -1):
+            with self.subTest(epoch=epoch):
+                self.path.write_text(json.dumps({
+                    "schema": 1, "state": "HEALTHY",
+                    "updated_at": "invalid", "updated_epoch": epoch,
+                    "poll_ok": True, "last_error": None,
+                    "last_comment_id": 1,
+                }))
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.read_snapshot(self.path)
+
+    def test_poll_ok_requires_a_real_boolean(self):
+        with self.assertRaises(ValueError):
+            bridge_v3_health.write_snapshot(
+                self.path, state="HEALTHY", poll_ok=1, now=1000
+            )
+
     def test_symlink_rejected(self):
         real = Path(self.tmp.name) / "real"
         real.write_text("{}")
