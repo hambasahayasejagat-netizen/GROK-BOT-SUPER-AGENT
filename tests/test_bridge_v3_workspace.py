@@ -323,6 +323,53 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         killpg.assert_not_called()
 
     @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_kill_and_reap_never_uses_an_unbounded_wait(self):
+        fake = SimpleNamespace(
+            pid=1234,
+            wait=unittest.mock.Mock(side_effect=[
+                __import__("subprocess").TimeoutExpired("test", 1),
+                __import__("subprocess").TimeoutExpired("test", 0),
+            ]),
+            kill=unittest.mock.Mock(),
+            poll=unittest.mock.Mock(return_value=None),
+        )
+        with patch("bridge_v3_workspace.os.killpg") as killpg:
+            result = workspace._kill_and_reap(fake)
+        killpg.assert_called_once_with(1234, workspace.signal.SIGKILL)
+        fake.kill.assert_called_once_with()
+        self.assertEqual(
+            [call.kwargs.get("timeout") for call in fake.wait.call_args_list],
+            [1, 0],
+        )
+        self.assertIsNone(result)
+
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_timeout_cleanup_reports_unreaped_process_without_blocking(self, popen):
+        stdout, _ = _pipe_stream()
+        stderr, _ = _pipe_stream()
+        poll_values = iter([None, None, None])
+        fake = SimpleNamespace(
+            stdout=stdout, stderr=stderr, pid=1234,
+            poll=lambda: next(poll_values, None),
+            wait=unittest.mock.Mock(side_effect=[
+                __import__("subprocess").TimeoutExpired("test", 1),
+                __import__("subprocess").TimeoutExpired("test", 0),
+            ]),
+            returncode=None, kill=unittest.mock.Mock(),
+        )
+        popen.return_value = fake
+        with patch("bridge_v3_workspace.os.killpg"):
+            result = workspace._run_bounded_process(
+                ["fixed-test-command"], self.root, 0, {"PATH": os.environ.get("PATH", "")}
+            )
+        self.assertTrue(result["timed_out"])
+        self.assertFalse(result["process_reaped"])
+        self.assertIsNone(result["exit_code"])
+        self.assertEqual(
+            [call.kwargs.get("timeout") for call in fake.wait.call_args_list],
+            [1, 0],
+        )
+
     def test_process_exit_does_not_wait_forever_for_inherited_pipe(self, popen):
         stdout, writer_fd = _pipe_stream(keep_writer=True)
         stderr, _ = _pipe_stream()
