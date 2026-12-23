@@ -4,6 +4,7 @@ This module performs no I/O at import time. Call write_snapshot explicitly from
 the monitor lifecycle. Snapshots are diagnostic hints, never authority to run tasks.
 """
 import json
+import math
 import os
 import stat
 import tempfile
@@ -18,7 +19,7 @@ _ALLOWED_STATES = {"STARTING", "HEALTHY", "DEGRADED", "STOPPING", "STOPPED"}
 def _validate_snapshot(state, poll_ok, last_error, last_comment_id):
     if state not in _ALLOWED_STATES:
         raise ValueError("state tidak valid")
-    if poll_ok not in (True, False, None):
+    if poll_ok is not True and poll_ok is not False and poll_ok is not None:
         raise ValueError("poll_ok tidak valid")
     if last_error is not None:
         if not isinstance(last_error, str) or len(last_error) > 80:
@@ -92,8 +93,12 @@ def read_snapshot(path):
     )
     if not isinstance(data.get("updated_at"), str):
         raise ValueError("updated_at tidak valid")
-    if isinstance(data.get("updated_epoch"), bool) or not isinstance(
-        data.get("updated_epoch"), (int, float)
+    epoch = data.get("updated_epoch")
+    if (
+        isinstance(epoch, bool)
+        or not isinstance(epoch, (int, float))
+        or not math.isfinite(epoch)
+        or epoch < 0
     ):
         raise ValueError("updated_epoch tidak valid")
     return data
@@ -101,9 +106,16 @@ def read_snapshot(path):
 
 def health_view(snapshot, *, now=None, stale_after=120):
     """Classify a snapshot by age; no process-liveness claim is made."""
-    if not isinstance(stale_after, (int, float)) or stale_after <= 0:
+    if (
+        isinstance(stale_after, bool)
+        or not isinstance(stale_after, (int, float))
+        or not math.isfinite(stale_after)
+        or stale_after <= 0
+    ):
         raise ValueError("stale_after tidak valid")
     current = time.time() if now is None else now
+    if isinstance(current, bool) or not isinstance(current, (int, float)) or not math.isfinite(current) or current < 0:
+        raise ValueError("now tidak valid")
     age = max(0.0, current - snapshot["updated_epoch"])
     state = snapshot["state"]
     if age > stale_after:
