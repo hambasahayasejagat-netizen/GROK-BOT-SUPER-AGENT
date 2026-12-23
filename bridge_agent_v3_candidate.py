@@ -729,6 +729,10 @@ def reconcile_pending_reports(ledger_path):
             ):
                 raise RuntimeError("Status laporan belum terkonfirmasi")
 
+        except bridge_task_ledger.LockTimeoutError:
+            # A bounded lock timeout is a monitor-level stop condition, not a
+            # per-record delivery failure.
+            raise
         except Exception as exc:
             # Keep the ledger item PENDING. A bad or temporarily unavailable
             # report must not prevent later pending items or new comments
@@ -811,6 +815,9 @@ def reconcile_quarantine_spool():
                     marker, cid, task_id,
                 )
             bridge_v3_quarantine_spool.mark_delivered(spool_path, marker)
+        except bridge_v3_quarantine_spool.SpoolLockTimeout:
+            # Do not hide a bounded lock timeout as an ordinary delivery error.
+            raise
         except Exception as exc:
             try:
                 failed_item = bridge_v3_quarantine_spool.mark_failed(
