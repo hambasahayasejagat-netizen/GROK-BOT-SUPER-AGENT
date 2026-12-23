@@ -48,6 +48,15 @@ def source_function(name, namespace):
     return namespace[name]
 
 
+def reject_duplicate_json_keys(pairs):
+    parsed = {}
+    for key, value in pairs:
+        if key in parsed:
+            raise ValueError("duplicate JSON key")
+        parsed[key] = value
+    return parsed
+
+
 def load_get_comments():
     namespace = {
         "BASE": "https://api.github.com",
@@ -66,7 +75,7 @@ def load_get_comments():
         ),
         "urlsplit": urlsplit,
         "json": json,
-        "_reject_duplicate_json_keys": lambda pairs: _reject_duplicate_json_keys(pairs),
+        "_reject_duplicate_json_keys": reject_duplicate_json_keys,
         "_reject_json_constant": lambda value: (_ for _ in ()).throw(ValueError(value)),
     }
     function = source_function("get_comments", namespace)
