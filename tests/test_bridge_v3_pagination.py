@@ -118,7 +118,8 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
     def test_real_pagination_url_validator_rejects_unsafe_authorities(self):
         validator = source_function(
-            "_is_trusted_pagination_url", {"urlsplit": urlsplit}
+            "_is_trusted_pagination_url",
+            {"urlsplit": urlsplit, "REPO": "owner/repo", "ISSUE": 112},
         )
         trusted = [
             "https://api.github.com/repos/owner/repo/issues/112/comments?page=2",
@@ -145,7 +146,8 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
     def test_validator_rejects_non_string_and_malformed_port(self):
         validator = source_function(
-            "_is_trusted_pagination_url", {"urlsplit": urlsplit}
+            "_is_trusted_pagination_url",
+            {"urlsplit": urlsplit, "REPO": "owner/repo", "ISSUE": 112},
         )
         self.assertFalse(validator(None))
         self.assertFalse(validator(123))
