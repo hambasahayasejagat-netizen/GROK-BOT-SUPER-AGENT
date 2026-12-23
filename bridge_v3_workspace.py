@@ -37,7 +37,8 @@ def _is_sensitive(relative: str) -> bool:
         name = part.casefold()
         if name in blocked_dirs:
             return True
-        if name in SENSITIVE_NAMES or name.startswith(".env."):
+        sensitive_names = {item.casefold() for item in SENSITIVE_NAMES}
+        if name in sensitive_names or name.startswith(".env."):
             return True
         if name.endswith((".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")):
             return True
