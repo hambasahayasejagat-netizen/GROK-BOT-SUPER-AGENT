@@ -74,23 +74,27 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             workspace.run_task(self.root, "python_tests", timeout=9999)
 
     @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
+    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_uses_fixed_argv_and_no_shell(self, popen):
+    def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
         fake = SimpleNamespace(
             stdout=io.BytesIO(b"ok"), stderr=io.BytesIO(b""),
-            wait=lambda timeout: 0, kill=lambda: None,
+            pid=1234, wait=lambda timeout: 0, kill=lambda: None,
         )
         popen.return_value = fake
         result = workspace.run_task(self.root, "python_tests", timeout=30)
         args, kwargs = popen.call_args
         self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
         self.assertIs(kwargs["shell"], False)
+        self.assertIs(kwargs["start_new_session"], True)
+        killpg.assert_called_once_with(1234, workspace.signal.SIGKILL)
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(kwargs["cwd"], self.root)
 
     @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
+    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_output_is_bounded_during_streaming(self, popen):
+    def test_task_output_is_bounded_during_streaming(self, popen, killpg):
         payload = b"x" * (workspace.MAX_OUTPUT_BYTES * 4)
         fake = SimpleNamespace(
             stdout=io.BytesIO(payload), stderr=io.BytesIO(payload),
@@ -157,6 +161,16 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             result = workspace.search_text(self.root, "absent")
         self.assertTrue(result["truncated"])
         self.assertLessEqual(result["files_scanned"], 6)
+
+
+    def test_search_enforces_hard_directory_scan_cap(self):
+        current = self.root
+        for index in range(5):
+            current = current / f"empty-{index}"
+            current.mkdir()
+        with patch.object(workspace, "MAX_SEARCH_DIRECTORIES", 2):
+            result = workspace.search_text(self.root, "absent")
+        self.assertTrue(result["truncated"])
 
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
