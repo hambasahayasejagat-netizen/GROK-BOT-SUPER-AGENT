@@ -79,7 +79,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
         fake = SimpleNamespace(
             stdout=io.BytesIO(b"ok"), stderr=io.BytesIO(b""),
-            pid=1234, wait=lambda timeout: 0, kill=lambda: None,
+            pid=1234, pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
         )
         popen.return_value = fake
         result = workspace.run_task(self.root, "python_tests", timeout=30)
