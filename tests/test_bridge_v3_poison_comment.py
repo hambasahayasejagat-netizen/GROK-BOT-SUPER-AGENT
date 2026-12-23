@@ -159,5 +159,43 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         ))
 
 
+    def test_untrusted_comments_advance_poll_cursor_without_touching_task_ledger(self):
+        """Ignored comments move the polling cursor, not the task ledger."""
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
+        monitor = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_monitor_loop"
+        )
+        ignored_branch = next(
+            (
+                node for node in ast.walk(monitor)
+                if isinstance(node, ast.If)
+                and isinstance(node.test, ast.UnaryOp)
+                and isinstance(node.test.op, ast.Not)
+                and isinstance(node.test.operand, ast.Name)
+                and node.test.operand.id == "is_command"
+            ),
+            None,
+        )
+        self.assertIsNotNone(ignored_branch, "Untrusted-comment branch was not found")
+        calls = [
+            node for node in ast.walk(ignored_branch)
+            if isinstance(node, ast.Call)
+        ]
+        saved_cursor = any(
+            isinstance(node.func, ast.Name) and node.func.id == "_save_cursor"
+            for node in calls
+        )
+        ledger_begin = any(
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "begin"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "bridge_task_ledger"
+            for node in calls
+        )
+        self.assertTrue(saved_cursor, "Ignored comments must advance the polling cursor")
+        self.assertFalse(ledger_begin, "Ignored comments must not create task-ledger records")
+
+
 if __name__ == "__main__":
     unittest.main()
