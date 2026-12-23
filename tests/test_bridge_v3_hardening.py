@@ -136,7 +136,11 @@ class LedgerTimeoutPropagationTests(unittest.TestCase):
         )
         target = next(
             node for node in ast.walk(monitor)
-            if isinstance(node, ast.Try) and any(
+            if isinstance(node, ast.Try)
+            and len(node.handlers) >= 2
+            and isinstance(node.handlers[1].type, ast.Name)
+            and node.handlers[1].type.id == "Exception"
+            and any(
                 isinstance(statement, ast.Expr)
                 and isinstance(statement.value, ast.Call)
                 and isinstance(statement.value.func, ast.Attribute)
