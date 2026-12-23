@@ -12,6 +12,7 @@ import stat
 import subprocess
 import selectors
 import time
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -497,10 +498,16 @@ def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
 def run_task(root: str | os.PathLike[str] | None, task: str,
              timeout: int = 120) -> dict[str, Any]:
     base = _root(root)
-    # Running tests/builds executes repository-controlled code as the Termux user.
-    # Require an explicit local opt-in; remote workspace payloads cannot enable it.
+    # A fixed argv allowlist is not an OS sandbox. Termux tasks execute with
+    # the Android app's full Termux-user filesystem permissions, so this
+    # candidate refuses local task execution there even when the old opt-in is set.
+    prefix = os.environ.get("PREFIX", "")
+    if os.environ.get("TERMUX_VERSION") or prefix.startswith("/data/data/com.termux/"):
+        raise WorkspaceError(
+            "Eksekusi task lokal Termux dinonaktifkan: gunakan runner CI/container terisolasi"
+        )
     if os.environ.get(ALLOW_TASK_EXECUTION_ENV) != "1":
-        raise WorkspaceError("Eksekusi task dinonaktifkan; aktifkan melalui konfigurasi lokal perangkat")
+        raise WorkspaceError("Eksekusi task dinonaktifkan; perlu opt-in lokal di runner non-Termux")
     if not isinstance(task, str) or task not in TASKS:
         raise WorkspaceError("Task tidak diizinkan")
     if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
@@ -512,19 +519,21 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
             raise WorkspaceError("Gradle wrapper tidak ditemukan sebagai file biasa")
         if not os.access(wrapper, os.X_OK):
             raise WorkspaceError("Gradle wrapper tidak executable")
-    safe_env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", str(base)),
-        "CI": "1",
-        "GIT_TERMINAL_PROMPT": "0",
-        "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(base / ".gradle")),
-    }
-    # Pass only build-tool configuration; never inherit tokens or arbitrary secrets.
-    for key in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "TMPDIR", "LANG", "LC_ALL"):
-        value = os.environ.get(key)
-        if value:
-            safe_env[key] = value
-    result = _run_bounded_process(list(command), base, timeout, safe_env)
+    # Give build tools a disposable home/cache. Do not inherit HOME,
+    # GRADLE_USER_HOME, token variables, or arbitrary user environment entries.
+    with tempfile.TemporaryDirectory(prefix="bridge-v3-task-") as task_home:
+        safe_env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": task_home,
+            "CI": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GRADLE_USER_HOME": str(Path(task_home) / ".gradle"),
+        }
+        for key in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "TMPDIR", "LANG", "LC_ALL"):
+            value = os.environ.get(key)
+            if value:
+                safe_env[key] = value
+        result = _run_bounded_process(list(command), base, timeout, safe_env)
     return {"task": task, **result}
 
 
