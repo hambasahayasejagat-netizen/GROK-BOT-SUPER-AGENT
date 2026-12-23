@@ -85,12 +85,12 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
     def test_monitor_advances_cursor_after_expected_admission_failure(self):
         source = SOURCE.read_text(encoding="utf-8")
         expected = (
-            "except ValueError as exc:\\n"
-            "                    if not _is_quarantinable_ledger_admission_error(exc):\\n"
-            "                        raise\\n"
-            "                    _report_unledgered_needs_review(cid, task_id, action, exc)\\n"
-            "                    last_id = cid\\n"
-            "                    _save_cursor(STATE, last_id)\\n"
+            "except ValueError as exc:\n"
+            "                    if not _is_quarantinable_ledger_admission_error(exc):\n"
+            "                        raise\n"
+            "                    _report_unledgered_needs_review(cid, task_id, action, exc)\n"
+            "                    last_id = cid\n"
+            "                    _save_cursor(STATE, last_id)\n"
             "                    continue"
         )
         self.assertIn(expected, source)
