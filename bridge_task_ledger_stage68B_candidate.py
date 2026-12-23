@@ -1,6 +1,7 @@
 import contextlib
 import fcntl
 import json
+import math
 import os
 import stat
 import socket
@@ -37,6 +38,15 @@ class LockTimeoutError(TimeoutError):
     """Ledger lock was not acquired before its monotonic deadline."""
 
 
+def _finite_number(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _lock_owner(fd):
     try:
         os.lseek(fd, 0, os.SEEK_SET)
@@ -52,7 +62,7 @@ def _locked(path, timeout_sec=0.5, stale_sec=30.0):
     """Acquire the sidecar lock with a bounded, signal-interruptible wait."""
     if type(timeout_sec) not in (int, float) or not 0 < timeout_sec <= 30:
         raise ValueError("Timeout lock ledger tidak valid")
-    if type(stale_sec) not in (int, float) or stale_sec <= 0:
+    if not _finite_number(stale_sec) or stale_sec <= 0:
         raise ValueError("Ambang stale lock tidak valid")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,7 +85,7 @@ def _locked(path, timeout_sec=0.5, stale_sec=30.0):
                 now = time.monotonic()
                 owner = _lock_owner(fd)
                 acquired_at = owner.get("acquired_at")
-                age_sec = max(0.0, time.time() - acquired_at) if type(acquired_at) in (int, float) else None
+                age_sec = max(0.0, time.time() - float(acquired_at)) if _finite_number(acquired_at) else None
                 wait_ms = (now - started) * 1000.0
                 if now >= deadline:
                     raise LockTimeoutError(
@@ -192,13 +202,12 @@ def _load(path):
         elif not isinstance(result, str) or len(result) > MAX_RESULT_CHARS:
             raise ValueError("Hasil akhir ledger tidak valid")
 
-        import math
         timestamps = []
         for timestamp in ("created_at", "updated_at"):
             value = rec.get(timestamp)
-            if type(value) not in (int, float) or not math.isfinite(value):
+            if not _finite_number(value) or value < 0:
                 raise ValueError("Timestamp ledger tidak valid")
-            timestamps.append(value)
+            timestamps.append(float(value))
         if timestamps[1] < timestamps[0]:
             raise ValueError("Urutan timestamp ledger tidak valid")
 
