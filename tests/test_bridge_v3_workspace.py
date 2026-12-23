@@ -220,6 +220,13 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             (outside / "secret.txt").unlink(missing_ok=True)
             outside.rmdir()
 
+    def test_listing_and_search_stream_directory_entries(self):
+        with patch("bridge_v3_workspace.os.listdir", side_effect=AssertionError("unbounded listdir")):
+            listed = workspace.list_files(self.root)
+            searched = workspace.search_text(self.root, "needle")
+        self.assertTrue(any(item["path"] == "src/hello.py" for item in listed["items"]))
+        self.assertTrue(any(item["path"] == "src/hello.py" for item in searched["results"]))
+
     def test_listing_has_a_hard_item_cap(self):
         for index in range(workspace.MAX_LIST_ITEMS + 5):
             (self.root / f"item-{index:03}.txt").write_text("x", encoding="utf-8")
