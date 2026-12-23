@@ -108,7 +108,16 @@ def read_snapshot(path):
         raw.decode("utf-8"), object_pairs_hook=reject_duplicate_keys,
         parse_constant=reject_nonfinite,
     )
-    if not isinstance(data, dict) or type(data.get("schema")) is not int or data.get("schema") != 1:
+    allowed_keys = {
+        "schema", "state", "updated_at", "updated_epoch",
+        "poll_ok", "last_error", "last_comment_id",
+    }
+    if (
+        not isinstance(data, dict)
+        or set(data) != allowed_keys
+        or type(data.get("schema")) is not int
+        or data.get("schema") != 1
+    ):
         raise ValueError("schema snapshot tidak valid")
     _validate_snapshot(
         data.get("state"), data.get("poll_ok"),
