@@ -128,12 +128,14 @@ def _load(path: Path):
             or not isinstance(item.get("action"), str) or len(item["action"]) > 64
             or not isinstance(item.get("reason"), str) or len(item["reason"]) > 500
             or item.get("status") != "NEEDS_REVIEW"
-            or type(item.get("attempts")) is not int or item["attempts"] < 0
+            or type(item.get("attempts")) is not int or not 0 <= item["attempts"] <= MAX_ATTEMPTS
             or type(item.get("report_delivered")) is not bool
             or type(item.get("retry_exhausted", False)) is not bool
+            or item.get("retry_exhausted", False) != (item.get("attempts") == MAX_ATTEMPTS)
             or not _finite_timestamp(item.get("created_at"))
             or not _finite_timestamp(item.get("next_attempt_at"))
             or ("delivered_at" in item and not _finite_timestamp(item["delivered_at"]))
+            or (item.get("report_delivered") != ("delivered_at" in item))
         ):
             raise SpoolError("Record quarantine spool tidak valid")
         seen.add(spool_id)
