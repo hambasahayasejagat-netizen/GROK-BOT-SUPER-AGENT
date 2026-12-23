@@ -340,17 +340,33 @@ def bootstrap_cursor(comments):
     return min(ids) - 1
 
 
-def report(message, delivery_marker, source_id, task_id):
-    url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
-    body = (
+def _bounded_report_body(message, delivery_marker, source_id, task_id):
+    """Keep identity markers intact and cap UTF-8 bytes with an explicit truncation notice."""
+    prefix = (
         f"GROK-DELIVERY-ID: {delivery_marker}\n"
         f"SOURCE_COMMENT_ID: {source_id}\n"
         f"TASK_ID: {task_id}\n"
-        + message
     )
+    if not isinstance(message, str):
+        raise ValueError("Isi laporan harus berupa teks")
+    body = prefix + message
+    if len(body.encode("utf-8")) <= 60000:
+        return body
+
+    suffix = "\n\n[REPORT TRUNCATED: batas 60000 byte UTF-8 tercapai; hasil lengkap tetap tersimpan di ledger lokal.]"
+    available = 60000 - len((prefix + suffix).encode("utf-8"))
+    if available < 0:
+        raise ValueError("Header laporan melebihi batas ukuran")
+    excerpt = message.encode("utf-8")[:available].decode("utf-8", errors="ignore")
+    return prefix + excerpt + suffix
+
+
+def report(message, delivery_marker, source_id, task_id):
+    url = f"{BASE}/repos/{REPO}/issues/{ISSUE}/comments"
+    body = _bounded_report_body(message, delivery_marker, source_id, task_id)
     r = requests.post(
         url, headers=_github_headers(),
-        json={"body": body[:60000]}, timeout=20,
+        json={"body": body}, timeout=20,
         allow_redirects=False,
     )
     if 300 <= r.status_code < 400:
@@ -361,7 +377,7 @@ def report(message, delivery_marker, source_id, task_id):
     except (ValueError, requests.exceptions.JSONDecodeError) as exc:
         raise RuntimeError("Respons pembuatan komentar GitHub bukan JSON valid") from exc
 
-    expected_body = body[:60000]
+    expected_body = body
     if (
         not isinstance(created, dict)
         or type(created.get("id")) is not int
