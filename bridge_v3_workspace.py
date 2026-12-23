@@ -255,7 +255,8 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
             break
         dirs[:] = sorted(
             d for d in dirs
-            if d not in SKIP_DIRS and not (Path(current) / d).is_symlink()
+            if d.casefold() not in SKIP_DIRS_CASEFOLD
+            and not (Path(current) / d).is_symlink()
         )
         for filename in sorted(files):
             path = Path(current) / filename
