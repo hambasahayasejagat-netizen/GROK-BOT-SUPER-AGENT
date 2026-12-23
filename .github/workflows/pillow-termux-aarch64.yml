@@ -70,6 +70,57 @@ jobs:
           grep -F 'TERMUX_PKG_GIT_COMMIT="f1d7ae17507a9131ee5f7599dd045a6ef4d40e08"' packages/python-pillow/build.sh
           grep -F 'TERMUX_PKG_VERSION="13.1.0.dev0"' packages/python-pillow/build.sh
 
+          # Pillow's pinned security-fix commit added a guard around the
+          # Python-prefix include/library directories. Adapt only the first
+          # Termux patch hunk to that exact upstream source layout.
+          python - <<'PY'
+          from pathlib import Path
+
+          patch = Path("packages/python-pillow/setup.py.patch")
+          text = patch.read_text()
+          old = """@@ -572,16 +572,8 @@ class pil_build_ext(build_ext):
+                           for d in os.environ[k].split(os.path.pathsep):
+                               _add_directory(library_dirs, d)
+
+          -        _add_directory(
+          -            library_dirs,
+          -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("LIBDIR"))
+          -            or os.path.join(sys.prefix, "lib"),
+          -        )
+          -        _add_directory(
+          -            include_dirs,
+          -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("INCLUDEDIR"))
+          -            or os.path.join(sys.prefix, "include"),
+          -        )
+          +        _add_directory(library_dirs, os.path.join("@TERMUX_PREFIX@", "lib"))
+          +        _add_directory(include_dirs, os.path.join("@TERMUX_PREFIX@", "include"))
+          """
+          if old not in text:
+              raise SystemExit("Expected original Termux Pillow patch hunk not found; refusing to alter patch.")
+          new = """@@ -555,17 +555,2 @@ class pil_build_ext(build_ext):
+                           for d in os.environ[k].split(os.path.pathsep):
+                               _add_directory(library_dirs, d)
+
+          -        if not sysconfig.is_python_build():
+          -            _add_directory(
+          -                library_dirs,
+          -                (sys.prefix == sys.base_prefix and sysconfig.get_config_var("LIBDIR"))
+          -                or os.path.join(sys.prefix, "lib"),
+          -            )
+          -            _add_directory(
+          -                include_dirs,
+          -                (
+          -                    sys.prefix == sys.base_prefix
+          -                    and sysconfig.get_config_var("INCLUDEDIR")
+          -                )
+          -                or os.path.join(sys.prefix, "include"),
+          -            )
+          +        _add_directory(library_dirs, os.path.join("@TERMUX_PREFIX@", "lib"))
+          +        _add_directory(include_dirs, os.path.join("@TERMUX_PREFIX@", "include"))
+          """
+          patch.write_text(text.replace(old, new, 1))
+          PY
+
       - name: Build the official Termux package-builder image
         working-directory: termux-packages
         run: docker build --pull -t ghcr.io/termux/package-builder:pillow-ci scripts/
