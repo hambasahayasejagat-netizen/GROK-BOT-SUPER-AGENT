@@ -17,6 +17,8 @@ ISSUE_NUMBER = 1
 TASK = "bridge-v3-postfix-fresh-checkout-20261223"
 TEST_PATTERN = "test_bridge_v3_hardening.py"
 TEST_TIMEOUT_SECONDS = 180
+TOKEN_RE = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})")
+TOKEN_FULL_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 
 
 def run(args, *, cwd=None, env=None, timeout=10):
@@ -43,8 +45,25 @@ def git_value(root, *args):
         return "UNKNOWN"
 
 
+def validate_token(value):
+    value = str(value).strip()
+    if not TOKEN_FULL_RE.fullmatch(value):
+        return ""
+    return value
+
+
+def token_from_cli_output(output):
+    # gh may print an authentication-expiry warning as well as the token.
+    # Extract only a standalone GitHub token; never pass warning text to HTTP.
+    candidates = TOKEN_RE.findall(output or "")
+    unique = set(candidates)
+    if len(unique) != 1:
+        return ""
+    return validate_token(next(iter(unique)))
+
+
 def get_token(root):
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    token = validate_token(os.environ.get("GITHUB_TOKEN", ""))
     if token:
         return token
 
@@ -56,28 +75,29 @@ def get_token(root):
                 continue
             key, value = line.split("=", 1)
             if key.strip() == "GITHUB_TOKEN":
-                token = value.strip().strip("\"'")
+                token = validate_token(value.strip().strip("\\"'"))
                 if token:
                     return token
 
-    # Reuse the user's existing GitHub CLI authentication without printing it.
+    # Reuse existing GitHub CLI auth, ignoring non-token warning lines.
     try:
-        result = run(["gh", "auth", "token"], cwd=root, timeout=10)
-        token = result.stdout.strip() if result.returncode == 0 else ""
-        if token:
-            return token
+        result = run(["gh", "auth", "token", "--hostname", "github.com"],
+                     cwd=root, timeout=10)
+        if result.returncode == 0:
+            token = token_from_cli_output(result.stdout)
+            if token:
+                return token
     except Exception:
         pass
 
-    raise RuntimeError("GITHUB_TOKEN_NOT_FOUND")
+    raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
 
 
 def redact(value):
     value = str(value)
-    value = re.sub(r"gh[pousr]_[A-Za-z0-9_]{20,}", "[REDACTED]", value)
-    value = re.sub(r"github_pat_[A-Za-z0-9_]{20,}", "[REDACTED]", value)
-    value = re.sub(r"(?i)Bearer\s+\S+", "[REDACTED]", value)
-    return value
+    value = TOKEN_RE.sub("[REDACTED]", value)
+    value = re.sub(r"(?i)Bearer\\s+\\S+", "[REDACTED]", value)
+    return value.replace("\\r", " ").replace("\\n", " ")[:240]
 
 
 def run_tests(root):
@@ -103,6 +123,10 @@ def run_tests(root):
 
 
 def send_comment(token, body):
+    token = validate_token(token)
+    if not token:
+        raise RuntimeError("GITHUB_TOKEN_INVALID")
+
     url = (
         f"https://api.github.com/repos/{REPOSITORY}"
         f"/issues/{ISSUE_NUMBER}/comments"
@@ -143,22 +167,19 @@ def main():
     commit = git_value(root, "rev-parse", "HEAD")
 
     code, duration, output = run_tests(root)
-    status = "PASS" if code == 0 else (
+    match = re.search(r"Ran (\\d+) tests? in ", output)
+    total = match.group(1) if match else "UNKNOWN"
+
+    failed_match = re.search(r"FAILED \\((.*?)\\)", output)
+    if failed_match:
+        counts = [int(n) for n in re.findall(r"(?:failures|errors)=(\\d+)", failed_match.group(1))]
+        failed = str(sum(counts)) if counts else "UNKNOWN"
+    else:
+        failed = "0" if code == 0 else "UNKNOWN"
+
+    test_result = "PASS" if code == 0 else (
         "TIMEOUT" if code == 124 else "TEST_FAILED"
     )
-
-    match = re.search(r"Ran (\d+) tests? in ", output)
-    total = match.group(1) if match else "UNKNOWN"
-    passed = total if code == 0 and total != "UNKNOWN" else "UNKNOWN"
-
-    failed_match = re.search(
-        r"FAILED \(failures=(\d+), errors=(\d+)\)", output
-    )
-    failed = (
-        str(int(failed_match.group(1)) + int(failed_match.group(2)))
-        if failed_match else ("0" if code == 0 else "UNKNOWN")
-    )
-
     fields = [
         "TASK=" + TASK,
         "DEVICE=" + device,
@@ -166,31 +187,32 @@ def main():
         "TARGET=" + target,
         "COMMIT=" + commit,
         "TESTS_TOTAL=" + total,
-        "TESTS_PASSED=" + passed,
+        "TESTS_PASSED=" + (total if code == 0 and total != "UNKNOWN" else "UNKNOWN"),
         "TESTS_FAILED=" + failed,
         "EXIT_CODE=" + str(code),
         "DURATION_SECONDS=" + format(duration, ".3f"),
-        "RESULT=" + status,
-        "REPORT_DELIVERY=POSTED_TO_ISSUE_1",
+        "RESULT=" + test_result,
     ]
-    body = "\n".join(fields)
 
-    token = get_token(root)
     try:
-        comment_id = send_comment(token, body)
-    finally:
-        token = None
-
-    print(body)
-    print("GITHUB_COMMENT_ID=" + str(comment_id))
-    return code
+        token = get_token(root)
+        try:
+            # The posted body says POSTED only in the request that succeeds.
+            comment_id = send_comment(token, "\\n".join(fields + ["REPORT_DELIVERY=POSTED_TO_ISSUE_1"]))
+        finally:
+            token = None
+        print("\\n".join(fields + [
+            "REPORT_DELIVERY=POSTED_TO_ISSUE_1",
+            "GITHUB_COMMENT_ID=" + str(comment_id),
+        ]))
+        return code
+    except Exception as exc:
+        print("\\n".join(fields + [
+            "REPORT_DELIVERY=FAILED",
+            "REPORT_ERROR=" + redact(type(exc).__name__ + ":" + str(exc)),
+        ]))
+        return 3
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as exc:
-        print("RESULT=REPORT_FAILED")
-        print("REPORT_DELIVERY=FAILED")
-        print("ERROR=" + redact(type(exc).__name__ + ":" + str(exc)))
-        sys.exit(3)
+    sys.exit(main())
