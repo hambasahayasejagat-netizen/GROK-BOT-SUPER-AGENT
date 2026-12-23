@@ -37,6 +37,21 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
             for node in ast.walk(self.tree)
         ))
 
+    def test_report_validates_created_comment_before_returning(self):
+        report = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "report"
+        )
+        source = ast.get_source_segment(self.source, report)
+        self.assertIn("created = r.json()", source)
+        self.assertIn('created.get("id")', source)
+        self.assertIn('created.get("body") != expected_body', source)
+        self.assertIn('created["user"].get("login")', source)
+        self.assertIn("GROK-DELIVERY-ID:", source)
+        self.assertIn("SOURCE_COMMENT_ID:", source)
+        self.assertIn("TASK_ID:", source)
+        self.assertIn("Laporan terverifikasi di GitHub", source)
+
     def test_apply_update_is_explicitly_rejected_without_write_call(self):
         handler = next(
             node for node in self.tree.body
