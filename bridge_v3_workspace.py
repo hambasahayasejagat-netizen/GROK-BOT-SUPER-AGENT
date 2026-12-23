@@ -21,6 +21,7 @@ MAX_SEARCH_DIRECTORIES = 2_000
 MAX_LIST_ITEMS = 100
 MAX_LIST_DIRECTORIES = 2_000
 MAX_LIST_FILES_VISITED = 10_000
+MAX_DIRECTORY_ENTRIES_VISITED = 20_000
 MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
@@ -187,6 +188,7 @@ def _iter_workspace_files(base: Path, relative: str):
     flags = os.O_RDONLY | nofollow | directory
     pending = [parts]
     directories_discovered = 1
+    entries_visited = 0
     truncated = False
     while pending:
         current_parts = pending.pop()
@@ -200,6 +202,10 @@ def _iter_workspace_files(base: Path, relative: str):
             yield None, None
             with os.scandir(fd) as entries:
                 for entry in entries:
+                    entries_visited += 1
+                    if entries_visited > MAX_DIRECTORY_ENTRIES_VISITED:
+                        yield _TRAVERSAL_TRUNCATED, None
+                        return
                     name = entry.name
                     if name.casefold() in SKIP_DIRS_CASEFOLD:
                         continue
@@ -336,8 +342,6 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
                 if len(results) >= max_results:
                     return {"results": results, "truncated": True,
                             "bytes_scanned": scanned, "files_scanned": files_seen}
-    return {"results": results, "truncated": truncated, "bytes_scanned": scanned,
-            "files_scanned": files_seen}
     return {"results": results, "truncated": truncated, "bytes_scanned": scanned,
             "files_scanned": files_seen}
 
