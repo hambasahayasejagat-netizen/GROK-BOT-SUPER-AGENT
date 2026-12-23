@@ -103,6 +103,27 @@ class QuarantineSpoolTests(unittest.TestCase):
             json.loads(path.read_text())
 
 
+class QuarantineMonitorWiringTests(unittest.TestCase):
+    def test_quarantine_retry_runs_during_bootstrap_and_each_poll(self):
+        source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
+        tree = __import__("ast").parse(source.read_text(encoding="utf-8"))
+        monitor = next(
+            node for node in tree.body
+            if isinstance(node, __import__("ast").FunctionDef)
+            and node.name == "_monitor_loop"
+        )
+        calls = [
+            node for node in __import__("ast").walk(monitor)
+            if isinstance(node, __import__("ast").Call)
+            and isinstance(node.func, __import__("ast").Name")
+            and node.func.id == "reconcile_quarantine_spool"
+        ]
+        self.assertGreaterEqual(
+            len(calls), 2,
+            "Quarantine reports must be retried during bootstrap and polling",
+        )
+
+
 class TermuxTaskBoundaryTests(unittest.TestCase):
     def test_termux_task_execution_is_denied_even_with_legacy_opt_in(self):
         with tempfile.TemporaryDirectory() as directory:
