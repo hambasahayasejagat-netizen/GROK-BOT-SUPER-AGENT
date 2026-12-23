@@ -152,8 +152,10 @@ class LedgerTimeoutPropagationTests(unittest.TestCase):
         self.assertEqual(first.attr, "LockTimeoutError")
         self.assertIsInstance(first.value, ast.Name)
         self.assertEqual(first.value.id, "bridge_task_ledger")
-        self.assertIsInstance(target.handlers[1].type, ast.Name)
-        self.assertEqual(target.handlers[1].type.id, "Exception")
+        self.assertIsInstance(target.handlers[1].type, ast.Attribute)
+        self.assertEqual(target.handlers[1].type.attr, "SpoolLockTimeout")
+        self.assertIsInstance(target.handlers[2].type, ast.Name)
+        self.assertEqual(target.handlers[2].type.id, "Exception")
 
 
 class QuarantineMonitorWiringTests(unittest.TestCase):
