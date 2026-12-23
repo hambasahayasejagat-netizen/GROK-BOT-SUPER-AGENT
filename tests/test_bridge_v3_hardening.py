@@ -55,6 +55,32 @@ class BoundedLedgerLockTests(unittest.TestCase):
                     holder.terminate()
                     holder.join(1)
 
+    def test_stale_threshold_rejects_nonfinite_and_boolean_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            for invalid in (True, False, float("nan"), float("inf"), -1, 0, 10 ** 1000):
+                with self.subTest(value=repr(invalid)):
+                    with self.assertRaises(ValueError):
+                        with ledger._locked(path, stale_sec=invalid):
+                            pass
+
+    def test_oversized_integer_ledger_timestamps_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            record = {
+                "comment_id": "1",
+                "task_id": "task-ledger-huge-time",
+                "action": "inspect",
+                "status": "SUCCEEDED",
+                "result": "ok",
+                "report_status": "PENDING",
+                "created_at": 10 ** 1000,
+                "updated_at": 10 ** 1000,
+            }
+            path.write_text(json.dumps({"version": 1, "records": {"1": record}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ledger._load(path)
+
     def test_lock_is_released_after_context_exception(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
