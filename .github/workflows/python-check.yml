@@ -22,11 +22,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install pinned runtime dependencies
         run: python -m pip install -r requirements.txt -c constraints-ci.txt
-      - name: Audit pinned runtime dependency set
+      - name: Audit resolved runtime dependency set
         uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # refs/tags/v1.1.0
         with:
-          inputs: constraints-ci.txt
-          no-deps: true
+          inputs: requirements.txt
           vulnerability-service: osv
       - name: Check Termux updater shell syntax
         run: bash -n scripts/update_termux_safe.sh
