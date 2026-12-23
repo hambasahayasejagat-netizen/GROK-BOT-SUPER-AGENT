@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
+import bridge_v3_quarantine_spool
 import bridge_v3_workspace
 import hashlib
 
@@ -774,36 +775,47 @@ def _is_quarantinable_ledger_admission_error(exc):
 
 
 def _report_unledgered_needs_review(cid, task_id, action, error):
-    """Best-effort, idempotent quarantine report when ledger admission is impossible.
-
-    This degraded path must never classify the command as successful or hold
-    the polling cursor hostage. The stable marker allows a later retry to
-    discover a report that GitHub accepted before a connection failure.
-    """
-    marker = hashlib.sha256(
-        f"bridge-v3-quarantine:{cid}:{task_id}".encode("utf-8")
-    ).hexdigest()
-    result = (
-        "GROK-REPORT: BRIDGE-V3\n"
-        f"ID: {task_id}\n"
-        "STATUS: NEEDS_REVIEW\n"
-        f"ACTION: {action}\n"
-        "DETAIL: Ledger menolak pencatatan tugas; perintah tidak dijalankan.\n"
-        f"REASON: {type(error).__name__}"
+    """Persist quarantine locally; never wait for the external report sink."""
+    spool_path = ROOT / "bridge_v3_quarantine_spool.json"
+    item = bridge_v3_quarantine_spool.enqueue(
+        spool_path, cid, task_id, action, type(error).__name__
     )
+    log(
+        f"Komentar {cid} tersimpan pada quarantine spool "
+        f"(spool_id={item['spool_id'][:12]}); laporan eksternal tertunda."
+    )
+    return True
+
+
+def reconcile_quarantine_spool():
+    """Retry external quarantine reports independently of the command cursor."""
+    spool_path = ROOT / "bridge_v3_quarantine_spool.json"
     try:
-        existing = find_existing_report(marker, str(cid), task_id)
-        if existing is None:
-            report(result, marker, str(cid), task_id)
-        return True
-    except Exception as exc:
-        # The cursor is still allowed to advance: a single poison comment
-        # must not prevent later commands from being examined.
-        log(
-            f"Komentar {cid} dikarantina tanpa ledger; "
-            f"laporan belum terkonfirmasi ({type(exc).__name__})."
-        )
-        return False
+        due = bridge_v3_quarantine_spool.list_due(spool_path)
+    except FileNotFoundError:
+        return
+    for item in due:
+        try:
+            cid = item["comment_id"]
+            task_id = item["task_id"]
+            marker = item["spool_id"]
+            existing = find_existing_report(marker, cid, task_id)
+            if existing is None:
+                report(
+                    "GROK-REPORT: BRIDGE-V3\\n"
+                    f"ID: {task_id}\\nSTATUS: NEEDS_REVIEW\\n"
+                    f"ACTION: {item['action']}\\n"
+                    "DETAIL: Perintah ditolak dan tersimpan dalam karantina lokal.\\n"
+                    f"REASON: {item['reason']}\\nSPOOL_ID: {marker}",
+                    marker, cid, task_id,
+                )
+            bridge_v3_quarantine_spool.mark_delivered(spool_path, marker)
+        except Exception as exc:
+            try:
+                bridge_v3_quarantine_spool.mark_failed(spool_path, item["spool_id"])
+            except Exception as spool_exc:
+                log(f"Gagal memperbarui retry spool: {type(spool_exc).__name__}")
+            log(f"Retry laporan karantina tertunda: {type(exc).__name__}")
 
 
 def _is_owner_command(comment):
@@ -928,13 +940,10 @@ def _monitor_loop():
                     # A duplicate task ID or exhausted ledger must not pin
                     # the global cursor. Quarantine as NEEDS_REVIEW, never run
                     # the rejected command, then continue with the next comment.
-                    if not _report_unledgered_needs_review(cid, task_id, action, exc):
-                        # Do not lose an unledgered command when its quarantine
-                        # report could not be confirmed. Keep the cursor before
-                        # this comment so the next poll retries the same item.
-                        raise RuntimeError(
-                            "Laporan karantina belum terkonfirmasi; cursor tidak dimajukan"
-                        )
+                    # Durable local quarantine is the cursor gate. External
+                    # GitHub reporting is retried independently and cannot pin
+                    # later commands behind a network outage.
+                    _report_unledgered_needs_review(cid, task_id, action, exc)
                     last_id = cid
                     _save_cursor(STATE, last_id)
                     continue
