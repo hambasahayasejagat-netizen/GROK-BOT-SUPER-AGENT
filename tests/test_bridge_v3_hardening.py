@@ -158,6 +158,21 @@ class QuarantineSpoolTests(unittest.TestCase):
             self.assertIn("delivered_at", delivered)
             self.assertEqual(spool.list_due(path, now=time.time() + 1), [])
 
+    def test_quarantine_delivery_transitions_are_one_way_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            item = spool.enqueue(path, 129, "task-transition-check", "invalid", "ValueError")
+            delivered = spool.mark_delivered(path, item["spool_id"])
+            repeated = spool.mark_delivered(path, item["spool_id"])
+            self.assertEqual(repeated["delivered_at"], delivered["delivered_at"])
+            with self.assertRaises(spool.SpoolError):
+                spool.mark_failed(path, item["spool_id"])
+            exhausted = spool.enqueue(path, 130, "task-exhausted-delivery", "invalid", "ValueError")
+            for _ in range(spool.MAX_ATTEMPTS):
+                exhausted = spool.mark_failed(path, exhausted["spool_id"])
+            with self.assertRaises(spool.SpoolError):
+                spool.mark_delivered(path, exhausted["spool_id"])
+
     def test_oversized_integer_timestamps_are_rejected_as_spool_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
