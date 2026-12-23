@@ -543,14 +543,11 @@ def classify_result(action, result):
         return "NEEDS_REVIEW"
 
     if action == "health_check":
-        status_lines = [
+        health_lines = [
             line for line in lines
-            if line.startswith("STATUS:")
+            if line.startswith("HEALTH:")
         ]
-        if (
-            len(status_lines) == 1
-            and status_lines[0] == "STATUS: Bridge V3 candidate aktif"
-        ):
+        if len(health_lines) == 1 and health_lines[0] == "HEALTH: HEALTHY":
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
