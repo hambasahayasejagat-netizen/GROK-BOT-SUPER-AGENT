@@ -1,4 +1,5 @@
 """Regression tests for bounded ledger locking, durable quarantine and Termux task denial."""
+import ast
 import json
 import multiprocessing
 import os
@@ -106,16 +107,16 @@ class QuarantineSpoolTests(unittest.TestCase):
 class QuarantineMonitorWiringTests(unittest.TestCase):
     def test_quarantine_retry_runs_during_bootstrap_and_each_poll(self):
         source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
-        tree = __import__("ast").parse(source.read_text(encoding="utf-8"))
+        tree = ast.parse(source.read_text(encoding="utf-8"))
         monitor = next(
             node for node in tree.body
-            if isinstance(node, __import__("ast").FunctionDef)
+            if isinstance(node, ast.FunctionDef)
             and node.name == "_monitor_loop"
         )
         calls = [
-            node for node in __import__("ast").walk(monitor)
-            if isinstance(node, __import__("ast").Call)
-            and isinstance(node.func, __import__("ast").Name")
+            node for node in ast.walk(monitor)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
             and node.func.id == "reconcile_quarantine_spool"
         ]
         self.assertGreaterEqual(
