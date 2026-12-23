@@ -137,12 +137,13 @@ class LedgerTimeoutPropagationTests(unittest.TestCase):
         target = next(
             node for node in ast.walk(monitor)
             if isinstance(node, ast.Try) and any(
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and call.func.attr == "complete"
-                and isinstance(call.func.value, ast.Name)
-                and call.func.value.id == "bridge_task_ledger"
-                for statement in node.body for call in ast.walk(statement)
+                isinstance(statement, ast.Expr)
+                and isinstance(statement.value, ast.Call)
+                and isinstance(statement.value.func, ast.Attribute)
+                and statement.value.func.attr == "complete"
+                and isinstance(statement.value.func.value, ast.Name)
+                and statement.value.func.value.id == "bridge_task_ledger"
+                for statement in node.body
             )
         )
         self.assertGreaterEqual(len(target.handlers), 2)
