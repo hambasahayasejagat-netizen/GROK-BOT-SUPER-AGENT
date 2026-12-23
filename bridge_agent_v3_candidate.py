@@ -1011,13 +1011,13 @@ def _monitor_loop():
                     ).hexdigest()
 
                     existing = find_existing_report(
-                        delivery_marker, cid, task_id
+                        delivery_marker, str(cid), task_id
                     )
 
                     if existing is None:
                         report(
                             "GROK-REPORT: BRIDGE-V3\n" + record["result"],
-                            delivery_marker, cid, task_id
+                            delivery_marker, str(cid), task_id
                         )
 
                     bridge_task_ledger.mark_reported(
