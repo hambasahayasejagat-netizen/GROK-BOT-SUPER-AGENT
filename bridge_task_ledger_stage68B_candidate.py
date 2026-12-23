@@ -60,7 +60,13 @@ def _lock_owner(fd):
 @contextlib.contextmanager
 def _locked(path, timeout_sec=0.5, stale_sec=30.0):
     """Acquire the sidecar lock with a bounded, signal-interruptible wait."""
-    if type(timeout_sec) not in (int, float) or not 0 < timeout_sec <= 30:
+    if type(timeout_sec) not in (int, float):
+        raise ValueError("Timeout lock ledger tidak valid")
+    try:
+        valid_timeout = math.isfinite(float(timeout_sec)) and 0 < timeout_sec <= 30
+    except (OverflowError, ValueError):
+        valid_timeout = False
+    if not valid_timeout:
         raise ValueError("Timeout lock ledger tidak valid")
     if not _finite_number(stale_sec) or stale_sec <= 0:
         raise ValueError("Ambang stale lock tidak valid")
