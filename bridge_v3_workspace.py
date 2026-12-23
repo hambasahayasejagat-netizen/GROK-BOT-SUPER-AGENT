@@ -173,44 +173,73 @@ def _regular_bytes_beneath(root: Path, relative: str, limit: int) -> bytes:
         os.close(current_fd)
 
 
+def _iter_workspace_files(base: Path, relative: str):
+    """Walk directories through pinned no-follow FDs; yield (path, stat) pairs."""
+    parts = () if relative == "." else Path(relative).parts
+    if any(part in ("", ".", "..") for part in parts):
+        raise WorkspaceError("Path direktori relatif tidak valid")
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    directory = getattr(os, "O_DIRECTORY", 0)
+    flags = os.O_RDONLY | nofollow | directory
+    pending = [parts]
+    while pending:
+        current_parts = pending.pop()
+        fd = os.open(base, flags)
+        try:
+            for part in current_parts:
+                next_fd = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = next_fd
+            names = sorted(os.listdir(fd))
+            files = []
+            children = []
+            prefix = Path(*current_parts) if current_parts else Path()
+            for name in names:
+                if name.casefold() in SKIP_DIRS_CASEFOLD:
+                    continue
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except OSError:
+                    continue
+                relative_path = (prefix / name).as_posix()
+                if stat.S_ISDIR(info.st_mode):
+                    children.append(current_parts + (name,))
+                elif stat.S_ISREG(info.st_mode):
+                    files.append((relative_path, info))
+        except OSError:
+            continue
+        finally:
+            os.close(fd)
+        yield None, None
+        for item in files:
+            yield item
+        pending.extend(reversed(children))
+
+
 def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict[str, Any]:
     base = _root(root)
-    folder = base if relative == "." else _target(base, relative)
-    if not folder.is_dir():
-        raise WorkspaceError("Target bukan direktori")
+    if relative != ".":
+        _target(base, relative)
     items = []
     directories_seen = 0
     files_seen = 0
     truncated = False
-    for current, dirs, files in os.walk(folder, followlinks=False):
-        directories_seen += 1
-        if directories_seen > MAX_LIST_DIRECTORIES:
-            truncated = True
-            break
-        dirs[:] = sorted(d for d in dirs if d.casefold() not in SKIP_DIRS_CASEFOLD and not (Path(current) / d).is_symlink())
-        for name in sorted(files):
-            files_seen += 1
-            if files_seen > MAX_LIST_FILES_VISITED:
+    for relative_path, info in _iter_workspace_files(base, relative):
+        if relative_path is None:
+            directories_seen += 1
+            if directories_seen > MAX_LIST_DIRECTORIES:
                 truncated = True
                 break
-            if _is_sensitive((Path(current) / name).relative_to(base).as_posix()):
-                continue
-            path = Path(current) / name
-            if path.is_symlink():
-                continue
-            try:
-                info = path.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            if stat.S_ISREG(info.st_mode):
-                relative_path = path.relative_to(base).as_posix()
-                if len(relative_path) > 512:
-                    continue
-                items.append({"path": relative_path, "size": info.st_size})
-                if len(items) >= MAX_LIST_ITEMS:
-                    return {"items": items, "truncated": True}
-        if truncated:
+            continue
+        files_seen += 1
+        if files_seen > MAX_LIST_FILES_VISITED:
+            truncated = True
             break
+        if _is_sensitive(relative_path) or len(relative_path) > 512:
+            continue
+        items.append({"path": relative_path, "size": info.st_size})
+        if len(items) >= MAX_LIST_ITEMS:
+            return {"items": items, "truncated": True}
     return {"items": items, "truncated": truncated}
 
 
@@ -248,59 +277,44 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
         raise WorkspaceError("Query pencarian tidak valid")
     if type(max_results) is not int or not 1 <= max_results <= 40:
         raise WorkspaceError("Batas hasil tidak valid")
-    folder = base if relative == "." else _target(base, relative)
-    if not folder.is_dir():
-        raise WorkspaceError("Target bukan direktori")
+    if relative != ".":
+        _target(base, relative)
     results = []
     scanned = 0
     files_seen = 0
     truncated = False
     directories_seen = 0
     needle = query.casefold()
-    for current, dirs, files in os.walk(folder, followlinks=False):
-        directories_seen += 1
-        if directories_seen > MAX_SEARCH_DIRECTORIES:
+    for name, info in _iter_workspace_files(base, relative):
+        if name is None:
+            directories_seen += 1
+            if directories_seen > MAX_SEARCH_DIRECTORIES:
+                truncated = True
+                break
+            continue
+        if _is_sensitive(name) or info.st_size > 256_000:
+            continue
+        files_seen += 1
+        if files_seen > MAX_SEARCH_FILES:
             truncated = True
             break
-        dirs[:] = sorted(
-            d for d in dirs
-            if d.casefold() not in SKIP_DIRS_CASEFOLD
-            and not (Path(current) / d).is_symlink()
-        )
-        for filename in sorted(files):
-            path = Path(current) / filename
-            if path.is_symlink():
-                continue
-            name = path.relative_to(base).as_posix()
-            if _is_sensitive(name):
-                continue
-            try:
-                info = path.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 256_000:
-                continue
-            files_seen += 1
-            if files_seen > MAX_SEARCH_FILES:
-                truncated = True
-                break
-            if scanned >= MAX_SEARCH_BYTES:
-                truncated = True
-                break
-            try:
-                data = _regular_bytes_beneath(base, name, min(256_000, MAX_SEARCH_BYTES - scanned))
-                scanned += len(data)
-                content = data.decode("utf-8")
-            except (WorkspaceError, UnicodeDecodeError, OSError):
-                continue
-            for line_no, line in enumerate(content.splitlines(), 1):
-                if needle in line.casefold():
-                    results.append({"path": name, "line": line_no, "text": line[:300]})
-                    if len(results) >= max_results:
-                        return {"results": results, "truncated": True,
-                                "bytes_scanned": scanned, "files_scanned": files_seen}
-        if truncated:
+        if scanned >= MAX_SEARCH_BYTES:
+            truncated = True
             break
+        try:
+            data = _regular_bytes_beneath(base, name, min(256_000, MAX_SEARCH_BYTES - scanned))
+            scanned += len(data)
+            content = data.decode("utf-8")
+        except (WorkspaceError, UnicodeDecodeError, OSError):
+            continue
+        for line_no, line in enumerate(content.splitlines(), 1):
+            if needle in line.casefold():
+                results.append({"path": name, "line": line_no, "text": line[:300]})
+                if len(results) >= max_results:
+                    return {"results": results, "truncated": True,
+                            "bytes_scanned": scanned, "files_scanned": files_seen}
+    return {"results": results, "truncated": truncated, "bytes_scanned": scanned,
+            "files_scanned": files_seen}
     return {"results": results, "truncated": truncated, "bytes_scanned": scanned,
             "files_scanned": files_seen}
 
