@@ -182,6 +182,20 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertFalse(result["stdout_truncated"])
         self.assertFalse(result["stderr_truncated"])
 
+    def test_listing_and_search_do_not_follow_symlink_directories(self):
+        outside = self.root.parent / (self.root.name + "-walk-outside")
+        outside.mkdir()
+        try:
+            (outside / "secret.txt").write_text("needle secret", encoding="utf-8")
+            (self.root / "linked-dir").symlink_to(outside, target_is_directory=True)
+            listed = workspace.list_files(self.root)
+            self.assertFalse(any(item["path"].startswith("linked-dir/") for item in listed["items"]))
+            searched = workspace.search_text(self.root, "needle")
+            self.assertFalse(any(item["path"].startswith("linked-dir/") for item in searched["results"]))
+        finally:
+            (outside / "secret.txt").unlink(missing_ok=True)
+            outside.rmdir()
+
     def test_fd_relative_reader_rejects_symlink_components(self):
         outside = self.root.parent / (self.root.name + "-fd-outside")
         outside.mkdir()
