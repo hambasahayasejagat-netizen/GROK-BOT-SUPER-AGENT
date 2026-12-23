@@ -119,8 +119,16 @@ def _load(path: Path):
         cid = item.get("comment_id")
         task_id = item.get("task_id")
         spool_id = item.get("spool_id")
+        allowed_keys = {
+            "spool_id", "comment_id", "task_id", "action", "reason",
+            "status", "created_at", "attempts", "next_attempt_at",
+            "report_delivered", "retry_exhausted", "delivered_at",
+        }
+        required_keys = allowed_keys - {"delivered_at"}
         if (
-            not isinstance(cid, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", cid)
+            not required_keys.issubset(item)
+            or not set(item).issubset(allowed_keys)
+            or not isinstance(cid, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", cid)
             or not isinstance(task_id, str) or not task_id or len(task_id) > 100
             or not isinstance(spool_id, str) or not re.fullmatch(r"[0-9a-f]{64}", spool_id)
             or spool_id != hashlib.sha256(f"bridge-v3-quarantine:{cid}:{task_id}".encode()).hexdigest()
