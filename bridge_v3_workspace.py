@@ -173,8 +173,11 @@ def _regular_bytes_beneath(root: Path, relative: str, limit: int) -> bytes:
         os.close(current_fd)
 
 
+_TRAVERSAL_TRUNCATED = object()
+
+
 def _iter_workspace_files(base: Path, relative: str):
-    """Walk directories through pinned no-follow FDs; yield (path, stat) pairs."""
+    """Stream a bounded walk through pinned no-follow directory FDs."""
     parts = () if relative == "." else Path(relative).parts
     if any(part in ("", ".", "..") for part in parts):
         raise WorkspaceError("Path direktori relatif tidak valid")
@@ -182,6 +185,8 @@ def _iter_workspace_files(base: Path, relative: str):
     directory = getattr(os, "O_DIRECTORY", 0)
     flags = os.O_RDONLY | nofollow | directory
     pending = [parts]
+    directories_discovered = 1
+    truncated = False
     while pending:
         current_parts = pending.pop()
         fd = os.open(base, flags)
@@ -190,30 +195,32 @@ def _iter_workspace_files(base: Path, relative: str):
                 next_fd = os.open(part, flags, dir_fd=fd)
                 os.close(fd)
                 fd = next_fd
-            names = sorted(os.listdir(fd))
-            files = []
-            children = []
             prefix = Path(*current_parts) if current_parts else Path()
-            for name in names:
-                if name.casefold() in SKIP_DIRS_CASEFOLD:
-                    continue
-                try:
-                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                except OSError:
-                    continue
-                relative_path = (prefix / name).as_posix()
-                if stat.S_ISDIR(info.st_mode):
-                    children.append(current_parts + (name,))
-                elif stat.S_ISREG(info.st_mode):
-                    files.append((relative_path, info))
+            yield None, None
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    name = entry.name
+                    if name.casefold() in SKIP_DIRS_CASEFOLD:
+                        continue
+                    try:
+                        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    except OSError:
+                        continue
+                    relative_path = (prefix / name).as_posix()
+                    if stat.S_ISDIR(info.st_mode):
+                        if directories_discovered >= MAX_LIST_DIRECTORIES:
+                            truncated = True
+                        else:
+                            directories_discovered += 1
+                            pending.append(current_parts + (name,))
+                    elif stat.S_ISREG(info.st_mode):
+                        yield relative_path, info
         except OSError:
             continue
         finally:
             os.close(fd)
-        yield None, None
-        for item in files:
-            yield item
-        pending.extend(reversed(children))
+    if truncated:
+        yield _TRAVERSAL_TRUNCATED, None
 
 
 def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict[str, Any]:
@@ -225,6 +232,9 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
     files_seen = 0
     truncated = False
     for relative_path, info in _iter_workspace_files(base, relative):
+        if relative_path is _TRAVERSAL_TRUNCATED:
+            truncated = True
+            break
         if relative_path is None:
             directories_seen += 1
             if directories_seen > MAX_LIST_DIRECTORIES:
@@ -286,6 +296,9 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
     directories_seen = 0
     needle = query.casefold()
     for name, info in _iter_workspace_files(base, relative):
+        if name is _TRAVERSAL_TRUNCATED:
+            truncated = True
+            break
         if name is None:
             directories_seen += 1
             if directories_seen > MAX_SEARCH_DIRECTORIES:
