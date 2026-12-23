@@ -37,6 +37,20 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(result["content"], "beta")
         self.assertTrue(result["truncated"])
 
+    def test_listing_fails_closed_when_an_entry_cannot_be_inspected(self):
+        real_stat = os.stat
+
+        def fail_src_entry(path, *args, **kwargs):
+            if path == "src" and kwargs.get("dir_fd") is not None:
+                raise PermissionError("simulated concurrent/inaccessible entry")
+            return real_stat(path, *args, **kwargs)
+
+        with patch("bridge_v3_workspace.os.stat", side_effect=fail_src_entry):
+            with self.assertRaisesRegex(
+                workspace.WorkspaceError, "tidak dapat diperiksa"
+            ):
+                workspace.list_files(self.root)
+
     def test_search_and_hash(self):
         found = workspace.search_text(self.root, "needle")
         self.assertEqual(found["results"][0]["path"], "src/hello.py")
