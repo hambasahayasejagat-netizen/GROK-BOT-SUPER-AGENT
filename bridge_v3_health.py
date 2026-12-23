@@ -37,7 +37,12 @@ def write_snapshot(path, *, state, poll_ok, last_error=None,
     """Atomically write a small snapshot without credentials, URLs, or log text."""
     _validate_snapshot(state, poll_ok, last_error, last_comment_id)
     instant = time.time() if now is None else now
-    if isinstance(instant, bool) or not isinstance(instant, (int, float)) or instant < 0:
+    if (
+        isinstance(instant, bool)
+        or not isinstance(instant, (int, float))
+        or not math.isfinite(instant)
+        or instant < 0
+    ):
         raise ValueError("timestamp tidak valid")
     payload = {
         "schema": 1,
