@@ -96,7 +96,19 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
             if isinstance(handler.type, ast.Name) and handler.type.id == "ValueError"
         ]
         self.assertTrue(handlers, "Expected per-comment ValueError handler")
-        handler = handlers[0]
+        handler = next(
+            (
+                candidate for candidate in handlers
+                if any(
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "_is_quarantinable_ledger_admission_error"
+                    for node in ast.walk(candidate)
+                )
+            ),
+            None,
+        )
+        self.assertIsNotNone(handler, "Ledger admission handler was not found")
         calls = [
             node.func.id for node in ast.walk(handler)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
