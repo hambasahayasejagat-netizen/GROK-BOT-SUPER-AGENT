@@ -44,6 +44,20 @@ class BoundedReportLookupTests(unittest.TestCase):
         self.assertEqual(lookup("a" * 64, "100", "task-100"), expected)
         get_comments.assert_called_once_with(after_id=100)
 
+    def test_integer_source_id_is_normalized_for_runtime_callers(self):
+        expected = report_comment()
+        lookup, get_comments = load_lookup([expected])
+        self.assertEqual(lookup("a" * 64, 100, "task-100"), expected)
+        get_comments.assert_called_once_with(after_id=100)
+
+    def test_boolean_and_noncanonical_integer_source_ids_are_rejected(self):
+        lookup, get_comments = load_lookup([])
+        for source in (True, False, 0, -1, 1.5, "0", "0100", "١٠٠"):
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeError):
+                    lookup("a" * 64, source, "task-100")
+        get_comments.assert_not_called()
+
     def test_no_matching_report_returns_none(self):
         lookup, _ = load_lookup([{"id": 501, "body": "ordinary comment", "user": {"login": "other"}}])
         self.assertIsNone(lookup("a" * 64, "100", "task-100"))
