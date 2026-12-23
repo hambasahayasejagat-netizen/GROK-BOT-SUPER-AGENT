@@ -1,7 +1,7 @@
 """Behavioral tests for the isolated Bridge V3 comment pagination function.
 
-The function is compiled from its AST so this suite does not import or start the
-candidate monitor, read credentials, or perform network access.
+The functions are compiled from their AST so this suite does not import or start
+the candidate monitor, read credentials, or perform network access.
 """
 import ast
 import json
@@ -31,13 +31,18 @@ class FakeResponse:
         return None
 
 
-def load_get_comments():
+def source_function(name, namespace):
     tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
     node = next(
         item for item in tree.body
-        if isinstance(item, ast.FunctionDef) and item.name == "get_comments"
+        if isinstance(item, ast.FunctionDef) and item.name == name
     )
     module = ast.Module(body=[node], type_ignores=[])
+    exec(compile(module, str(SOURCE), "exec"), namespace)
+    return namespace[name]
+
+
+def load_get_comments():
     namespace = {
         "BASE": "https://api.github.com",
         "REPO": "owner/repo",
@@ -56,8 +61,8 @@ def load_get_comments():
         "urlsplit": urlsplit,
         "json": json,
     }
-    exec(compile(module, str(SOURCE), "exec"), namespace)
-    return namespace["get_comments"], namespace["requests"].get
+    function = source_function("get_comments", namespace)
+    return function, namespace["requests"].get
 
 
 def comments(ids):
@@ -110,6 +115,39 @@ class BridgeV3PaginationTests(unittest.TestCase):
             get_comments(after_id=150)
 
         self.assertEqual(request.call_count, 1)
+
+    def test_real_pagination_url_validator_rejects_unsafe_authorities(self):
+        validator = source_function(
+            "_is_trusted_pagination_url", {"urlsplit": urlsplit}
+        )
+        trusted = [
+            "https://api.github.com/repos/owner/repo/issues/112/comments?page=2",
+            "https://api.github.com:443/repos/owner/repo/issues/112/comments?page=2",
+        ]
+        rejected = [
+            "http://api.github.com/repos/owner/repo",
+            "https://api.github.com.evil.example/repos/owner/repo",
+            "https://evil.example@api.github.com.evil.example/",
+            "https://user:password@api.github.com/repos/owner/repo",
+            "https://api.github.com:444/repos/owner/repo",
+            "https://api.github.com/repos/owner/repo#fragment",
+            "https://api.github.com/" + "a" * 2049,
+            "not-a-url",
+        ]
+        for value in trusted:
+            with self.subTest(value=value):
+                self.assertTrue(validator(value))
+        for value in rejected:
+            with self.subTest(value=value):
+                self.assertFalse(validator(value))
+
+    def test_validator_rejects_non_string_and_malformed_port(self):
+        validator = source_function(
+            "_is_trusted_pagination_url", {"urlsplit": urlsplit}
+        )
+        self.assertFalse(validator(None))
+        self.assertFalse(validator(123))
+        self.assertFalse(validator("https://api.github.com:invalid/path"))
 
 
 if __name__ == "__main__":
