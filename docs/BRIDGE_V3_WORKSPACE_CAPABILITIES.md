@@ -38,3 +38,12 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - The Bridge V3 candidate is pinned to Issue #112 for commands and reports, so both processes cannot execute the same incoming command.
 - V3 delivery markers, cursor, task ledger, and process lock use V3-specific names.
 - Initial V3 testing is limited to health and read-only workspace operations. The V3 candidate rejects `apply_update`.
+
+
+## Bounded lock and quarantine delivery
+- Ledger sidecar locking uses non-blocking acquisition with a monotonic deadline (default 0.5 seconds), bounded retry sleeps, and a typed timeout. Timeout diagnostics include holder PID, recorded acquisition age and wait duration.
+- The lock sidecar retains the last holder metadata (PID, wall-clock acquisition time, host label and optional session label). A stale age is diagnostic only: the process never breaks a lock based on age or PID heuristics.
+- A rejected command that cannot be admitted to the main task ledger is first persisted idempotently in `bridge_v3_quarantine_spool.json` using a separate lock, bounded size, fsync and atomic replacement. The polling cursor may advance only after this local persistence succeeds.
+- GitHub quarantine reporting is a separate retry queue with exponential backoff. A network/reporting failure does not block subsequent commands; local spool corruption, capacity exhaustion or lock timeout still fails closed and prevents cursor advancement.
+- The main task ledger and quarantine spool each use same-directory temporary files, fsync and atomic replacement. They are not a cross-file transaction; startup reconciliation and stable spool IDs provide idempotence across crash windows.
+- Termux task execution is explicitly refused even when the legacy local opt-in variable is set. A fixed argv list is not an OS sandbox. Task execution must move to a separately isolated CI/container/VM runner before being enabled. Non-Termux local opt-in is not a substitute for a security boundary.
