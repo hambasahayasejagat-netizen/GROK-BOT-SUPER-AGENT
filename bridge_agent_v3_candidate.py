@@ -922,7 +922,13 @@ def _monitor_loop():
                     # A duplicate task ID or exhausted ledger must not pin
                     # the global cursor. Quarantine as NEEDS_REVIEW, never run
                     # the rejected command, then continue with the next comment.
-                    _report_unledgered_needs_review(cid, task_id, action, exc)
+                    if not _report_unledgered_needs_review(cid, task_id, action, exc):
+                        # Do not lose an unledgered command when its quarantine
+                        # report could not be confirmed. Keep the cursor before
+                        # this comment so the next poll retries the same item.
+                        raise RuntimeError(
+                            "Laporan karantina belum terkonfirmasi; cursor tidak dimajukan"
+                        )
                     last_id = cid
                     _save_cursor(STATE, last_id)
                     continue
