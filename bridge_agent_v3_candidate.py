@@ -850,6 +850,7 @@ def _monitor_loop():
     while True:
         try:
             reconcile_pending_reports(ledger_path)
+            reconcile_quarantine_spool()
 
             if STATE.exists() or STATE.is_symlink():
                 last_id = _read_cursor(STATE)
@@ -882,6 +883,7 @@ def _monitor_loop():
     while True:
         try:
             reconcile_pending_reports(ledger_path)
+            reconcile_quarantine_spool()
             comments = get_comments(after_id=last_id)
             if not isinstance(comments, list):
                 raise RuntimeError("Daftar komentar baru tidak valid")
@@ -1061,6 +1063,9 @@ def _monitor_loop():
         except bridge_task_ledger.LockTimeoutError as exc:
             log(f"Ledger lock timeout; monitor dihentikan secara fail-bounded: {exc}")
             raise
+        except bridge_v3_quarantine_spool.SpoolLockTimeout as exc:
+            log(f"Quarantine spool lock timeout; monitor dihentikan secara fail-bounded: {exc}")
+            raise
         except requests.RequestException as exc:
             log(f"Gangguan jaringan: {type(exc).__name__}")
         except Exception as exc:
@@ -1084,5 +1089,7 @@ if __name__ == "__main__":
         log("Bridge V3 candidate dihentikan dengan aman.")
     except bridge_task_ledger.LockTimeoutError as exc:
         log(f"Bridge V3 candidate dihentikan karena ledger lock timeout: {exc}")
+    except bridge_v3_quarantine_spool.SpoolLockTimeout as exc:
+        log(f"Bridge V3 candidate dihentikan karena quarantine spool lock timeout: {exc}")
 
 
