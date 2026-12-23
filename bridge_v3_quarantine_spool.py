@@ -22,6 +22,15 @@ MAX_ITEMS = 5000
 MAX_ATTEMPTS = 12
 
 
+def _finite_timestamp(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(float(value)) and value >= 0
+    except (OverflowError, ValueError):
+        return False
+
+
 class SpoolError(RuntimeError):
     pass
 
@@ -120,14 +129,9 @@ def _load(path: Path):
             or type(item.get("attempts")) is not int or item["attempts"] < 0
             or type(item.get("report_delivered")) is not bool
             or type(item.get("retry_exhausted", False)) is not bool
-            or type(item.get("created_at")) not in (int, float)
-            or not math.isfinite(item["created_at"])
-            or type(item.get("next_attempt_at")) not in (int, float)
-            or not math.isfinite(item["next_attempt_at"])
-            or ("delivered_at" in item and (
-                type(item["delivered_at"]) not in (int, float)
-                or not math.isfinite(item["delivered_at"])
-            ))
+            or not _finite_timestamp(item.get("created_at"))
+            or not _finite_timestamp(item.get("next_attempt_at"))
+            or ("delivered_at" in item and not _finite_timestamp(item["delivered_at"]))
         ):
             raise SpoolError("Record quarantine spool tidak valid")
         seen.add(spool_id)
