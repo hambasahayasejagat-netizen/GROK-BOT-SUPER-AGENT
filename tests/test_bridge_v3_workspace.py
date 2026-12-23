@@ -1,9 +1,10 @@
 import os
+import subprocess
 import time
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 import bridge_v3_workspace as workspace
@@ -325,12 +326,12 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     def test_kill_and_reap_never_uses_an_unbounded_wait(self):
         fake = SimpleNamespace(
             pid=1234,
-            wait=unittest.mock.Mock(side_effect=[
-                __import__("subprocess").TimeoutExpired("test", 1),
-                __import__("subprocess").TimeoutExpired("test", 0),
+            wait=Mock(side_effect=[
+                subprocess.TimeoutExpired("test", 1),
+                subprocess.TimeoutExpired("test", 0),
             ]),
-            kill=unittest.mock.Mock(),
-            poll=unittest.mock.Mock(return_value=None),
+            kill=Mock(),
+            poll=Mock(return_value=None),
         )
         with patch("bridge_v3_workspace.os.killpg") as killpg:
             result = workspace._kill_and_reap(fake)
@@ -350,11 +351,11 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         fake = SimpleNamespace(
             stdout=stdout, stderr=stderr, pid=1234,
             poll=lambda: next(poll_values, None),
-            wait=unittest.mock.Mock(side_effect=[
-                __import__("subprocess").TimeoutExpired("test", 1),
-                __import__("subprocess").TimeoutExpired("test", 0),
+            wait=Mock(side_effect=[
+                subprocess.TimeoutExpired("test", 1),
+                subprocess.TimeoutExpired("test", 0),
             ]),
-            returncode=None, kill=unittest.mock.Mock(),
+            returncode=None, kill=Mock(),
         )
         popen.return_value = fake
         with patch("bridge_v3_workspace.os.killpg"):
