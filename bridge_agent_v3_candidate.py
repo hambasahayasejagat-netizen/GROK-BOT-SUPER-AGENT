@@ -1075,5 +1075,7 @@ if __name__ == "__main__":
         monitor()
     except KeyboardInterrupt:
         log("Bridge V3 candidate dihentikan dengan aman.")
+    except bridge_task_ledger.LockTimeoutError as exc:
+        log(f"Bridge V3 candidate dihentikan karena ledger lock timeout: {exc}")
 
 
