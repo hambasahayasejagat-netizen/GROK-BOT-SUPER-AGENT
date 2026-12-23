@@ -803,11 +803,11 @@ def reconcile_quarantine_spool():
             existing = find_existing_report(marker, cid, task_id)
             if existing is None:
                 report(
-                    "GROK-REPORT: BRIDGE-V3\\n"
-                    f"ID: {task_id}\\nSTATUS: NEEDS_REVIEW\\n"
-                    f"ACTION: {item['action']}\\n"
-                    "DETAIL: Perintah ditolak dan tersimpan dalam karantina lokal.\\n"
-                    f"REASON: {item['reason']}\\nSPOOL_ID: {marker}",
+                    "GROK-REPORT: BRIDGE-V3\n"
+                    f"ID: {task_id}\nSTATUS: NEEDS_REVIEW\n"
+                    f"ACTION: {item['action']}\n"
+                    "DETAIL: Perintah ditolak dan tersimpan dalam karantina lokal.\n"
+                    f"REASON: {item['reason']}\nSPOOL_ID: {marker}",
                     marker, cid, task_id,
                 )
             bridge_v3_quarantine_spool.mark_delivered(spool_path, marker)
