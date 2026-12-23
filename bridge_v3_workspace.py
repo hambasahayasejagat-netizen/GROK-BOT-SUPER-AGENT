@@ -418,6 +418,9 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
             if not selector.get_map() and current_code is not None:
                 exit_code = current_code
                 break
+            if cleanup_attempted and drain_deadline is not None and now >= drain_deadline:
+                close_registered()
+                break
             if current_code is None and now >= deadline:
                 timed_out = True
                 exit_code = _kill_and_reap(process)
