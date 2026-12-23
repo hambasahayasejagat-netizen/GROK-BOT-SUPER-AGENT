@@ -1,0 +1,124 @@
+"""Bounded, secret-free local health snapshots for Bridge V3.
+
+This module performs no I/O at import time. Call write_snapshot explicitly from
+the monitor lifecycle. Snapshots are diagnostic hints, never authority to run tasks.
+"""
+import json
+import os
+import stat
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+MAX_SNAPSHOT_BYTES = 4096
+_ALLOWED_STATES = {"STARTING", "HEALTHY", "DEGRADED", "STOPPING", "STOPPED"}
+
+
+def _validate_snapshot(state, poll_ok, last_error, last_comment_id):
+    if state not in _ALLOWED_STATES:
+        raise ValueError("state tidak valid")
+    if poll_ok not in (True, False, None):
+        raise ValueError("poll_ok tidak valid")
+    if last_error is not None:
+        if not isinstance(last_error, str) or len(last_error) > 80:
+            raise ValueError("last_error tidak valid")
+        if not last_error.replace("_", "").isalnum():
+            raise ValueError("last_error harus berupa kode aman")
+    if last_comment_id is not None and (
+        type(last_comment_id) is not int or last_comment_id < 0
+    ):
+        raise ValueError("last_comment_id tidak valid")
+
+
+def write_snapshot(path, *, state, poll_ok, last_error=None,
+                   last_comment_id=None, now=None):
+    """Atomically write a small snapshot without credentials, URLs, or log text."""
+    _validate_snapshot(state, poll_ok, last_error, last_comment_id)
+    instant = time.time() if now is None else now
+    if isinstance(instant, bool) or not isinstance(instant, (int, float)) or instant < 0:
+        raise ValueError("timestamp tidak valid")
+    payload = {
+        "schema": 1,
+        "state": state,
+        "updated_at": datetime.fromtimestamp(instant, timezone.utc).isoformat(),
+        "updated_epoch": instant,
+        "poll_ok": poll_ok,
+        "last_error": last_error,
+        "last_comment_id": last_comment_id,
+    }
+    encoded = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    if len(encoded) > MAX_SNAPSHOT_BYTES:
+        raise ValueError("snapshot terlalu besar")
+    target = Path(path)
+    fd, temporary = tempfile.mkstemp(prefix=".bridge-health-", dir=str(target.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        directory_fd = os.open(target.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return payload
+
+
+def read_snapshot(path):
+    """Read only a regular, bounded, non-symlink snapshot; invalid data fails closed."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_SNAPSHOT_BYTES:
+            raise ValueError("snapshot bukan file biasa atau terlalu besar")
+        raw = os.read(fd, MAX_SNAPSHOT_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        raise ValueError("snapshot terlalu besar")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict) or data.get("schema") != 1:
+        raise ValueError("schema snapshot tidak valid")
+    _validate_snapshot(
+        data.get("state"), data.get("poll_ok"),
+        data.get("last_error"), data.get("last_comment_id")
+    )
+    if not isinstance(data.get("updated_at"), str):
+        raise ValueError("updated_at tidak valid")
+    if isinstance(data.get("updated_epoch"), bool) or not isinstance(
+        data.get("updated_epoch"), (int, float)
+    ):
+        raise ValueError("updated_epoch tidak valid")
+    return data
+
+
+def health_view(snapshot, *, now=None, stale_after=120):
+    """Classify a snapshot by age; no process-liveness claim is made."""
+    if not isinstance(stale_after, (int, float)) or stale_after <= 0:
+        raise ValueError("stale_after tidak valid")
+    current = time.time() if now is None else now
+    age = max(0.0, current - snapshot["updated_epoch"])
+    state = snapshot["state"]
+    if age > stale_after:
+        status = "STALE"
+    elif state in {"STOPPING", "STOPPED"}:
+        status = state
+    elif state == "HEALTHY" and snapshot["poll_ok"] is True:
+        status = "HEALTHY"
+    elif state == "STARTING":
+        status = "STARTING"
+    else:
+        status = "DEGRADED"
+    return {
+        "status": status,
+        "age_seconds": round(age, 3),
+        "last_error": snapshot["last_error"],
+        "last_comment_id": snapshot["last_comment_id"],
+    }
