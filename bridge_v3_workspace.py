@@ -27,6 +27,7 @@ ALLOW_TASK_EXECUTION_ENV = "BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION"
 SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
 SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.properties",
                    "keystore.properties", "credentials.json", "secrets.json"}
+SKIP_DIRS_CASEFOLD = {name.casefold() for name in SKIP_DIRS}
 
 
 def _is_sensitive(relative: str) -> bool:
@@ -177,7 +178,7 @@ def list_files(root: str | os.PathLike[str] | None, relative: str = ".") -> dict
         if directories_seen > MAX_LIST_DIRECTORIES:
             truncated = True
             break
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(current) / d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if d.casefold() not in SKIP_DIRS_CASEFOLD and not (Path(current) / d).is_symlink())
         for name in sorted(files):
             files_seen += 1
             if files_seen > MAX_LIST_FILES_VISITED:
