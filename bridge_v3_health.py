@@ -17,7 +17,7 @@ _ALLOWED_STATES = {"STARTING", "HEALTHY", "DEGRADED", "STOPPING", "STOPPED"}
 
 
 def _validate_snapshot(state, poll_ok, last_error, last_comment_id):
-    if state not in _ALLOWED_STATES:
+    if not isinstance(state, str) or state not in _ALLOWED_STATES:
         raise ValueError("state tidak valid")
     if poll_ok is not True and poll_ok is not False and poll_ok is not None:
         raise ValueError("poll_ok tidak valid")
