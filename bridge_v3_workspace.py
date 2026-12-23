@@ -24,9 +24,14 @@ MAX_SEARCH_BYTES = 2_000_000
 MAX_OUTPUT_BYTES = 32_000
 MAX_TIMEOUT_SECONDS = 300
 ALLOW_TASK_EXECUTION_ENV = "BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION"
-SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env"}
-SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.properties",
-                   "keystore.properties", "credentials.json", "secrets.json"}
+SKIP_DIRS = {".git", ".gradle", ".idea", ".venv", "__pycache__", "build", ".env",
+             ".ssh", ".aws", ".azure", ".gnupg", ".docker", "secrets", "credentials"}
+SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", ".netrc", ".git-credentials",
+                   "local.properties", "key.properties", "keystore.properties",
+                   "gradle.properties", "credentials.json", "secrets.json",
+                   "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+                   "service-account.json", "service_account.json",
+                   "google-credentials.json", "firebase-adminsdk.json"}
 SKIP_DIRS_CASEFOLD = {name.casefold() for name in SKIP_DIRS}
 
 
@@ -41,7 +46,11 @@ def _is_sensitive(relative: str) -> bool:
         sensitive_names = {item.casefold() for item in SENSITIVE_NAMES}
         if name in sensitive_names or name.startswith(".env."):
             return True
-        if name.endswith((".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")):
+        if name.endswith((
+            ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore",
+            ".crt", ".cer", ".der", ".asc", ".gpg", ".kdbx",
+            ".mobileprovision", ".provisionprofile",
+        )):
             return True
     return False
 TASKS = {
