@@ -806,6 +806,20 @@ def _report_unledgered_needs_review(cid, task_id, action, error):
         return False
 
 
+def _is_owner_command(comment):
+    """Recognize commands only from the configured owner; malformed authors are untrusted."""
+    if not isinstance(comment, dict):
+        return False
+    body = comment.get("body")
+    author_data = comment.get("user")
+    return (
+        isinstance(body, str)
+        and body.startswith("GROK-CMD:")
+        and isinstance(author_data, dict)
+        and author_data.get("login") == "hambasahayasejagat-netizen"
+    )
+
+
 def _monitor_loop():
     ledger_path = ROOT / "bridge_v3_task_ledger.json"
 
@@ -864,15 +878,7 @@ def _monitor_loop():
                 if not isinstance(body, str):
                     raise RuntimeError("Isi komentar tidak valid")
 
-                author_data = c.get("user")
-                if not isinstance(author_data, dict):
-                    raise RuntimeError("Data penulis komentar tidak valid")
-                author = author_data.get("login")
-
-                is_command = (
-                    body.startswith("GROK-CMD:")
-                    and author == "hambasahayasejagat-netizen"
-                )
+                is_command = _is_owner_command(c)
 
                 if not is_command:
                     last_id = cid
