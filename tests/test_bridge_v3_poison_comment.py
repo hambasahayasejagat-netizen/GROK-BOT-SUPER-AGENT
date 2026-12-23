@@ -93,6 +93,7 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.assertEqual(item["comment_id"], "123")
         self.assertEqual(item["task_id"], "task-123")
         self.assertEqual(item["status"], "NEEDS_REVIEW")
+        self.assertEqual(item["reason"], "Ledger penuh; perlu retensi terencana")
         self.assertFalse(item["report_delivered"])
         self.assertEqual(
             item["spool_id"],
