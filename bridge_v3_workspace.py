@@ -30,8 +30,13 @@ SENSITIVE_NAMES = {".env", ".npmrc", ".pypirc", "local.properties", "key.propert
 
 
 def _is_sensitive(relative: str) -> bool:
+    # Direct requests must not bypass the traversal exclusions. In particular,
+    # .git/config can contain remote URLs with embedded credentials.
+    blocked_dirs = {name.casefold() for name in SKIP_DIRS}
     for part in Path(relative).parts:
         name = part.casefold()
+        if name in blocked_dirs:
+            return True
         if name in SENSITIVE_NAMES or name.startswith(".env."):
             return True
         if name.endswith((".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")):
