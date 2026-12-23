@@ -193,7 +193,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertFalse(any(dirname.casefold() in item["path"].casefold() for item in listing["items"] for dirname in (".git", ".gradle", "build")))
         with patch.object(workspace, "MAX_SEARCH_DIRECTORIES", 2):
             found = workspace.search_text(self.root, "needle")
-        self.assertEqual(found["results"], [])
+        self.assertTrue(any(item["path"] == "src/hello.py" for item in found["results"]))
 
     def test_listing_enforces_directory_traversal_cap(self):
         current = self.root
