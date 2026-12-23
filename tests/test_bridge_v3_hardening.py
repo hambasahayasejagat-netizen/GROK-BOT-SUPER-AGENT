@@ -104,6 +104,18 @@ class QuarantineSpoolTests(unittest.TestCase):
             json.loads(path.read_text())
 
 
+class LocalTaskExecutionBoundaryTests(unittest.TestCase):
+    def test_legacy_optin_cannot_enable_local_task_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "TERMUX_VERSION": "",
+                "PREFIX": "/usr/local",
+                "BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1",
+            }, clear=False):
+                with self.assertRaisesRegex(workspace.WorkspaceError, "runner CI/container/VM"):
+                    workspace.run_task(directory, "python_tests", timeout=5)
+
+
 class QuarantineMonitorWiringTests(unittest.TestCase):
     def test_quarantine_retry_runs_during_bootstrap_and_each_poll(self):
         source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
