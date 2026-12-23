@@ -147,14 +147,12 @@ def read_snapshot(path):
 def health_view(snapshot, *, now=None, stale_after=120):
     """Classify a snapshot by age; no process-liveness claim is made."""
     if (
-        isinstance(stale_after, bool)
-        or not isinstance(stale_after, (int, float))
-        or not math.isfinite(stale_after)
+        not _finite_number(stale_after)
         or stale_after <= 0
     ):
         raise ValueError("stale_after tidak valid")
     current = time.time() if now is None else now
-    if isinstance(current, bool) or not isinstance(current, (int, float)) or not math.isfinite(current) or current < 0:
+    if not _finite_number(current) or current < 0:
         raise ValueError("now tidak valid")
     age = max(0.0, current - snapshot["updated_epoch"])
     state = snapshot["state"]
