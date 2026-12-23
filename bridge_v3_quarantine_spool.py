@@ -19,6 +19,7 @@ from pathlib import Path
 
 MAX_BYTES = 2_000_000
 MAX_ITEMS = 5000
+MAX_ATTEMPTS = 12
 
 
 class SpoolError(RuntimeError):
@@ -103,6 +104,7 @@ def _load(path: Path):
             or item.get("status") != "NEEDS_REVIEW"
             or type(item.get("attempts")) is not int or item["attempts"] < 0
             or type(item.get("report_delivered")) is not bool
+            or type(item.get("retry_exhausted", False)) is not bool
             or type(item.get("created_at")) not in (int, float)
             or not math.isfinite(item["created_at"])
             or type(item.get("next_attempt_at")) not in (int, float)
@@ -163,7 +165,7 @@ def enqueue(path, comment_id, task_id, action, reason):
             "spool_id": spool_id, "comment_id": str(comment_id),
             "task_id": task_id, "action": action, "reason": reason,
             "status": "NEEDS_REVIEW", "created_at": time.time(),
-            "attempts": 0, "next_attempt_at": 0.0, "report_delivered": False,
+            "attempts": 0, "next_attempt_at": 0.0, "report_delivered": False, "retry_exhausted": False,
         }
         items.append(item)
         _save(path, items)
@@ -175,7 +177,7 @@ def list_due(path, now=None, limit=100):
     with _lock(path):
         items = _load(path)
         current = time.time() if now is None else now
-        return [item.copy() for item in items if not item.get("report_delivered") and item.get("next_attempt_at", 0) <= current][:limit]
+        return [item.copy() for item in items if not item.get("report_delivered") and not item.get("retry_exhausted") and item.get("next_attempt_at", 0) <= current][:limit]
 
 
 def mark_delivered(path, spool_id):
@@ -197,7 +199,8 @@ def mark_failed(path, spool_id):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
-                item["attempts"] = min(1000000, int(item.get("attempts", 0)) + 1)
+                item["attempts"] = min(MAX_ATTEMPTS, int(item.get("attempts", 0)) + 1)
+                item["retry_exhausted"] = item["attempts"] >= MAX_ATTEMPTS
                 delay = min(3600, 5 * (2 ** min(item["attempts"] - 1, 10)))
                 item["next_attempt_at"] = time.time() + delay
                 _save(path, items)
