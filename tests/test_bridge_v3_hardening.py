@@ -102,6 +102,28 @@ class QuarantineSpoolTests(unittest.TestCase):
             self.assertEqual(item["attempts"], spool.MAX_ATTEMPTS)
             self.assertEqual(spool.list_due(path, now=time.time() + 100000), [])
 
+    def test_due_query_rejects_invalid_time_and_limit_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            spool.enqueue(path, 127, "task-query-bounds", "invalid", "ValueError")
+            for invalid_now in (True, float("nan"), float("inf"), -1, 10 ** 1000):
+                with self.subTest(now=type(invalid_now).__name__):
+                    with self.assertRaises(ValueError):
+                        spool.list_due(path, now=invalid_now)
+            for invalid_limit in (True, False, 0, -1, 1.5, "1", spool.MAX_ITEMS + 1):
+                with self.subTest(limit=repr(invalid_limit)):
+                    with self.assertRaises(ValueError):
+                        spool.list_due(path, limit=invalid_limit)
+
+    def test_spool_lock_timeout_is_bounded_and_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            for invalid_timeout in (True, 0, -1, float("nan"), float("inf"), 31):
+                with self.subTest(timeout=repr(invalid_timeout)):
+                    with self.assertRaises(ValueError):
+                        with spool._lock(path, timeout_sec=invalid_timeout):
+                            pass
+
     def test_failed_atomic_replace_preserves_previous_valid_spool(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
