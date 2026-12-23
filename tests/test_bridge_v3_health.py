@@ -63,6 +63,14 @@ class BridgeV3HealthTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bridge_v3_health.read_snapshot(self.path)
 
+    def test_non_finite_and_invalid_write_timestamps_are_rejected(self):
+        for instant in (float("nan"), float("inf"), -1, True):
+            with self.subTest(instant=instant):
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.write_snapshot(
+                        self.path, state="HEALTHY", poll_ok=True, now=instant
+                    )
+
     def test_poll_ok_requires_a_real_boolean(self):
         with self.assertRaises(ValueError):
             bridge_v3_health.write_snapshot(
