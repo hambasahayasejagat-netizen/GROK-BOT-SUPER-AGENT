@@ -607,7 +607,6 @@ def classify_result(action, result):
         if len(results) != 1:
             return "NEEDS_REVIEW"
         try:
-            import json
             data = json.loads(results[0][7:])
         except (ValueError, TypeError):
             return "NEEDS_REVIEW"
