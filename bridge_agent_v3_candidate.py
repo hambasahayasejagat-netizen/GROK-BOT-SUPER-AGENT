@@ -730,6 +730,53 @@ def _monitor_instance_lock(path):
         os.close(fd)
 
 
+
+def _is_quarantinable_ledger_admission_error(exc):
+    """Recognize expected per-comment ledger conflicts/capacity failures."""
+    return (
+        isinstance(exc, ValueError)
+        and str(exc) in {
+            "ID tugas sudah terikat ke komentar GitHub lain",
+            "ID komentar sudah terikat ke tugas lain",
+            "Ledger penuh; perlu retensi terencana",
+            "Ukuran ledger melewati batas",
+        }
+    )
+
+
+def _report_unledgered_needs_review(cid, task_id, action, error):
+    """Best-effort, idempotent quarantine report when ledger admission is impossible.
+
+    This degraded path must never classify the command as successful or hold
+    the polling cursor hostage. The stable marker allows a later retry to
+    discover a report that GitHub accepted before a connection failure.
+    """
+    marker = hashlib.sha256(
+        f"bridge-v3-quarantine:{cid}:{task_id}".encode("utf-8")
+    ).hexdigest()
+    result = (
+        "GROK-REPORT: BRIDGE-V3\\n"
+        f"ID: {task_id}\\n"
+        "STATUS: NEEDS_REVIEW\\n"
+        f"ACTION: {action}\\n"
+        "DETAIL: Ledger menolak pencatatan tugas; perintah tidak dijalankan.\\n"
+        f"REASON: {type(error).__name__}"
+    )
+    try:
+        existing = find_existing_report(marker, str(cid), task_id)
+        if existing is None:
+            report(result, marker, str(cid), task_id)
+        return True
+    except Exception as exc:
+        # The cursor is still allowed to advance: a single poison comment
+        # must not prevent later commands from being examined.
+        log(
+            f"Komentar {cid} dikarantina tanpa ledger; "
+            f"laporan belum terkonfirmasi ({type(exc).__name__})."
+        )
+        return False
+
+
 def _monitor_loop():
     ledger_path = ROOT / "bridge_v3_task_ledger.json"
 
@@ -836,9 +883,21 @@ def _monitor_loop():
                 except Exception:
                     payload = None
 
-                started = bridge_task_ledger.begin(
-                    ledger_path, cid, task_id, action
-                )
+                try:
+                    started = bridge_task_ledger.begin(
+                        ledger_path, cid, task_id, action
+                    )
+                except ValueError as exc:
+                    if not _is_quarantinable_ledger_admission_error(exc):
+                        raise
+                    # A duplicate task ID or exhausted ledger must not pin
+                    # the global cursor. Quarantine as NEEDS_REVIEW, never run
+                    # the rejected command, then continue with the next comment.
+                    _report_unledgered_needs_review(cid, task_id, action, exc)
+                    last_id = cid
+                    _save_cursor(STATE, last_id)
+                    continue
+
                 record = started["record"]
 
                 # Eksekusi hanya untuk record baru yang masih RUNNING.
