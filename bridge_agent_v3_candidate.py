@@ -755,11 +755,11 @@ def _report_unledgered_needs_review(cid, task_id, action, error):
         f"bridge-v3-quarantine:{cid}:{task_id}".encode("utf-8")
     ).hexdigest()
     result = (
-        "GROK-REPORT: BRIDGE-V3\\n"
-        f"ID: {task_id}\\n"
-        "STATUS: NEEDS_REVIEW\\n"
-        f"ACTION: {action}\\n"
-        "DETAIL: Ledger menolak pencatatan tugas; perintah tidak dijalankan.\\n"
+        "GROK-REPORT: BRIDGE-V3\n"
+        f"ID: {task_id}\n"
+        "STATUS: NEEDS_REVIEW\n"
+        f"ACTION: {action}\n"
+        "DETAIL: Ledger menolak pencatatan tugas; perintah tidak dijalankan.\n"
         f"REASON: {type(error).__name__}"
     )
     try:
