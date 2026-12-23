@@ -126,6 +126,8 @@ class BridgeV3PaginationTests(unittest.TestCase):
         ]
         rejected = [
             "http://api.github.com/repos/owner/repo",
+            "https://api.github.com/users/octocat",
+            "https://api.github.com/repos/owner/repo/issues/113/comments?page=2",
             "https://api.github.com.evil.example/repos/owner/repo",
             "https://evil.example@api.github.com.evil.example/",
             "https://user:password@api.github.com/repos/owner/repo",
