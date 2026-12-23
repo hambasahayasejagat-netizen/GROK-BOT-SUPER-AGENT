@@ -62,6 +62,25 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.file_hash(self.root, "signing.jks")
 
+    def test_excluded_directories_are_blocked_even_when_requested_directly(self):
+        git_dir = self.root / ".git"
+        git_dir.mkdir()
+        (git_dir / "config").write_text(
+            "[remote \"origin\"]\\nurl = https://user:token@example.invalid/repo.git\\n",
+            encoding="utf-8",
+        )
+        gradle_dir = self.root / ".gradle"
+        gradle_dir.mkdir()
+        (gradle_dir / "credentials.bin").write_bytes(b"private")
+        for path in (".git", ".git/config", ".gradle", ".gradle/credentials.bin"):
+            with self.subTest(path=path):
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.list_files(self.root, path) if path in {".git", ".gradle"} else workspace.read_file(self.root, path)
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.file_hash(self.root, path)
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.search_text(self.root, "token", path)
+
     def test_task_execution_is_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(workspace.WorkspaceError):
