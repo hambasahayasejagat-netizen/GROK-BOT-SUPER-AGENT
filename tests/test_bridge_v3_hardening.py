@@ -114,6 +114,16 @@ class QuarantineSpoolTests(unittest.TestCase):
             json.loads(path.read_text())
 
 
+    def test_oversized_integer_timestamps_are_rejected_as_spool_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            item = spool.enqueue(path, 126, "task-large-time", "invalid", "ValueError")
+            item["created_at"] = 10 ** 1000
+            path.write_text(json.dumps([item]), encoding="utf-8")
+            with self.assertRaises(spool.SpoolError):
+                spool.list_due(path)
+
+
 class LocalTaskExecutionBoundaryTests(unittest.TestCase):
     def test_legacy_optin_cannot_enable_local_task_execution(self):
         with tempfile.TemporaryDirectory() as directory:
