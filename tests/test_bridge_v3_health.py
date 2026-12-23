@@ -24,6 +24,20 @@ class BridgeV3HealthTests(unittest.TestCase):
         self.assertEqual(data["last_comment_id"], 123)
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
+
+    def test_health_view_rejects_oversized_integer_time_arguments(self):
+        snapshot = {
+            "updated_epoch": 1000,
+            "state": "HEALTHY",
+            "poll_ok": True,
+            "last_error": None,
+            "last_comment_id": 1,
+        }
+        with self.assertRaises(ValueError):
+            bridge_v3_health.health_view(snapshot, stale_after=10 ** 1000)
+        with self.assertRaises(ValueError):
+            bridge_v3_health.health_view(snapshot, now=10 ** 1000)
+
     def test_stale_snapshot_is_not_reported_healthy(self):
         data = {
             "schema": 1, "state": "HEALTHY",
