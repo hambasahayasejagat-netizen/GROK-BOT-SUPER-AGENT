@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import signal
 import stat
 import subprocess
 import threading
@@ -15,6 +16,7 @@ from typing import Any
 
 MAX_READ_BYTES = 256_000
 MAX_SEARCH_FILES = 2_000
+MAX_SEARCH_DIRECTORIES = 2_000
 MAX_LIST_ITEMS = 100
 MAX_LIST_DIRECTORIES = 2_000
 MAX_LIST_FILES_VISITED = 10_000
@@ -237,8 +239,13 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
     scanned = 0
     files_seen = 0
     truncated = False
+    directories_seen = 0
     needle = query.casefold()
     for current, dirs, files in os.walk(folder, followlinks=False):
+        directories_seen += 1
+        if directories_seen > MAX_SEARCH_DIRECTORIES:
+            truncated = True
+            break
         dirs[:] = sorted(
             d for d in dirs
             if d not in SKIP_DIRS and not (Path(current) / d).is_symlink()
@@ -326,7 +333,7 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
     process = subprocess.Popen(
         list(command), cwd=base, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        env=safe_env, shell=False, close_fds=True,
+        env=safe_env, shell=False, close_fds=True, start_new_session=True,
     )
     # Drain both pipes concurrently while retaining only a bounded tail per stream.
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
@@ -352,10 +359,14 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
         exit_code = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        process.kill()
-        process.wait()
         exit_code = None
     finally:
+        # Kill leftover descendants so inherited pipe handles cannot block reader joins.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
         for reader in readers:
             reader.join()
         if process.stdout:
