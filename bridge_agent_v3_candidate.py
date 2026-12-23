@@ -623,34 +623,49 @@ def classify_result(action, result):
 
 
 def find_existing_report(delivery_marker, source_id, task_id):
-    try:
-        after_id = int(source_id)
-    except (TypeError, ValueError) as exc:
-        raise RuntimeError("ID sumber laporan tidak valid") from exc
+    if (
+        not isinstance(source_id, str) or not source_id.isascii()
+        or not source_id.isdecimal() or source_id.startswith("0")
+        or len(source_id) > 20
+        or not isinstance(task_id, str) or not task_id or len(task_id) > 100
+        or not isinstance(delivery_marker, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", delivery_marker)
+    ):
+        raise RuntimeError("Identitas pencarian laporan tidak valid")
+    after_id = int(source_id)
     comments = get_comments(after_id=after_id)
-    if not isinstance(comments, list):
-        raise RuntimeError("Hasil pencarian komentar tidak valid")
+    if not isinstance(comments, list) or len(comments) > 1000:
+        raise RuntimeError("Hasil pencarian komentar melewati batas")
 
     marker_line = f"GROK-DELIVERY-ID: {delivery_marker}"
     source_line = f"SOURCE_COMMENT_ID: {source_id}"
     task_line = f"TASK_ID: {task_id}"
     matches = []
+    seen_ids = set()
 
     for comment in comments:
-        if not isinstance(comment, dict):
-            raise RuntimeError("Data komentar tidak valid")
+        if (
+            not isinstance(comment, dict)
+            or type(comment.get("id")) is not int
+            or comment["id"] <= after_id
+            or comment["id"] in seen_ids
+        ):
+            raise RuntimeError("Data komentar pencarian tidak valid atau duplikat")
+        seen_ids.add(comment["id"])
         body = comment.get("body")
-        if not isinstance(body, str):
-            raise RuntimeError("Isi komentar tidak valid")
+        if not isinstance(body, str) or len(body.encode("utf-8")) > 65_536:
+            raise RuntimeError("Isi komentar pencarian tidak valid atau terlalu besar")
         lines = body.splitlines()
-        if marker_line in lines:
+        marker_count = lines.count(marker_line)
+        if marker_count:
             author = comment.get("user")
             if (
-                not isinstance(author, dict)
+                marker_count != 1
+                or not isinstance(author, dict)
                 or author.get("login") != "hambasahayasejagat-netizen"
             ):
-                raise RuntimeError("Delivery marker berasal dari akun yang tidak tepercaya")
-            if source_line not in lines or task_line not in lines:
+                raise RuntimeError("Delivery marker ganda atau berasal dari akun yang tidak tepercaya")
+            if lines.count(source_line) != 1 or lines.count(task_line) != 1:
                 raise RuntimeError("Konflik identitas delivery marker")
             matches.append(comment)
 
