@@ -93,8 +93,22 @@ def read_snapshot(path):
         os.close(fd)
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError("snapshot terlalu besar")
-    data = json.loads(raw.decode("utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != 1:
+    def reject_duplicate_keys(pairs):
+        parsed = {}
+        for key, value in pairs:
+            if key in parsed:
+                raise ValueError("kunci JSON snapshot duplikat")
+            parsed[key] = value
+        return parsed
+
+    def reject_nonfinite(value):
+        raise ValueError("angka non-finite dalam snapshot")
+
+    data = json.loads(
+        raw.decode("utf-8"), object_pairs_hook=reject_duplicate_keys,
+        parse_constant=reject_nonfinite,
+    )
+    if not isinstance(data, dict) or type(data.get("schema")) is not int or data.get("schema") != 1:
         raise ValueError("schema snapshot tidak valid")
     _validate_snapshot(
         data.get("state"), data.get("poll_ok"),
