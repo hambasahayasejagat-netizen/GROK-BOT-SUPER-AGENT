@@ -37,6 +37,30 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
             for node in ast.walk(self.tree)
         ))
 
+    def test_report_body_preserves_markers_and_explicitly_bounds_utf8(self):
+        helper = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_bounded_report_body"
+        )
+        source = ast.get_source_segment(self.source, helper)
+        self.assertIn("len(body.encode(\"utf-8\")) <= 60000", source)
+        self.assertIn("REPORT TRUNCATED", source)
+        self.assertIn("errors=\"ignore\"", source)
+        self.assertIn("GROK-DELIVERY-ID:", source)
+        self.assertIn("SOURCE_COMMENT_ID:", source)
+        self.assertIn("TASK_ID:", source)
+
+    def test_report_posts_exact_bounded_body_without_silent_slice(self):
+        report = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "report"
+        )
+        source = ast.get_source_segment(self.source, report)
+        self.assertIn("_bounded_report_body(message", source)
+        self.assertIn('json={"body": body}', source)
+        self.assertIn("expected_body = body", source)
+        self.assertNotIn("body[:60000]", source)
+
     def test_report_validates_created_comment_before_returning(self):
         report = next(
             node for node in self.tree.body
