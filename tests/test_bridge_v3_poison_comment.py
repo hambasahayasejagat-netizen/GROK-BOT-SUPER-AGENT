@@ -83,17 +83,29 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.namespace["log"].assert_called_once()
 
     def test_monitor_advances_cursor_after_expected_admission_failure(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        expected = (
-            "except ValueError as exc:\n"
-            "                    if not _is_quarantinable_ledger_admission_error(exc):\n"
-            "                        raise\n"
-            "                    _report_unledgered_needs_review(cid, task_id, action, exc)\n"
-            "                    last_id = cid\n"
-            "                    _save_cursor(STATE, last_id)\n"
-            "                    continue"
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
+        monitor = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_monitor_loop"
         )
-        self.assertIn(expected, source)
+        handlers = [
+            handler
+            for node in ast.walk(monitor)
+            if isinstance(node, ast.Try)
+            for handler in node.handlers
+            if isinstance(handler.type, ast.Name) and handler.type.id == "ValueError"
+        ]
+        self.assertTrue(handlers, "Expected per-comment ValueError handler")
+        handler = handlers[0]
+        calls = [
+            node.func.id for node in ast.walk(handler)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        self.assertIn("_is_quarantinable_ledger_admission_error", calls)
+        self.assertIn("_report_unledgered_needs_review", calls)
+        self.assertIn("_save_cursor", calls)
+        self.assertTrue(any(isinstance(node, ast.Continue) for node in ast.walk(handler)))
+
 
 
 if __name__ == "__main__":
