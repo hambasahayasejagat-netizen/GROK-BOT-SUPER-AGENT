@@ -323,8 +323,13 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
             data = _regular_bytes_beneath(base, name, min(256_000, MAX_SEARCH_BYTES - scanned))
             scanned += len(data)
             content = data.decode("utf-8")
-        except (WorkspaceError, UnicodeDecodeError, OSError):
+        except UnicodeDecodeError:
+            # Binary/non-text files are outside the text-search domain.
             continue
+        except (WorkspaceError, OSError) as exc:
+            raise WorkspaceError(
+                "File workspace berubah atau tidak dapat dibaca saat pencarian"
+            ) from exc
         for line_no, line in enumerate(content.splitlines(), 1):
             if needle in line.casefold():
                 results.append({"path": name, "line": line_no, "text": line[:300]})
