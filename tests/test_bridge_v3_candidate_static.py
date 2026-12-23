@@ -116,5 +116,45 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
         self.assertNotIn("bridge-v2:", self.source)
 
 
+    def test_main_poll_report_ids_are_normalized_to_strings(self):
+        monitor = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_monitor_loop"
+        )
+        calls = [
+            node for node in ast.walk(monitor)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        lookup_calls = [
+            node for node in calls if node.func.id == "find_existing_report"
+        ]
+        self.assertEqual(len(lookup_calls), 1)
+        self.assertEqual(
+            ast.dump(lookup_calls[0].args[1]),
+            ast.dump(ast.Call(
+                func=ast.Name(id="str", ctx=ast.Load()),
+                args=[ast.Name(id="cid", ctx=ast.Load())],
+                keywords=[],
+            )),
+        )
+
+        report_calls = [
+            node for node in calls
+            if node.func.id == "report"
+            and len(node.args) >= 3
+            and isinstance(node.args[1], ast.Name)
+            and node.args[1].id == "delivery_marker"
+        ]
+        self.assertEqual(len(report_calls), 1)
+        self.assertEqual(
+            ast.dump(report_calls[0].args[2]),
+            ast.dump(ast.Call(
+                func=ast.Name(id="str", ctx=ast.Load()),
+                args=[ast.Name(id="cid", ctx=ast.Load())],
+                keywords=[],
+            )),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
