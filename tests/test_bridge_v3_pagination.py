@@ -21,12 +21,6 @@ class FakeResponse:
         self.payload = json.dumps(comments).encode("utf-8")
         self.links = links or {}
 
-
-class FakeRawResponse(FakeResponse):
-    def __init__(self, payload, links=None):
-        self.payload = payload
-        self.links = links or {}
-
     def raise_for_status(self):
         return None
 
@@ -35,6 +29,12 @@ class FakeRawResponse(FakeResponse):
 
     def close(self):
         return None
+
+
+class FakeRawResponse(FakeResponse):
+    def __init__(self, payload, links=None):
+        self.payload = payload
+        self.links = links or {}
 
 
 def source_function(name, namespace):
