@@ -172,7 +172,7 @@ def enqueue(path, comment_id, task_id, action, reason):
 
 def list_due(path, now=None, limit=100):
     path = Path(path)
-    with _locked(path):
+    with _lock(path):
         items = _load(path)
         current = time.time() if now is None else now
         return [item.copy() for item in items if not item.get("report_delivered") and item.get("next_attempt_at", 0) <= current][:limit]
@@ -180,7 +180,7 @@ def list_due(path, now=None, limit=100):
 
 def mark_delivered(path, spool_id):
     path = Path(path)
-    with _locked(path):
+    with _lock(path):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
@@ -193,7 +193,7 @@ def mark_delivered(path, spool_id):
 
 def mark_failed(path, spool_id):
     path = Path(path)
-    with _locked(path):
+    with _lock(path):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
