@@ -298,6 +298,10 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
+        self.assertIn("core.fsmonitor=false", args[0])
+        self.assertIn("core.hooksPath=/dev/null", args[0])
+        self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
+        self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
         killpg.assert_called_once_with(4321, workspace.signal.SIGKILL)
