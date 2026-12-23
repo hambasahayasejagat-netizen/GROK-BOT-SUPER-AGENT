@@ -10,7 +10,8 @@ import os
 import signal
 import stat
 import subprocess
-import threading
+import selectors
+import time
 from pathlib import Path
 from typing import Any
 
@@ -334,7 +335,7 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
 
 def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
                           env: dict[str, str]) -> dict[str, Any]:
-    """Run a fixed argv while retaining only a bounded tail from each output pipe."""
+    """Run fixed argv with bounded output and bounded pipe-drain cleanup."""
     process = subprocess.Popen(
         command, cwd=cwd, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -342,44 +343,98 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
     )
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
     totals = {"stdout": 0, "stderr": 0}
-
-    def drain(name: str, stream) -> None:
-        buffer = buffers[name]
-        while True:
-            chunk = stream.read(65536)
-            if not chunk:
-                break
-            totals[name] += len(chunk)
-            buffer.extend(chunk)
-            excess = len(buffer) - MAX_OUTPUT_BYTES
-            if excess > 0:
-                del buffer[:excess]
-
-    readers = [
-        threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
-        threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
-    ]
-    for reader in readers:
-        reader.start()
+    selector = selectors.DefaultSelector()
+    streams = {"stdout": process.stdout, "stderr": process.stderr}
     timed_out = False
+    exit_code = None
+    drain_deadline = None
+
+    def retain(name: str, chunk: bytes) -> None:
+        buffer = buffers[name]
+        totals[name] += len(chunk)
+        buffer.extend(chunk)
+        excess = len(buffer) - MAX_OUTPUT_BYTES
+        if excess > 0:
+            del buffer[:excess]
+
+    def close_registered() -> None:
+        for key in list(selector.get_map().values()):
+            try:
+                selector.unregister(key.fileobj)
+            except (KeyError, ValueError):
+                pass
+            try:
+                key.fileobj.close()
+            except OSError:
+                pass
+
     try:
-        exit_code = process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        exit_code = None
+        for name, stream in streams.items():
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, name)
+
+        deadline = time.monotonic() + timeout
+        while selector.get_map():
+            now = time.monotonic()
+            current_code = process.poll()
+            if current_code is None and now >= deadline:
+                timed_out = True
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    exit_code = process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    exit_code = process.wait()
+                drain_deadline = time.monotonic() + 0.25
+            elif current_code is not None:
+                exit_code = current_code
+                if drain_deadline is None:
+                    # A descendant may have escaped the process group while
+                    # retaining a pipe. Never wait for its EOF indefinitely.
+                    drain_deadline = now + 0.25
+
+            if drain_deadline is not None and now >= drain_deadline:
+                close_registered()
+                break
+
+            if drain_deadline is None:
+                wait_for = min(0.1, max(0.0, deadline - now))
+            else:
+                wait_for = min(0.1, max(0.0, drain_deadline - now))
+
+            for key, _ in selector.select(wait_for):
+                try:
+                    chunk = os.read(key.fd, 65536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    key.fileobj.close()
+                else:
+                    retain(key.data, chunk)
+
+        if exit_code is None:
+            exit_code = process.poll()
     finally:
-        # Also terminate descendants that inherited either output pipe.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait()
-        for reader in readers:
-            reader.join()
-        if process.stdout:
-            process.stdout.close()
-        if process.stderr:
-            process.stderr.close()
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        close_registered()
+        selector.close()
+        for stream in streams.values():
+            if stream and not stream.closed:
+                stream.close()
+
     return {
         "exit_code": exit_code,
         "timed_out": timed_out,
