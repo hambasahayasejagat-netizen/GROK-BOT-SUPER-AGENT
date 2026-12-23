@@ -15,15 +15,15 @@ The current official Termux `python-pillow` build recipe pins Pillow 13.0.0, whi
 
 ## Termux build prerequisites
 
-Pillow's official Android/Termux build instructions list Python, the NDK sysroot, Clang, Make, and libjpeg-turbo. This application also accepts WebP images, so libwebp is included. zlib is needed for PNG support.
-
-On a Termux installation where these packages are not already present, the documented prerequisite command is:
+Pillow's official Android/Termux instructions document this minimum build prerequisite set:
 
 ```bash
-pkg install -y python ndk-sysroot clang make libjpeg-turbo libwebp zlib
+pkg install -y python ndk-sysroot clang make libjpeg-turbo
 ```
 
-Do not run this command as part of an unattended bridge task: it installs packages and requires the device owner's approval.
+The documentation says its Android build was tested in Termux on ChromeOS/x86; it does not claim a tested ARM64 phone build. The official Termux `python-pillow` recipe separately lists runtime libraries including `libwebp` and `zlib`, as well as freetype, libavif, libimagequant, libraqm, libtiff, libxcb, littlecms, and openjpeg. Those are package dependencies for the Termux-maintained binary recipe, not a verified minimal list for this source build. The application needs JPEG, PNG, and WebP support; verify the resulting Pillow feature set before calling it compatible.
+
+Do not run the prerequisite command as part of an unattended bridge task: it installs packages and requires the device owner's approval.
 
 ## Build the pinned source
 
