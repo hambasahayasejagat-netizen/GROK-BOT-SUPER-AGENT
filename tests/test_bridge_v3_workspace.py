@@ -151,7 +151,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
         fake = SimpleNamespace(
             stdout=_pipe_stream(b"ok")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
+            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
         )
         popen.return_value = fake
         result = workspace.run_task(self.root, "python_tests", timeout=30)
@@ -159,7 +159,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
-        killpg.assert_called_once_with(1234, workspace.signal.SIGKILL)
+        killpg.assert_not_called()
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(kwargs["cwd"], self.root)
 
@@ -304,7 +304,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         stderr, _ = _pipe_stream(payload)
         fake = SimpleNamespace(
             stdout=stdout, stderr=stderr,
-            pid=4321, wait=lambda timeout=None: 0,
+            pid=4321, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0,
         )
         popen.return_value = fake
         with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
@@ -320,7 +320,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
-        killpg.assert_called_once_with(4321, workspace.signal.SIGKILL)
+        killpg.assert_not_called()
 
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_process_exit_does_not_wait_forever_for_inherited_pipe(self, popen):
