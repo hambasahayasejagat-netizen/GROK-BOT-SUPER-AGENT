@@ -5,6 +5,7 @@ The spool is a bounded JSON document replaced atomically under its own lock.
 """
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -26,6 +27,7 @@ class SpoolLockTimeout(TimeoutError):
     pass
 
 
+@contextlib.contextmanager
 def _lock(path: Path, timeout_sec: float = 0.5):
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
@@ -52,17 +54,6 @@ def _lock(path: Path, timeout_sec: float = 0.5):
         os.close(fd)
 
 
-class _locked:
-    def __init__(self, path):
-        self.path = Path(path)
-    def __enter__(self):
-        self.gen = _lock(self.path)
-        return next(self.gen)
-    def __exit__(self, typ, value, tb):
-        try:
-            next(self.gen)
-        except StopIteration:
-            return False
 
 
 def _load(path: Path):
@@ -132,7 +123,7 @@ def enqueue(path, comment_id, task_id, action, reason):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     spool_id = hashlib.sha256(f"bridge-v3-quarantine:{comment_id}:{task_id}".encode()).hexdigest()
-    with _locked(path):
+    with _lock(path):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
