@@ -32,22 +32,76 @@ def _comment_key(comment_id):
     return key
 
 
+class LockTimeoutError(TimeoutError):
+    """Ledger lock was not acquired before its monotonic deadline."""
+
+
+def _lock_owner(fd):
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+        raw = os.read(fd, 2048)
+        owner = json.loads(raw.decode("utf-8")) if raw else {}
+        return owner if isinstance(owner, dict) else {}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+
+
 @contextlib.contextmanager
-def _locked(path):
+def _locked(path, timeout_sec=0.5, stale_sec=30.0):
+    """Acquire the sidecar lock with a bounded, signal-interruptible wait."""
+    if type(timeout_sec) not in (int, float) or not 0 < timeout_sec <= 30:
+        raise ValueError("Timeout lock ledger tidak valid")
+    if type(stale_sec) not in (int, float) or stale_sec <= 0:
+        raise ValueError("Ambang stale lock tidak valid")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
-    flags = os.O_CREAT | os.O_RDWR
-    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(lock_path, flags, 0o600)
+    acquired = False
+    started = time.monotonic()
+    deadline = started + float(timeout_sec)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("File kunci ledger bukan file biasa")
         os.fchmod(fd, 0o600)
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except BlockingIOError:
+                now = time.monotonic()
+                owner = _lock_owner(fd)
+                acquired_at = owner.get("acquired_at")
+                age_sec = max(0.0, time.time() - acquired_at) if type(acquired_at) in (int, float) else None
+                wait_ms = (now - started) * 1000.0
+                if now >= deadline:
+                    raise LockTimeoutError(
+                        "Ledger lock timeout "
+                        f"holder_pid={owner.get('pid', 'unknown')} "
+                        f"age_sec={age_sec if age_sec is not None else 'unknown'} "
+                        f"wait_ms={wait_ms:.1f}"
+                    )
+                if age_sec is not None and age_sec >= stale_sec:
+                    # Stale is telemetry only. Never break another process's lock.
+                    pass
+                time.sleep(min(0.1, max(0.0, deadline - now)))
+        owner = {
+            "pid": os.getpid(),
+            "acquired_at": time.time(),
+            "host": os.environ.get("HOSTNAME") or getattr(os, "uname", lambda: type("U", (), {"nodename":"unknown"})())().nodename,
+            "session": os.environ.get("BRIDGE_SESSION_ID", "unknown"),
+        }
+        encoded = json.dumps(owner, separators=(",", ":")).encode("utf-8")
+        os.ftruncate(fd, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, encoded)
+        os.fsync(fd)
         yield
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        if acquired:
+            fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
 
 
