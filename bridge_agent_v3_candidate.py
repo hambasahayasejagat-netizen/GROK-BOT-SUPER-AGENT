@@ -660,53 +660,67 @@ def find_existing_report(delivery_marker, source_id, task_id):
 
 
 def reconcile_pending_reports(ledger_path):
-    """Recover final pending reports independently of the polling cursor."""
+    """Recover each final pending report independently; retain failed items for retry."""
     pending = bridge_task_ledger.list_pending(ledger_path)
 
     if not isinstance(pending, list):
         raise RuntimeError("Daftar laporan tertunda tidak valid")
 
-    for rec in pending:
-        if not isinstance(rec, dict):
-            raise RuntimeError("Record laporan tertunda tidak valid")
+    for index, rec in enumerate(pending):
+        try:
+            if not isinstance(rec, dict):
+                raise RuntimeError("Record laporan tertunda tidak valid")
 
-        cid = rec.get("comment_id")
-        task_id = rec.get("task_id")
-        result = rec.get("result")
+            cid = rec.get("comment_id")
+            task_id = rec.get("task_id")
+            result = rec.get("result")
 
-        if (
-            not isinstance(cid, str) or not cid.isdigit()
-            or not isinstance(task_id, str) or not task_id
-            or not isinstance(result, str)
-            or rec.get("status") not in (
-                "SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"
+            if (
+                not isinstance(cid, str) or not cid.isascii()
+                or not cid.isdecimal() or cid.startswith("0")
+                or len(cid) > 20
+                or not isinstance(task_id, str) or not task_id
+                or len(task_id) > 100
+                or not isinstance(result, str)
+                or rec.get("status") not in (
+                    "SUCCEEDED", "REJECTED", "FAILED", "NEEDS_REVIEW"
+                )
+                or rec.get("report_status") != "PENDING"
+            ):
+                raise RuntimeError("Isi record laporan tertunda tidak valid")
+
+            marker = hashlib.sha256(
+                f"bridge-v3:{cid}:{task_id}".encode("utf-8")
+            ).hexdigest()
+
+            existing = find_existing_report(marker, cid, task_id)
+
+            if existing is None:
+                report(
+                    "GROK-REPORT: BRIDGE-V3\n" + result,
+                    marker, cid, task_id
+                )
+
+            bridge_task_ledger.mark_reported(
+                ledger_path, int(cid), task_id
             )
-            or rec.get("report_status") != "PENDING"
-        ):
-            raise RuntimeError("Isi record laporan tertunda tidak valid")
 
-        marker = hashlib.sha256(
-            f"bridge-v3:{cid}:{task_id}".encode("utf-8")
-        ).hexdigest()
+            confirmed = bridge_task_ledger.get(ledger_path, int(cid))
+            if (
+                not isinstance(confirmed, dict)
+                or confirmed.get("report_status") != "SENT"
+            ):
+                raise RuntimeError("Status laporan belum terkonfirmasi")
 
-        existing = find_existing_report(marker, cid, task_id)
-
-        if existing is None:
-            report(
-                "GROK-REPORT: BRIDGE-V3\n" + result,
-                marker, cid, task_id
+        except Exception as exc:
+            # Keep the ledger item PENDING. A bad or temporarily unavailable
+            # report must not prevent later pending items or new comments
+            # from being processed; the next reconciliation retries it.
+            log(
+                f"Rekonsiliasi laporan tertunda indeks {index} gagal; "
+                f"tetap PENDING untuk dicoba ulang ({type(exc).__name__})."
             )
-
-        bridge_task_ledger.mark_reported(
-            ledger_path, int(cid), task_id
-        )
-
-        confirmed = bridge_task_ledger.get(ledger_path, int(cid))
-        if (
-            not isinstance(confirmed, dict)
-            or confirmed.get("report_status") != "SENT"
-        ):
-            raise RuntimeError("Status laporan belum terkonfirmasi")
+            continue
 
 
 
