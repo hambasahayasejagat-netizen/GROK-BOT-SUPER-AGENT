@@ -625,10 +625,15 @@ def classify_result(action, result):
 
 
 def find_existing_report(delivery_marker, source_id, task_id):
+    # Callers use the GitHub API's integer comment IDs; persisted records use
+    # canonical decimal strings. Normalize both forms without accepting bools.
+    if type(source_id) is int:
+        if source_id <= 0 or len(str(source_id)) > 20:
+            raise RuntimeError("Identitas pencarian laporan tidak valid")
+        source_id = str(source_id)
     if (
         not isinstance(source_id, str) or not source_id.isascii()
-        or not source_id.isdecimal() or source_id.startswith("0")
-        or len(source_id) > 20
+        or not re.fullmatch(r"[1-9][0-9]{0,19}", source_id)
         or not isinstance(task_id, str) or not task_id or len(task_id) > 100
         or not isinstance(delivery_marker, str)
         or not re.fullmatch(r"[0-9a-f]{64}", delivery_marker)
