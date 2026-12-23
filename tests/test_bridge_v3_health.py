@@ -64,7 +64,7 @@ class BridgeV3HealthTests(unittest.TestCase):
                     bridge_v3_health.read_snapshot(self.path)
 
     def test_non_finite_and_invalid_write_timestamps_are_rejected(self):
-        for instant in (float("nan"), float("inf"), -1, True, 1e308):
+        for instant in (float("nan"), float("inf"), -1, True, 1e308, 10 ** 1000):
             with self.subTest(instant=instant):
                 with self.assertRaises(ValueError):
                     bridge_v3_health.write_snapshot(
@@ -130,6 +130,37 @@ class BridgeV3HealthTests(unittest.TestCase):
                 self.path.write_text(json.dumps(candidate), encoding="utf-8")
                 with self.assertRaises(ValueError):
                     bridge_v3_health.read_snapshot(self.path)
+
+
+    def test_updated_at_must_match_epoch_and_use_canonical_utc_format(self):
+        valid = {
+            "schema": 1, "state": "HEALTHY",
+            "updated_at": "1970-01-01T00:16:40+00:00",
+            "updated_epoch": 1000, "poll_ok": True,
+            "last_error": None, "last_comment_id": 1,
+        }
+        invalid_values = (
+            "invalid",
+            "1970-01-01T00:16:40Z",
+            "1970-01-01T01:16:40+01:00",
+            "1970-01-01T00:16:41+00:00",
+        )
+        for updated_at in invalid_values:
+            with self.subTest(updated_at=updated_at):
+                candidate = dict(valid, updated_at=updated_at)
+                self.path.write_text(json.dumps(candidate), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.read_snapshot(self.path)
+
+    def test_oversized_integer_snapshot_epoch_is_rejected(self):
+        self.path.write_text(json.dumps({
+            "schema": 1, "state": "HEALTHY",
+            "updated_at": "1970-01-01T00:16:40+00:00",
+            "updated_epoch": 10 ** 1000, "poll_ok": True,
+            "last_error": None, "last_comment_id": 1,
+        }), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            bridge_v3_health.read_snapshot(self.path)
 
     def test_invalid_schema_rejected(self):
         self.path.write_text(json.dumps({"schema": 99}))
