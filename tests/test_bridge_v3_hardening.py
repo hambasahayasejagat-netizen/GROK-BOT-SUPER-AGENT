@@ -55,6 +55,15 @@ class BoundedLedgerLockTests(unittest.TestCase):
                     holder.terminate()
                     holder.join(1)
 
+    def test_ledger_lock_timeout_rejects_oversized_integer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            for invalid in (True, 0, -1, float("nan"), float("inf"), 31, 10 ** 10000):
+                with self.subTest(value=type(invalid).__name__):
+                    with self.assertRaises(ValueError):
+                        with ledger._locked(path, timeout_sec=invalid):
+                            pass
+
     def test_stale_threshold_rejects_nonfinite_and_boolean_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
@@ -154,7 +163,7 @@ class QuarantineSpoolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
             for invalid_timeout in (True, 0, -1, float("nan"), float("inf"), 31, 10**10000):
-                with self.subTest(timeout=repr(invalid_timeout)):
+                with self.subTest(timeout=type(invalid_timeout).__name__):
                     with self.assertRaises(ValueError):
                         with spool._lock(path, timeout_sec=invalid_timeout):
                             pass
