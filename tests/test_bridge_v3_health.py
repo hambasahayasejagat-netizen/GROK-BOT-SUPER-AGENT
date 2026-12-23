@@ -113,6 +113,24 @@ class BridgeV3HealthTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bridge_v3_health.read_snapshot(self.path)
 
+    def test_unknown_or_missing_snapshot_fields_are_rejected(self):
+        valid = {
+            "schema": 1, "state": "HEALTHY",
+            "updated_at": "1970-01-01T00:16:40+00:00",
+            "updated_epoch": 1000, "poll_ok": True,
+            "last_error": None, "last_comment_id": 1,
+        }
+        for mutation in ("unknown", "missing"):
+            with self.subTest(mutation=mutation):
+                candidate = dict(valid)
+                if mutation == "unknown":
+                    candidate["unexpected"] = "must-not-be-ignored"
+                else:
+                    candidate.pop("last_comment_id")
+                self.path.write_text(json.dumps(candidate), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.read_snapshot(self.path)
+
     def test_invalid_schema_rejected(self):
         self.path.write_text(json.dumps({"schema": 99}))
         with self.assertRaises(ValueError):
