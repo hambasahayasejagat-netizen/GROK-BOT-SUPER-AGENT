@@ -205,8 +205,10 @@ def _iter_workspace_files(base: Path, relative: str):
                         continue
                     try:
                         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                    except OSError:
-                        continue
+                    except OSError as exc:
+                        raise WorkspaceError(
+                            "Entri workspace berubah atau tidak dapat diperiksa"
+                        ) from exc
                     relative_path = (prefix / name).as_posix()
                     if stat.S_ISDIR(info.st_mode):
                         if directories_discovered >= MAX_LIST_DIRECTORIES:
@@ -216,8 +218,10 @@ def _iter_workspace_files(base: Path, relative: str):
                             pending.append(current_parts + (name,))
                     elif stat.S_ISREG(info.st_mode):
                         yield relative_path, info
-        except OSError:
-            continue
+        except OSError as exc:
+            raise WorkspaceError(
+                "Direktori workspace berubah atau tidak dapat dibaca"
+            ) from exc
         finally:
             os.close(fd)
     if truncated:
