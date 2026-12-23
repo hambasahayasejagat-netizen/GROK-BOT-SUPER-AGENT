@@ -41,7 +41,13 @@ class SpoolLockTimeout(TimeoutError):
 
 @contextlib.contextmanager
 def _lock(path: Path, timeout_sec: float = 0.5):
-    if type(timeout_sec) not in (int, float) or not math.isfinite(timeout_sec) or not 0 < timeout_sec <= 30:
+    if type(timeout_sec) not in (int, float):
+        raise ValueError("Timeout quarantine lock tidak valid")
+    try:
+        valid_timeout = math.isfinite(float(timeout_sec)) and 0 < timeout_sec <= 30
+    except (OverflowError, ValueError):
+        valid_timeout = False
+    if not valid_timeout:
         raise ValueError("Timeout quarantine lock tidak valid")
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
