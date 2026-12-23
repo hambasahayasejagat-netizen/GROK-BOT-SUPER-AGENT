@@ -302,6 +302,7 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
         env=env, shell=False, close_fds=True, start_new_session=True,
     )
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    totals = {"stdout": 0, "stderr": 0}
 
     def drain(name: str, stream) -> None:
         buffer = buffers[name]
@@ -309,6 +310,7 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
             chunk = stream.read(65536)
             if not chunk:
                 break
+            totals[name] += len(chunk)
             buffer.extend(chunk)
             excess = len(buffer) - MAX_OUTPUT_BYTES
             if excess > 0:
@@ -344,6 +346,8 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
         "timed_out": timed_out,
         "stdout": bytes(buffers["stdout"]).decode("utf-8", "replace"),
         "stderr": bytes(buffers["stderr"]).decode("utf-8", "replace"),
+        "stdout_truncated": totals["stdout"] > MAX_OUTPUT_BYTES,
+        "stderr_truncated": totals["stderr"] > MAX_OUTPUT_BYTES,
     }
 
 
