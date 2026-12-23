@@ -84,6 +84,18 @@ class BridgeV3HealthTests(unittest.TestCase):
         with self.assertRaises(OSError):
             bridge_v3_health.read_snapshot(self.path)
 
+    def test_unhashable_state_values_are_rejected_as_value_errors(self):
+        for state in ([], {}, ["HEALTHY"]):
+            with self.subTest(state=state):
+                self.path.write_text(json.dumps({
+                    "schema": 1, "state": state,
+                    "updated_at": "1970-01-01T00:16:40+00:00",
+                    "updated_epoch": 1000, "poll_ok": True,
+                    "last_error": None, "last_comment_id": 1,
+                }))
+                with self.assertRaises(ValueError):
+                    bridge_v3_health.read_snapshot(self.path)
+
     def test_invalid_schema_rejected(self):
         self.path.write_text(json.dumps({"schema": 99}))
         with self.assertRaises(ValueError):
