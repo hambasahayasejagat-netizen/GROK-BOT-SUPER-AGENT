@@ -431,14 +431,8 @@ def handle(payload, ledger_context=None):
             result = bridge_v3_workspace.git_status(ROOT)
         except (bridge_v3_workspace.WorkspaceError, OSError, subprocess.SubprocessError) as exc:
             return f"ID: {task_id}\nPROJECT_STATUS: ERROR: {type(exc).__name__}: {exc}"
-        return (
-            f"ID: {task_id}\nEXIT: {result['exit_code']}\n"
-            f"TIMED_OUT: {result['timed_out']}\n"
-            f"STDOUT_TRUNCATED: {result['stdout_truncated']}\n"
-            f"STDERR_TRUNCATED: {result['stderr_truncated']}\n"
-            f"PROCESS_REAPED: {result['process_reaped']}\n"
-            f"{result['stdout']}\n{result['stderr']}"
-        )
+        encoded_result = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        return f"ID: {task_id}\nPROJECT_STATUS_JSON: {encoded_result}"
 
     if action == "read_file":
         name = payload.get("filename")
@@ -585,19 +579,25 @@ def classify_result(action, result):
         return "NEEDS_REVIEW"
 
     if action == "project_status":
-        # Validate fixed header positions; stdout/stderr are untrusted payload.
-        if len(lines) < 6 or not lines[1].startswith("EXIT: "):
+        payloads = [
+            line for line in lines
+            if line.startswith("PROJECT_STATUS_JSON: ")
+        ]
+        if len(payloads) != 1 or len(lines) != 2:
             return "NEEDS_REVIEW"
         try:
-            code = int(lines[1][6:].strip())
-        except ValueError:
+            value = json.loads(payloads[0][len("PROJECT_STATUS_JSON: "):])
+        except (ValueError, TypeError):
+            return "NEEDS_REVIEW"
+        if not isinstance(value, dict):
             return "NEEDS_REVIEW"
         return (
             "SUCCEEDED"
             if (
-                code == 0
-                and lines[2] == "TIMED_OUT: False"
-                and lines[5] == "PROCESS_REAPED: True"
+                type(value.get("exit_code")) is int
+                and value["exit_code"] == 0
+                and value.get("timed_out") is False
+                and value.get("process_reaped") is True
             )
             else "NEEDS_REVIEW"
         )
