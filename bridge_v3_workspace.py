@@ -410,9 +410,14 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
             selector.register(stream, selectors.EVENT_READ, name)
 
         deadline = time.monotonic() + timeout
-        while selector.get_map():
+        while True:
             now = time.monotonic()
             current_code = process.poll()
+            # A child may close both output streams while continuing useful
+            # work. Pipe EOF must not be mistaken for process completion.
+            if not selector.get_map() and current_code is not None:
+                exit_code = current_code
+                break
             if current_code is None and now >= deadline:
                 timed_out = True
                 exit_code = _kill_and_reap(process)
@@ -434,7 +439,13 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
             else:
                 wait_for = min(0.1, max(0.0, drain_deadline - now))
 
-            for key, _ in selector.select(wait_for):
+            if selector.get_map():
+                ready = selector.select(wait_for)
+            else:
+                time.sleep(wait_for)
+                ready = []
+
+            for key, _ in ready:
                 try:
                     chunk = os.read(key.fd, 65536)
                 except BlockingIOError:
