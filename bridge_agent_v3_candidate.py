@@ -230,7 +230,11 @@ def get_comments(after_id=None):
                 raise RuntimeError("URL pagination GitHub tidak tepercaya")
         total_bytes += page_size
         try:
-            page = json.loads(b"".join(page_chunks).decode("utf-8"))
+            page = json.loads(
+                b"".join(page_chunks).decode("utf-8"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_json_constant,
+            )
         except (UnicodeDecodeError, ValueError) as exc:
             raise RuntimeError("JSON respons komentar GitHub tidak valid") from exc
         if not isinstance(page, list):
