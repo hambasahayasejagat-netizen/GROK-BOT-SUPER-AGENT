@@ -1,0 +1,68 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+import bridge_v3_health
+
+
+class BridgeV3HealthTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "health.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_round_trip_and_private_mode(self):
+        bridge_v3_health.write_snapshot(
+            self.path, state="HEALTHY", poll_ok=True,
+            last_comment_id=123, now=1000
+        )
+        data = bridge_v3_health.read_snapshot(self.path)
+        self.assertEqual(data["last_comment_id"], 123)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+    def test_stale_snapshot_is_not_reported_healthy(self):
+        data = {
+            "schema": 1, "state": "HEALTHY",
+            "updated_at": "1970-01-01T00:16:40+00:00",
+            "updated_epoch": 1000, "poll_ok": True,
+            "last_error": None, "last_comment_id": 1,
+        }
+        self.assertEqual(
+            bridge_v3_health.health_view(data, now=1201)["status"], "STALE"
+        )
+
+    def test_failed_poll_is_degraded(self):
+        data = bridge_v3_health.write_snapshot(
+            self.path, state="DEGRADED", poll_ok=False,
+            last_error="NETWORK_TIMEOUT", now=1000
+        )
+        self.assertEqual(
+            bridge_v3_health.health_view(data, now=1010)["status"], "DEGRADED"
+        )
+
+    def test_secrets_and_freeform_error_text_rejected(self):
+        with self.assertRaises(ValueError):
+            bridge_v3_health.write_snapshot(
+                self.path, state="DEGRADED", poll_ok=False,
+                last_error="token=secret", now=1000
+            )
+
+    def test_symlink_rejected(self):
+        real = Path(self.tmp.name) / "real"
+        real.write_text("{}")
+        self.path.symlink_to(real)
+        with self.assertRaises(OSError):
+            bridge_v3_health.read_snapshot(self.path)
+
+    def test_invalid_schema_rejected(self):
+        self.path.write_text(json.dumps({"schema": 99}))
+        with self.assertRaises(ValueError):
+            bridge_v3_health.read_snapshot(self.path)
+
+
+if __name__ == "__main__":
+    unittest.main()
