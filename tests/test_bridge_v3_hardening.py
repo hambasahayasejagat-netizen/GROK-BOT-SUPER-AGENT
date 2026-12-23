@@ -66,6 +66,16 @@ class BoundedLedgerLockTests(unittest.TestCase):
 
 
 class QuarantineSpoolTests(unittest.TestCase):
+    def test_duplicate_json_keys_and_nonfinite_values_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            path.write_text('[{"comment_id":"1","comment_id":"2"}]', encoding="utf-8")
+            with self.assertRaises(spool.SpoolError):
+                spool.list_due(path)
+            path.write_text('[NaN]', encoding="utf-8")
+            with self.assertRaises(spool.SpoolError):
+                spool.list_due(path)
+
     def test_quarantine_is_durable_idempotent_and_retryable(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
