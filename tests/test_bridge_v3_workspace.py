@@ -429,6 +429,27 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 0)
         self.assertFalse(result["timed_out"])
 
+    @patch("bridge_v3_workspace.os.killpg")
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_process_is_not_killed_when_it_closes_pipes_before_exit(self, popen, killpg):
+        stdout, _ = _pipe_stream()
+        stderr, _ = _pipe_stream()
+        poll_values = iter([None, None, 0, 0])
+        fake = SimpleNamespace(
+            stdout=stdout, stderr=stderr, pid=1234,
+            poll=lambda: next(poll_values, 0),
+            wait=Mock(return_value=0), returncode=0, kill=Mock(),
+        )
+        popen.return_value = fake
+        result = workspace._run_bounded_process(
+            ["fixed-test-command"], self.root, 2, {"PATH": os.environ.get("PATH", "")}
+        )
+        self.assertEqual(result["exit_code"], 0)
+        self.assertTrue(result["process_reaped"])
+        self.assertFalse(result["timed_out"])
+        killpg.assert_not_called()
+        fake.kill.assert_not_called()
+
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.handle_workspace({"operation": "shell", "command": "id"}, self.root)
