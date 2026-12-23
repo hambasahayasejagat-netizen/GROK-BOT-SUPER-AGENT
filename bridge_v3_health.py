@@ -44,10 +44,14 @@ def write_snapshot(path, *, state, poll_ok, last_error=None,
         or instant < 0
     ):
         raise ValueError("timestamp tidak valid")
+    try:
+        updated_at = datetime.fromtimestamp(instant, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ValueError("timestamp di luar rentang") from exc
     payload = {
         "schema": 1,
         "state": state,
-        "updated_at": datetime.fromtimestamp(instant, timezone.utc).isoformat(),
+        "updated_at": updated_at,
         "updated_epoch": instant,
         "poll_ok": poll_ok,
         "last_error": last_error,
