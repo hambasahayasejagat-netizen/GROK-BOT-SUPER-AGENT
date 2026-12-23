@@ -16,6 +16,7 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         wanted = {
             "_is_quarantinable_ledger_admission_error",
             "_report_unledgered_needs_review",
+            "_is_owner_command",
         }
         functions = [
             node for node in tree.body
@@ -39,6 +40,26 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.namespace["find_existing_report"] = Mock(return_value=None)
         self.namespace["report"] = Mock()
         self.namespace["log"] = Mock()
+
+
+    def test_missing_or_malformed_author_is_never_a_command(self):
+        is_command = self.namespace["_is_owner_command"]
+        self.assertFalse(is_command({"body": "GROK-CMD:{}", "user": None}))
+        self.assertFalse(is_command({"body": "GROK-CMD:{}", "user": "deleted"}))
+        self.assertFalse(is_command({"body": "GROK-CMD:{}", "user": {}}))
+        self.assertFalse(is_command({"body": "ordinary comment", "user": None}))
+        self.assertFalse(is_command(None))
+
+    def test_only_trusted_owner_comment_is_a_command(self):
+        is_command = self.namespace["_is_owner_command"]
+        self.assertTrue(is_command({
+            "body": "GROK-CMD:{}",
+            "user": {"login": "hambasahayasejagat-netizen"},
+        }))
+        self.assertFalse(is_command({
+            "body": "GROK-CMD:{}",
+            "user": {"login": "another-user"},
+        }))
 
     def test_only_expected_admission_conflicts_are_quarantined(self):
         classify = self.namespace["_is_quarantinable_ledger_admission_error"]
