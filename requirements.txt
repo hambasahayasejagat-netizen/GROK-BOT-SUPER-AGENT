@@ -1,4 +1,5 @@
 Flask>=3.0,<4.0
 requests>=2.31,<3.0
 python-dotenv>=1.0,<2.0
-Pillow>=13.0.0,<14.0
+# Security fix is pinned to the exact upstream commit containing PR #10641.
+Pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08
