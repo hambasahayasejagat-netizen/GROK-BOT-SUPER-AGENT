@@ -73,6 +73,38 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         listed = [item["path"] for item in workspace.list_files(self.root)["items"]]
         self.assertFalse(any(name.casefold() in {".env", ".npmrc", "credentials.json", "signing.pem"} for name in listed))
 
+    def test_common_credential_files_and_key_material_are_blocked(self):
+        filenames = (
+            ".netrc", ".git-credentials", "gradle.properties",
+            "id_rsa", "id_ed25519", "service-account.json",
+            "google-credentials.json", "signing.CRT", "certificate.DER",
+            "backup.KDBX", "profile.mobileprovision",
+        )
+        for filename in filenames:
+            with self.subTest(filename=filename):
+                (self.root / filename).write_text("secret", encoding="utf-8")
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.read_file(self.root, filename)
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.file_hash(self.root, filename)
+        listed = [item["path"] for item in workspace.list_files(self.root)["items"]]
+        self.assertFalse(any(name in listed for name in filenames))
+
+    def test_common_credential_directories_are_not_traversed(self):
+        for dirname in (".SSH", ".AWS", ".DOCKER", ".GNUPG", "Credentials", "Secrets"):
+            folder = self.root / dirname
+            folder.mkdir()
+            (folder / "token.txt").write_text("secret", encoding="utf-8")
+        listing = workspace.list_files(self.root)
+        self.assertFalse(any(
+            any(part.casefold() in workspace.SKIP_DIRS_CASEFOLD for part in Path(item["path"]).parts)
+            for item in listing["items"]
+        ))
+        for dirname in (".SSH", ".AWS", ".DOCKER", ".GNUPG", "Credentials", "Secrets"):
+            with self.subTest(dirname=dirname):
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.read_file(self.root, f"{dirname}/token.txt")
+
     def test_excluded_directories_are_blocked_even_when_requested_directly(self):
         git_dir = self.root / ".git"
         git_dir.mkdir()
