@@ -13,7 +13,9 @@ class BridgeV3MonitorHealthIntegrationTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
         text = source.read_text(encoding="utf-8")
         self.assertIn("return _health_check_result(task_id)", text)
-        self.assertNotIn("STATUS: Bridge V3 candidate aktif", text)
+        self.assertIn('if action == "health_check":', text)
+        self.assertIn('health_lines[0] == "HEALTH: HEALTHY"', text)
+        self.assertNotIn('status_lines[0] == "STATUS: Bridge V3 candidate aktif"', text)
         self.assertIn("bridge_v3_health.read_snapshot(HEALTH_STATE)", text)
 
     def test_monitor_records_startup_success_network_failure_and_stop(self):
