@@ -1,5 +1,5 @@
 import os
-import io
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +7,16 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 import bridge_v3_workspace as workspace
+
+
+def _pipe_stream(data=b"", *, keep_writer=False):
+    read_fd, write_fd = os.pipe()
+    if data:
+        os.write(write_fd, data)
+    if not keep_writer:
+        os.close(write_fd)
+        write_fd = None
+    return os.fdopen(read_fd, "rb", buffering=0), write_fd
 
 
 class BridgeV3WorkspaceTests(unittest.TestCase):
@@ -140,7 +150,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
         fake = SimpleNamespace(
-            stdout=io.BytesIO(b"ok"), stderr=io.BytesIO(b""),
+            stdout=_pipe_stream(b"ok")[0], stderr=_pipe_stream(b"")[0],
             pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
         )
         popen.return_value = fake
@@ -157,15 +167,18 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_task_output_is_bounded_during_streaming(self, popen, killpg):
-        payload = b"x" * (workspace.MAX_OUTPUT_BYTES * 4)
+        payload = b"x" * 64
+        stdout, _ = _pipe_stream(payload)
+        stderr, _ = _pipe_stream(payload)
         fake = SimpleNamespace(
-            stdout=io.BytesIO(payload), stderr=io.BytesIO(payload),
+            stdout=stdout, stderr=stderr,
             pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
         )
         popen.return_value = fake
-        result = workspace.run_task(self.root, "python_tests", timeout=30)
-        self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
-        self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
+        with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
+            result = workspace.run_task(self.root, "python_tests", timeout=30)
+        self.assertEqual(len(result["stdout"].encode()), 16)
+        self.assertEqual(len(result["stderr"].encode()), 16)
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
 
@@ -174,7 +187,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_task_output_reports_when_not_truncated(self, popen, killpg):
         fake = SimpleNamespace(
-            stdout=io.BytesIO(b"short output"), stderr=io.BytesIO(b""),
+            stdout=_pipe_stream(b"short output")[0], stderr=_pipe_stream(b"")[0],
             pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
         )
         popen.return_value = fake
@@ -286,14 +299,17 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_git_status_output_is_bounded_during_streaming(self, popen, killpg):
-        payload = b"x" * (workspace.MAX_OUTPUT_BYTES * 4)
+        payload = b"x" * 64
+        stdout, _ = _pipe_stream(payload)
+        stderr, _ = _pipe_stream(payload)
         fake = SimpleNamespace(
-            stdout=io.BytesIO(payload), stderr=io.BytesIO(payload),
+            stdout=stdout, stderr=stderr,
             pid=4321, wait=lambda timeout=None: 0,
         )
         popen.return_value = fake
-        result = workspace.git_status(self.root)
-        self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
+        with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
+            result = workspace.git_status(self.root)
+        self.assertEqual(len(result["stdout"].encode()), 16)
         self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
@@ -305,6 +321,27 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
         killpg.assert_called_once_with(4321, workspace.signal.SIGKILL)
+
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_process_exit_does_not_wait_forever_for_inherited_pipe(self, popen):
+        stdout, writer_fd = _pipe_stream(keep_writer=True)
+        stderr, _ = _pipe_stream()
+        fake = SimpleNamespace(
+            stdout=stdout, stderr=stderr, pid=1234,
+            poll=lambda: 0, wait=lambda timeout=None: 0,
+            returncode=0, kill=lambda: None,
+        )
+        popen.return_value = fake
+        started = time.monotonic()
+        try:
+            result = workspace._run_bounded_process(
+                ["fixed-test-command"], self.root, 5, {"PATH": os.environ.get("PATH", "")}
+            )
+        finally:
+            os.close(writer_fd)
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.assertEqual(result["exit_code"], 0)
+        self.assertFalse(result["timed_out"])
 
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
