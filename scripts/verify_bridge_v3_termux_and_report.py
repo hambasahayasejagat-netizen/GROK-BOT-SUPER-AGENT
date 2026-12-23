@@ -60,6 +60,15 @@ def get_token(root):
                 if token:
                     return token
 
+    # Reuse the user's existing GitHub CLI authentication without printing it.
+    try:
+        result = run(["gh", "auth", "token"], cwd=root, timeout=10)
+        token = result.stdout.strip() if result.returncode == 0 else ""
+        if token:
+            return token
+    except Exception:
+        pass
+
     raise RuntimeError("GITHUB_TOKEN_NOT_FOUND")
 
 
