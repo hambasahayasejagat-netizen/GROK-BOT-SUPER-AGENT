@@ -1012,6 +1012,10 @@ def _monitor_loop():
                             bridge_task_ledger.complete(
                                 ledger_path, cid, task_id, status, result
                             )
+                        except bridge_task_ledger.LockTimeoutError:
+                            # A bounded ledger lock timeout is a monitor-level
+                            # stop condition. Never downgrade it to NEEDS_REVIEW.
+                            raise
                         except Exception as exc:
                             result = (
                                 f"ID: {task_id}\n"
