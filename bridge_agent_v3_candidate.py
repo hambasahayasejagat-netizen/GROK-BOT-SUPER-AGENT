@@ -585,23 +585,19 @@ def classify_result(action, result):
         return "NEEDS_REVIEW"
 
     if action == "project_status":
-        # Only the fixed protocol header is trusted; stdout/stderr are untrusted.
-        header = lines[:6]
-        exits = [line for line in header if line.startswith("EXIT: ")]
-        timeouts = [line for line in header if line.startswith("TIMED_OUT: ")]
-        reaped = [line for line in header if line.startswith("PROCESS_REAPED: ")]
-        if len(exits) != 1 or len(timeouts) != 1 or len(reaped) != 1:
+        # Validate fixed header positions; stdout/stderr are untrusted payload.
+        if len(lines) < 6 or not lines[1].startswith("EXIT: "):
             return "NEEDS_REVIEW"
         try:
-            code = int(exits[0][6:].strip())
+            code = int(lines[1][6:].strip())
         except ValueError:
             return "NEEDS_REVIEW"
         return (
             "SUCCEEDED"
             if (
                 code == 0
-                and timeouts[0] == "TIMED_OUT: False"
-                and reaped[0] == "PROCESS_REAPED: True"
+                and lines[2] == "TIMED_OUT: False"
+                and lines[5] == "PROCESS_REAPED: True"
             )
             else "NEEDS_REVIEW"
         )
