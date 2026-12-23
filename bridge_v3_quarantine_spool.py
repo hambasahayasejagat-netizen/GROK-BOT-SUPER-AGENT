@@ -132,6 +132,7 @@ def _load(path: Path):
             or type(item.get("report_delivered")) is not bool
             or type(item.get("retry_exhausted", False)) is not bool
             or item.get("retry_exhausted", False) != (item.get("attempts") == MAX_ATTEMPTS)
+            or (item.get("report_delivered") and item.get("retry_exhausted", False))
             or not _finite_timestamp(item.get("created_at"))
             or not _finite_timestamp(item.get("next_attempt_at"))
             or ("delivered_at" in item and not _finite_timestamp(item["delivered_at"]))
@@ -213,6 +214,10 @@ def mark_delivered(path, spool_id):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
+                if item.get("retry_exhausted"):
+                    raise SpoolError("Laporan quarantine sudah mencapai batas retry")
+                if item.get("report_delivered"):
+                    return item.copy()
                 item["report_delivered"] = True
                 item["delivered_at"] = time.time()
                 _save(path, items)
@@ -226,7 +231,9 @@ def mark_failed(path, spool_id):
         items = _load(path)
         for item in items:
             if item.get("spool_id") == spool_id:
-                item["attempts"] = min(MAX_ATTEMPTS, int(item.get("attempts", 0)) + 1)
+                if item.get("report_delivered"):
+                    raise SpoolError("Laporan quarantine sudah terkirim")
+                item["attempts"] = min(MAX_ATTEMPTS, item["attempts"] + 1)
                 item["retry_exhausted"] = item["attempts"] >= MAX_ATTEMPTS
                 delay = min(3600, 5 * (2 ** min(item["attempts"] - 1, 10)))
                 item["next_attempt_at"] = time.time() + delay
