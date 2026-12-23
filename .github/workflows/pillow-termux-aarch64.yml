@@ -77,30 +77,14 @@ jobs:
           from pathlib import Path
 
           patch = Path("packages/python-pillow/setup.py.patch")
-          text = patch.read_text()
-          old = """@@ -572,16 +572,8 @@ class pil_build_ext(build_ext):
-                           for d in os.environ[k].split(os.path.pathsep):
-                               _add_directory(library_dirs, d)
-
-          -        _add_directory(
-          -            library_dirs,
-          -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("LIBDIR"))
-          -            or os.path.join(sys.prefix, "lib"),
-          -        )
-          -        _add_directory(
-          -            include_dirs,
-          -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("INCLUDEDIR"))
-          -            or os.path.join(sys.prefix, "include"),
-          -        )
-          +        _add_directory(library_dirs, os.path.join("@TERMUX_PREFIX@", "lib"))
-          +        _add_directory(include_dirs, os.path.join("@TERMUX_PREFIX@", "include"))
-          """
-          if old not in text:
-              raise SystemExit("Expected original Termux Pillow patch hunk not found; refusing to alter patch.")
-          new = """@@ -555,17 +555,2 @@ class pil_build_ext(build_ext):
-                           for d in os.environ[k].split(os.path.pathsep):
-                               _add_directory(library_dirs, d)
-
+          lines = patch.read_text().splitlines(keepends=True)
+          hunks = [i for i, line in enumerate(lines) if line.startswith("@@ ")]
+          if len(hunks) != 4:
+              raise SystemExit(f"Expected four upstream patch hunks, found {len(hunks)}")
+          # The pinned Pillow commit wraps these directories in
+          # sysconfig.is_python_build(); use a no-context hunk so only the
+          # exact old block is replaced and the remaining Termux hunks stay intact.
+          first_hunk = """@@ -555,14 +555,2 @@
           -        if not sysconfig.is_python_build():
           -            _add_directory(
           -                library_dirs,
@@ -118,7 +102,8 @@ jobs:
           +        _add_directory(library_dirs, os.path.join("@TERMUX_PREFIX@", "lib"))
           +        _add_directory(include_dirs, os.path.join("@TERMUX_PREFIX@", "include"))
           """
-          patch.write_text(text.replace(old, new, 1))
+          lines[hunks[0]:hunks[1]] = first_hunk.splitlines(keepends=True)
+          patch.write_text("".join(lines))
           PY
 
       - name: Build the official Termux package-builder image
