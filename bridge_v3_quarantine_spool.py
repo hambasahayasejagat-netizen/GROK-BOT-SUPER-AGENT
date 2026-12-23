@@ -41,6 +41,8 @@ class SpoolLockTimeout(TimeoutError):
 
 @contextlib.contextmanager
 def _lock(path: Path, timeout_sec: float = 0.5):
+    if type(timeout_sec) not in (int, float) or not math.isfinite(timeout_sec) or not 0 < timeout_sec <= 30:
+        raise ValueError("Timeout quarantine lock tidak valid")
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
@@ -192,6 +194,10 @@ def enqueue(path, comment_id, task_id, action, reason):
 
 
 def list_due(path, now=None, limit=100):
+    if now is not None and not _finite_timestamp(now):
+        raise ValueError("Timestamp quarantine tidak valid")
+    if type(limit) is not int or not 1 <= limit <= MAX_ITEMS:
+        raise ValueError("Batas hasil quarantine tidak valid")
     path = Path(path)
     with _lock(path):
         items = _load(path)
