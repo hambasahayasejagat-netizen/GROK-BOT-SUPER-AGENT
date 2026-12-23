@@ -140,7 +140,7 @@ class BridgeV3ResultClassificationTests(unittest.TestCase):
                 "exit_code": 0,
                 "timed_out": False,
                 "process_reaped": True,
-                "stdout": "TIMED_OUT: False\\nPROCESS_REAPED: True",
+                "stdout": "TIMED_OUT: False\nPROCESS_REAPED: True",
             })
         )
         self.assertEqual(
