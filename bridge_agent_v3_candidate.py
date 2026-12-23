@@ -387,11 +387,15 @@ def handle(payload, ledger_context=None):
         return f"ID: {task_id}\nDITOLAK: apply_update belum tersedia pada Bridge V3 candidate"
 
     if action == "project_status":
-        r = subprocess.run(
-            ["git", "-C", str(ROOT), "status", "--short", "--branch"],
-            capture_output=True, text=True, timeout=15
+        try:
+            result = bridge_v3_workspace.git_status(ROOT)
+        except (bridge_v3_workspace.WorkspaceError, OSError, subprocess.SubprocessError) as exc:
+            return f"ID: {task_id}\nPROJECT_STATUS: ERROR: {type(exc).__name__}: {exc}"
+        return (
+            f"ID: {task_id}\nEXIT: {result['exit_code']}\n"
+            f"TIMED_OUT: {result['timed_out']}\n"
+            f"{result['stdout']}\n{result['stderr']}"
         )
-        return f"ID: {task_id}\nEXIT: {r.returncode}\n{r.stdout}\n{r.stderr}"
 
     if action == "read_file":
         name = payload.get("filename")
