@@ -356,7 +356,25 @@ def report(message, delivery_marker, source_id, task_id):
     if 300 <= r.status_code < 400:
         raise RuntimeError("Pengalihan HTTP laporan GitHub tidak diizinkan")
     r.raise_for_status()
-    log(f"Laporan berhasil dikirim ke GitHub (HTTP {r.status_code})")
+    try:
+        created = r.json()
+    except (ValueError, requests.exceptions.JSONDecodeError) as exc:
+        raise RuntimeError("Respons pembuatan komentar GitHub bukan JSON valid") from exc
+
+    expected_body = body[:60000]
+    if (
+        not isinstance(created, dict)
+        or type(created.get("id")) is not int
+        or created["id"] <= 0
+        or created.get("body") != expected_body
+        or not isinstance(created.get("user"), dict)
+        or created["user"].get("login") != "hambasahayasejagat-netizen"
+        or f"GROK-DELIVERY-ID: {delivery_marker}" not in created["body"].splitlines()
+        or f"SOURCE_COMMENT_ID: {source_id}" not in created["body"].splitlines()
+        or f"TASK_ID: {task_id}" not in created["body"].splitlines()
+    ):
+        raise RuntimeError("Respons komentar GitHub tidak cocok dengan laporan yang dikirim")
+    log(f"Laporan terverifikasi di GitHub (comment_id={created['id']})")
 
 def handle(payload, ledger_context=None):
     if not isinstance(payload, dict):
