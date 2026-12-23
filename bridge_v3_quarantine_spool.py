@@ -79,9 +79,24 @@ def _load(path: Path):
             if total > MAX_BYTES:
                 raise SpoolError("Quarantine spool melewati batas ukuran")
             chunks.append(part)
-        data = json.loads(b"".join(chunks).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise SpoolError("Quarantine spool rusak") from exc
+        def reject_duplicate_keys(pairs):
+            parsed = {}
+            for key, value in pairs:
+                if key in parsed:
+                    raise ValueError("Kunci JSON quarantine duplikat")
+                parsed[key] = value
+            return parsed
+
+        def reject_nonfinite(value):
+            raise ValueError("Angka non-finite tidak valid dalam quarantine")
+
+        data = json.loads(
+            b"".join(chunks).decode("utf-8"),
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=reject_nonfinite,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise SpoolError("Quarantine spool rusak atau tidak valid") from exc
     finally:
         os.close(fd)
     if not isinstance(data, list) or len(data) > MAX_ITEMS:
