@@ -16,6 +16,15 @@ MAX_SNAPSHOT_BYTES = 4096
 _ALLOWED_STATES = {"STARTING", "HEALTHY", "DEGRADED", "STOPPING", "STOPPED"}
 
 
+def _finite_number(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _validate_snapshot(state, poll_ok, last_error, last_comment_id):
     if not isinstance(state, str) or state not in _ALLOWED_STATES:
         raise ValueError("state tidak valid")
@@ -38,9 +47,7 @@ def write_snapshot(path, *, state, poll_ok, last_error=None,
     _validate_snapshot(state, poll_ok, last_error, last_comment_id)
     instant = time.time() if now is None else now
     if (
-        isinstance(instant, bool)
-        or not isinstance(instant, (int, float))
-        or not math.isfinite(instant)
+        not _finite_number(instant)
         or instant < 0
     ):
         raise ValueError("timestamp tidak valid")
@@ -123,16 +130,17 @@ def read_snapshot(path):
         data.get("state"), data.get("poll_ok"),
         data.get("last_error"), data.get("last_comment_id")
     )
-    if not isinstance(data.get("updated_at"), str):
-        raise ValueError("updated_at tidak valid")
     epoch = data.get("updated_epoch")
-    if (
-        isinstance(epoch, bool)
-        or not isinstance(epoch, (int, float))
-        or not math.isfinite(epoch)
-        or epoch < 0
-    ):
+    if not _finite_number(epoch) or epoch < 0:
         raise ValueError("updated_epoch tidak valid")
+    try:
+        expected_updated_at = datetime.fromtimestamp(
+            epoch, timezone.utc
+        ).isoformat()
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ValueError("updated_epoch di luar rentang") from exc
+    if data.get("updated_at") != expected_updated_at:
+        raise ValueError("updated_at tidak konsisten dengan updated_epoch")
     return data
 
 
