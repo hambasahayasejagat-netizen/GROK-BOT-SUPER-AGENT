@@ -51,6 +51,16 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             ):
                 workspace.list_files(self.root)
 
+    def test_search_fails_closed_when_a_file_cannot_be_read(self):
+        def fail_read(*args, **kwargs):
+            raise workspace.WorkspaceError("simulated concurrent file replacement")
+
+        with patch("bridge_v3_workspace._regular_bytes_beneath", side_effect=fail_read):
+            with self.assertRaisesRegex(
+                workspace.WorkspaceError, "tidak dapat dibaca saat pencarian"
+            ):
+                workspace.search_text(self.root, "needle")
+
     def test_search_and_hash(self):
         found = workspace.search_text(self.root, "needle")
         self.assertEqual(found["results"][0]["path"], "src/hello.py")
