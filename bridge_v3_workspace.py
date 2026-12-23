@@ -497,44 +497,23 @@ def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
 
 def run_task(root: str | os.PathLike[str] | None, task: str,
              timeout: int = 120) -> dict[str, Any]:
-    base = _root(root)
-    # A fixed argv allowlist is not an OS sandbox. Termux tasks execute with
-    # the Android app's full Termux-user filesystem permissions, so this
-    # candidate refuses local task execution there even when the old opt-in is set.
+    _root(root)
+    if not isinstance(task, str) or task not in TASKS:
+        raise WorkspaceError("Task tidak diizinkan")
+    if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
+        raise WorkspaceError("Timeout di luar batas")
     prefix = os.environ.get("PREFIX", "")
     if os.environ.get("TERMUX_VERSION") or prefix.startswith("/data/data/com.termux/"):
         raise WorkspaceError(
             "Eksekusi task lokal Termux dinonaktifkan: gunakan runner CI/container terisolasi"
         )
-    if os.environ.get(ALLOW_TASK_EXECUTION_ENV) != "1":
-        raise WorkspaceError("Eksekusi task dinonaktifkan; perlu opt-in lokal di runner non-Termux")
-    if not isinstance(task, str) or task not in TASKS:
-        raise WorkspaceError("Task tidak diizinkan")
-    if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
-        raise WorkspaceError("Timeout di luar batas")
-    command = TASKS[task]
-    if task in _TASKS_WITH_GRADLEW:
-        wrapper = base / "gradlew"
-        if not wrapper.is_file() or wrapper.is_symlink():
-            raise WorkspaceError("Gradle wrapper tidak ditemukan sebagai file biasa")
-        if not os.access(wrapper, os.X_OK):
-            raise WorkspaceError("Gradle wrapper tidak executable")
-    # Give build tools a disposable home/cache. Do not inherit HOME,
-    # GRADLE_USER_HOME, token variables, or arbitrary user environment entries.
-    with tempfile.TemporaryDirectory(prefix="bridge-v3-task-") as task_home:
-        safe_env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "HOME": task_home,
-            "CI": "1",
-            "GIT_TERMINAL_PROMPT": "0",
-            "GRADLE_USER_HOME": str(Path(task_home) / ".gradle"),
-        }
-        for key in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "TMPDIR", "LANG", "LC_ALL"):
-            value = os.environ.get(key)
-            if value:
-                safe_env[key] = value
-        result = _run_bounded_process(list(command), base, timeout, safe_env)
-    return {"task": task, **result}
+    # There is no kernel-enforced workspace sandbox in this bridge process.
+    # Do not run repository-controlled build/test code as the local user on
+    # any host, even with the legacy opt-in. A separately provisioned,
+    # ephemeral CI/container/VM runner must own task execution.
+    raise WorkspaceError(
+        "Eksekusi task lokal dinonaktifkan; gunakan runner CI/container/VM terisolasi"
+    )
 
 
 def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[str] | None = None) -> dict[str, Any]:
