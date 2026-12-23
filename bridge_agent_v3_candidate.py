@@ -436,6 +436,7 @@ def handle(payload, ledger_context=None):
             f"TIMED_OUT: {result['timed_out']}\n"
             f"STDOUT_TRUNCATED: {result['stdout_truncated']}\n"
             f"STDERR_TRUNCATED: {result['stderr_truncated']}\n"
+            f"PROCESS_REAPED: {result['process_reaped']}\n"
             f"{result['stdout']}\n{result['stderr']}"
         )
 
@@ -502,7 +503,21 @@ def classify_result(action, result):
                 value = json.loads(payload_lines[0][13:])
             except (ValueError, TypeError):
                 return "NEEDS_REVIEW"
-            return "SUCCEEDED" if isinstance(value, dict) else "NEEDS_REVIEW"
+            if not isinstance(value, dict):
+                return "NEEDS_REVIEW"
+            process_fields = {"exit_code", "timed_out", "process_reaped"}
+            present_fields = process_fields.intersection(value)
+            if present_fields:
+                if present_fields != process_fields:
+                    return "NEEDS_REVIEW"
+                if (
+                    type(value["exit_code"]) is not int
+                    or value["exit_code"] != 0
+                    or value["timed_out"] is not False
+                    or value["process_reaped"] is not True
+                ):
+                    return "NEEDS_REVIEW"
+            return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
     if action == "health_check":
@@ -570,14 +585,26 @@ def classify_result(action, result):
         return "NEEDS_REVIEW"
 
     if action == "project_status":
-        exits = [line for line in lines if line.startswith("EXIT: ")]
-        if len(exits) != 1:
+        # Only the fixed protocol header is trusted; stdout/stderr are untrusted.
+        header = lines[:6]
+        exits = [line for line in header if line.startswith("EXIT: ")]
+        timeouts = [line for line in header if line.startswith("TIMED_OUT: ")]
+        reaped = [line for line in header if line.startswith("PROCESS_REAPED: ")]
+        if len(exits) != 1 or len(timeouts) != 1 or len(reaped) != 1:
             return "NEEDS_REVIEW"
         try:
             code = int(exits[0][6:].strip())
         except ValueError:
             return "NEEDS_REVIEW"
-        return "SUCCEEDED" if code == 0 else "NEEDS_REVIEW"
+        return (
+            "SUCCEEDED"
+            if (
+                code == 0
+                and timeouts[0] == "TIMED_OUT: False"
+                and reaped[0] == "PROCESS_REAPED: True"
+            )
+            else "NEEDS_REVIEW"
+        )
 
     if action == "apply_update":
         results = [line for line in lines if line.startswith("HASIL: ")]
