@@ -17,7 +17,7 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - Never return environment variables, `.env`, tokens, credentials or arbitrary process environments.
 - Never interpolate user strings into shell commands; use fixed argv task definitions and `shell=False`.
 - Bound file sizes, search bytes, output bytes and task timeouts.
-- Keep build/test separate from install/sign/publish/deploy. Task execution is denied by default and requires the local device environment variable `BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION=1`; a remote workspace payload cannot enable it. This is not an OS sandbox: opted-in tasks still execute repository code with the Termux user permissions.
+- Keep build/test separate from install/sign/publish/deploy. Local task execution is unconditionally denied on every host until a separately provisioned isolated runner is integrated. The legacy opt-in variable cannot enable execution.
 - All commands retain task IDs, source comment IDs, timestamps, operation names, exit codes and bounded output in the Bridge audit ledger.
 
 ## Rollout
@@ -46,4 +46,4 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - A rejected command that cannot be admitted to the main task ledger is first persisted idempotently in `bridge_v3_quarantine_spool.json` using a separate lock, bounded size, fsync and atomic replacement. The polling cursor may advance only after this local persistence succeeds.
 - GitHub quarantine reporting is a separate retry queue with exponential backoff and a hard cap of 12 attempts; exhausted items remain in the spool for manual review. A network/reporting failure does not block subsequent commands; local spool corruption, capacity exhaustion or lock timeout still fails closed and prevents cursor advancement.
 - The main task ledger and quarantine spool each use same-directory temporary files, fsync and atomic replacement. They are not a cross-file transaction; startup reconciliation and stable spool IDs provide idempotence across crash windows.
-- Termux task execution is explicitly refused even when the legacy local opt-in variable is set. A fixed argv list is not an OS sandbox. Task execution must move to a separately isolated CI/container/VM runner before being enabled. Non-Termux local opt-in is not a substitute for a security boundary.
+- Local task execution is explicitly refused on every host, even when the legacy local opt-in variable is set. The bridge has no kernel-enforced workspace sandbox, path confinement, or resource isolation. Task execution must move to a separately provisioned ephemeral CI/container/VM runner before being enabled.
