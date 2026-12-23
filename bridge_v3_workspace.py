@@ -288,16 +288,69 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
             "files_scanned": files_seen}
 
 
+def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
+                          env: dict[str, str]) -> dict[str, Any]:
+    """Run a fixed argv while retaining only a bounded tail from each output pipe."""
+    process = subprocess.Popen(
+        command, cwd=cwd, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=env, shell=False, close_fds=True, start_new_session=True,
+    )
+    buffers = {"stdout": bytearray(), "stderr": bytearray()}
+
+    def drain(name: str, stream) -> None:
+        buffer = buffers[name]
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            buffer.extend(chunk)
+            excess = len(buffer) - MAX_OUTPUT_BYTES
+            if excess > 0:
+                del buffer[:excess]
+
+    readers = [
+        threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
+        threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    timed_out = False
+    try:
+        exit_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        exit_code = None
+    finally:
+        # Also terminate descendants that inherited either output pipe.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+        for reader in readers:
+            reader.join()
+        if process.stdout:
+            process.stdout.close()
+        if process.stderr:
+            process.stderr.close()
+    return {
+        "exit_code": exit_code,
+        "timed_out": timed_out,
+        "stdout": bytes(buffers["stdout"]).decode("utf-8", "replace"),
+        "stderr": bytes(buffers["stderr"]).decode("utf-8", "replace"),
+    }
+
+
 def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
     base = _root(root)
-    result = subprocess.run(
+    result = _run_bounded_process(
         ["git", "-C", str(base), "status", "--short", "--branch"],
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
-        check=False, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                          "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+        base, 15,
+        {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+         "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
     )
-    return {"exit_code": result.returncode, "stdout": result.stdout[:MAX_OUTPUT_BYTES],
-            "stderr": result.stderr[:MAX_OUTPUT_BYTES]}
+    return result
 
 
 def run_task(root: str | os.PathLike[str] | None, task: str,
@@ -330,52 +383,8 @@ def run_task(root: str | os.PathLike[str] | None, task: str,
         value = os.environ.get(key)
         if value:
             safe_env[key] = value
-    process = subprocess.Popen(
-        list(command), cwd=base, stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        env=safe_env, shell=False, close_fds=True, start_new_session=True,
-    )
-    # Drain both pipes concurrently while retaining only a bounded tail per stream.
-    buffers = {"stdout": bytearray(), "stderr": bytearray()}
-    def drain(name, stream):
-        buffer = buffers[name]
-        while True:
-            chunk = stream.read(65536)
-            if not chunk:
-                break
-            buffer.extend(chunk)
-            excess = len(buffer) - MAX_OUTPUT_BYTES
-            if excess > 0:
-                del buffer[:excess]
-
-    readers = [
-        threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
-        threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
-    ]
-    for reader in readers:
-        reader.start()
-    timed_out = False
-    try:
-        exit_code = process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        exit_code = None
-    finally:
-        # Kill leftover descendants so inherited pipe handles cannot block reader joins.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait()
-        for reader in readers:
-            reader.join()
-        if process.stdout:
-            process.stdout.close()
-        if process.stderr:
-            process.stderr.close()
-    return {"task": task, "exit_code": exit_code, "timed_out": timed_out,
-            "stdout": bytes(buffers["stdout"]).decode("utf-8", "replace"),
-            "stderr": bytes(buffers["stderr"]).decode("utf-8", "replace")}
+    result = _run_bounded_process(list(command), base, timeout, safe_env)
+    return {"task": task, **result}
 
 
 def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[str] | None = None) -> dict[str, Any]:
