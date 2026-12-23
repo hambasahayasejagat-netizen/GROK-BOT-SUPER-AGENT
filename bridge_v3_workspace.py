@@ -333,6 +333,28 @@ def search_text(root: str | os.PathLike[str] | None, query: str,
             "files_scanned": files_seen}
 
 
+def _kill_and_reap(process: subprocess.Popen) -> int | None:
+    """Request termination and reap only with finite waits; never block indefinitely."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+    try:
+        return process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            return process.wait(timeout=0)
+        except subprocess.TimeoutExpired:
+            # The OS has not confirmed termination yet. Report this explicitly;
+            # do not turn cleanup into an unbounded wait.
+            return process.poll()
+
+
 def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
                           env: dict[str, str]) -> dict[str, Any]:
     """Run fixed argv with bounded output and bounded pipe-drain cleanup."""
@@ -348,6 +370,7 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
     timed_out = False
     exit_code = None
     drain_deadline = None
+    cleanup_attempted = False
 
     def retain(name: str, chunk: bytes) -> None:
         buffer = buffers[name]
@@ -379,15 +402,8 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
             current_code = process.poll()
             if current_code is None and now >= deadline:
                 timed_out = True
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                try:
-                    exit_code = process.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    exit_code = process.wait()
+                exit_code = _kill_and_reap(process)
+                cleanup_attempted = True
                 drain_deadline = time.monotonic() + 0.25
             elif current_code is not None:
                 exit_code = current_code
@@ -419,16 +435,8 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
         if exit_code is None:
             exit_code = process.poll()
     finally:
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        if process.poll() is None and not cleanup_attempted:
+            _kill_and_reap(process)
         close_registered()
         selector.close()
         for stream in streams.values():
@@ -437,6 +445,7 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
 
     return {
         "exit_code": exit_code,
+        "process_reaped": process.poll() is not None,
         "timed_out": timed_out,
         "stdout": bytes(buffers["stdout"]).decode("utf-8", "replace"),
         "stderr": bytes(buffers["stderr"]).decode("utf-8", "replace"),
