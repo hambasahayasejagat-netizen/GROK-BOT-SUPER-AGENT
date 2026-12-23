@@ -102,6 +102,15 @@ class QuarantineSpoolTests(unittest.TestCase):
             with self.assertRaises(spool.SpoolError):
                 spool.list_due(path)
 
+    def test_quarantine_rejects_unknown_record_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            item = spool.enqueue(path, 123, "task-schema", "inspect", "invalid")
+            item["unexpected"] = "must-not-be-ignored"
+            path.write_text(json.dumps([item]), encoding="utf-8")
+            with self.assertRaises(spool.SpoolError):
+                spool.list_due(path)
+
     def test_quarantine_is_durable_idempotent_and_retryable(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quarantine.json"
