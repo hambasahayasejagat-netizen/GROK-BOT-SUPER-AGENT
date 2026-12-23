@@ -182,6 +182,19 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(result["truncated"])
 
 
+    def test_uppercase_excluded_directories_are_not_traversed(self):
+        for dirname in (".GIT", ".GRADLE", "BUILD"):
+            folder = self.root / dirname
+            folder.mkdir()
+            (folder / "hidden.txt").write_text("needle", encoding="utf-8")
+        with patch.object(workspace, "MAX_LIST_DIRECTORIES", 2):
+            listing = workspace.list_files(self.root)
+        self.assertTrue(any(item["path"] == "src/hello.py" for item in listing["items"]))
+        self.assertFalse(any(dirname.casefold() in item["path"].casefold() for item in listing["items"] for dirname in (".git", ".gradle", "build")))
+        with patch.object(workspace, "MAX_SEARCH_DIRECTORIES", 2):
+            found = workspace.search_text(self.root, "needle")
+        self.assertEqual(found["results"], [])
+
     def test_listing_enforces_directory_traversal_cap(self):
         current = self.root
         for index in range(4):
