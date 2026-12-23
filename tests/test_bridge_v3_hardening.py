@@ -116,6 +116,35 @@ class LocalTaskExecutionBoundaryTests(unittest.TestCase):
                     workspace.run_task(directory, "python_tests", timeout=5)
 
 
+class LedgerTimeoutPropagationTests(unittest.TestCase):
+    def test_task_completion_lock_timeout_is_not_downgraded(self):
+        source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        monitor = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_monitor_loop"
+        )
+        target = next(
+            node for node in ast.walk(monitor)
+            if isinstance(node, ast.Try) and any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr == "complete"
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "bridge_task_ledger"
+                for statement in node.body for call in ast.walk(statement)
+            )
+        )
+        self.assertGreaterEqual(len(target.handlers), 2)
+        first = target.handlers[0].type
+        self.assertIsInstance(first, ast.Attribute)
+        self.assertEqual(first.attr, "LockTimeoutError")
+        self.assertIsInstance(first.value, ast.Name)
+        self.assertEqual(first.value.id, "bridge_task_ledger")
+        self.assertIsInstance(target.handlers[1].type, ast.Name)
+        self.assertEqual(target.handlers[1].type.id, "Exception")
+
+
 class QuarantineMonitorWiringTests(unittest.TestCase):
     def test_quarantine_retry_runs_during_bootstrap_and_each_poll(self):
         source = Path(__file__).resolve().parents[1] / "bridge_agent_v3_candidate.py"
