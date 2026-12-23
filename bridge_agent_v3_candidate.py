@@ -1,4 +1,5 @@
 import os
+import signal
 import stat
 import fcntl
 import contextlib
@@ -1050,6 +1051,9 @@ def _monitor_loop():
 
             log("Pemeriksaan komentar selesai")
 
+        except bridge_task_ledger.LockTimeoutError as exc:
+            log(f"Ledger lock timeout; monitor dihentikan secara fail-bounded: {exc}")
+            raise
         except requests.RequestException as exc:
             log(f"Gangguan jaringan: {type(exc).__name__}")
         except Exception as exc:
@@ -1063,6 +1067,10 @@ def monitor():
 
 
 if __name__ == "__main__":
+    def _terminate_cleanly(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _terminate_cleanly)
     try:
         monitor()
     except KeyboardInterrupt:
