@@ -172,6 +172,23 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             result = workspace.search_text(self.root, "absent")
         self.assertTrue(result["truncated"])
 
+    @patch("bridge_v3_workspace.os.killpg")
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_git_status_output_is_bounded_during_streaming(self, popen, killpg):
+        payload = b"x" * (workspace.MAX_OUTPUT_BYTES * 4)
+        fake = SimpleNamespace(
+            stdout=io.BytesIO(payload), stderr=io.BytesIO(payload),
+            pid=4321, wait=lambda timeout=None: 0,
+        )
+        popen.return_value = fake
+        result = workspace.git_status(self.root)
+        self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
+        self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
+        args, kwargs = popen.call_args
+        self.assertIs(kwargs["shell"], False)
+        self.assertIs(kwargs["start_new_session"], True)
+        killpg.assert_called_once_with(4321, workspace.signal.SIGKILL)
+
     def test_payload_dispatch_rejects_unknown_operation(self):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.handle_workspace({"operation": "shell", "command": "id"}, self.root)
