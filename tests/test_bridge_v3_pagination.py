@@ -21,6 +21,12 @@ class FakeResponse:
         self.payload = json.dumps(comments).encode("utf-8")
         self.links = links or {}
 
+
+class FakeRawResponse(FakeResponse):
+    def __init__(self, payload, links=None):
+        self.payload = payload
+        self.links = links or {}
+
     def raise_for_status(self):
         return None
 
@@ -60,6 +66,8 @@ def load_get_comments():
         ),
         "urlsplit": urlsplit,
         "json": json,
+        "_reject_duplicate_json_keys": lambda pairs: _reject_duplicate_json_keys(pairs),
+        "_reject_json_constant": lambda value: (_ for _ in ()).throw(ValueError(value)),
     }
     function = source_function("get_comments", namespace)
     return function, namespace["requests"].get
@@ -103,6 +111,22 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
         self.assertEqual([item["id"] for item in result], list(range(151, 201)))
         self.assertEqual(request.call_count, 1)
+
+    def test_duplicate_json_object_keys_are_rejected(self):
+        get_comments, request = load_get_comments()
+        request.return_value = FakeRawResponse(
+            b'[{"id":101,"id":102,"body":"ambiguous"}]'
+        )
+        with self.assertRaisesRegex(RuntimeError, "JSON respons komentar"):
+            get_comments(after_id=100)
+
+    def test_nonfinite_json_constants_are_rejected(self):
+        get_comments, request = load_get_comments()
+        request.return_value = FakeRawResponse(
+            b'[{"id":101,"body":"comment","extra":NaN}]'
+        )
+        with self.assertRaisesRegex(RuntimeError, "JSON respons komentar"):
+            get_comments(after_id=100)
 
     def test_untrusted_pagination_url_is_rejected_before_following_it(self):
         get_comments, request = load_get_comments()
