@@ -123,6 +123,21 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         result = workspace.run_task(self.root, "python_tests", timeout=30)
         self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
         self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
+        self.assertTrue(result["stdout_truncated"])
+        self.assertTrue(result["stderr_truncated"])
+
+    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
+    @patch("bridge_v3_workspace.os.killpg")
+    @patch("bridge_v3_workspace.subprocess.Popen")
+    def test_task_output_reports_when_not_truncated(self, popen, killpg):
+        fake = SimpleNamespace(
+            stdout=io.BytesIO(b"short output"), stderr=io.BytesIO(b""),
+            pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
+        )
+        popen.return_value = fake
+        result = workspace.run_task(self.root, "python_tests", timeout=30)
+        self.assertFalse(result["stdout_truncated"])
+        self.assertFalse(result["stderr_truncated"])
 
     def test_fd_relative_reader_rejects_symlink_components(self):
         outside = self.root.parent / (self.root.name + "-fd-outside")
@@ -203,6 +218,8 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         result = workspace.git_status(self.root)
         self.assertEqual(len(result["stdout"].encode()), workspace.MAX_OUTPUT_BYTES)
         self.assertEqual(len(result["stderr"].encode()), workspace.MAX_OUTPUT_BYTES)
+        self.assertTrue(result["stdout_truncated"])
+        self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
