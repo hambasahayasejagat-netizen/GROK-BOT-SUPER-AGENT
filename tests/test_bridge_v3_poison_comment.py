@@ -35,7 +35,7 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         )
 
     def setUp(self):
-        self.namespace = dict(type(self).namespace)
+        self.namespace = type(self).namespace
         self.namespace["find_existing_report"] = Mock(return_value=None)
         self.namespace["report"] = Mock()
         self.namespace["log"] = Mock()
