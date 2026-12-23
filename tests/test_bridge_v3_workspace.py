@@ -188,7 +188,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
     def test_task_output_reports_when_not_truncated(self, popen, killpg):
         fake = SimpleNamespace(
             stdout=_pipe_stream(b"short output")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, wait=lambda timeout=None: 0, kill=lambda: None,
+            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
         )
         popen.return_value = fake
         result = workspace.run_task(self.root, "python_tests", timeout=30)
