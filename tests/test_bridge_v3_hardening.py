@@ -1,0 +1,108 @@
+"""Regression tests for bounded ledger locking, durable quarantine and Termux task denial."""
+import json
+import multiprocessing
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import bridge_task_ledger_stage68B_candidate as ledger
+import bridge_v3_quarantine_spool as spool
+import bridge_v3_workspace as workspace
+
+
+def _hold_flock(path, ready, release):
+    import fcntl
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    os.ftruncate(fd, 0)
+    os.write(fd, json.dumps({"pid": os.getpid(), "acquired_at": time.time() - 2}).encode())
+    ready.set()
+    release.wait(5)
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    os.close(fd)
+
+
+class BoundedLedgerLockTests(unittest.TestCase):
+    def test_lock_wait_times_out_with_holder_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger_path = Path(directory) / "ledger.json"
+            lock_path = Path(str(ledger_path) + ".lock")
+            ready = multiprocessing.Event()
+            release = multiprocessing.Event()
+            holder = multiprocessing.Process(target=_hold_flock, args=(str(lock_path), ready, release))
+            holder.start()
+            try:
+                self.assertTrue(ready.wait(2))
+                started = time.monotonic()
+                with self.assertRaises(ledger.LockTimeoutError) as caught:
+                    with ledger._locked(ledger_path, timeout_sec=0.5):
+                        self.fail("lock unexpectedly acquired")
+                elapsed = time.monotonic() - started
+                self.assertGreaterEqual(elapsed, 0.45)
+                self.assertLess(elapsed, 1.2)
+                message = str(caught.exception)
+                self.assertIn("holder_pid=", message)
+                self.assertIn("age_sec=", message)
+                self.assertIn("wait_ms=", message)
+            finally:
+                release.set()
+                holder.join(3)
+                if holder.is_alive():
+                    holder.terminate()
+                    holder.join(1)
+
+    def test_lock_is_released_after_context_exception(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            with self.assertRaisesRegex(RuntimeError, "expected"):
+                with ledger._locked(path):
+                    raise RuntimeError("expected")
+            with ledger._locked(path, timeout_sec=0.2):
+                pass
+
+
+class QuarantineSpoolTests(unittest.TestCase):
+    def test_quarantine_is_durable_idempotent_and_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            first = spool.enqueue(path, 123, "task-a", "invalid", "ValueError")
+            second = spool.enqueue(path, 123, "task-a", "invalid", "ValueError")
+            self.assertEqual(first["spool_id"], second["spool_id"])
+            self.assertEqual(len(json.loads(path.read_text())), 1)
+            due = spool.list_due(path, now=time.time() + 1)
+            self.assertEqual(len(due), 1)
+            failed = spool.mark_failed(path, first["spool_id"])
+            self.assertEqual(failed["attempts"], 1)
+            self.assertEqual(spool.list_due(path, now=time.time()), [])
+            delivered = spool.mark_delivered(path, first["spool_id"])
+            self.assertTrue(delivered["report_delivered"])
+            self.assertEqual(spool.list_due(path, now=time.time() + 10000), [])
+
+    def test_failed_atomic_replace_preserves_previous_valid_spool(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "quarantine.json"
+            spool.enqueue(path, 123, "task-a", "invalid", "ValueError")
+            before = path.read_bytes()
+            with patch("bridge_v3_quarantine_spool.os.replace", side_effect=OSError("simulated crash")):
+                with self.assertRaises(OSError):
+                    spool.enqueue(path, 124, "task-b", "invalid", "ValueError")
+            self.assertEqual(path.read_bytes(), before)
+            json.loads(path.read_text())
+
+
+class TermuxTaskBoundaryTests(unittest.TestCase):
+    def test_termux_task_execution_is_denied_even_with_legacy_opt_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "PREFIX": "/data/data/com.termux/files/usr",
+                "BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1",
+            }, clear=False):
+                with self.assertRaisesRegex(workspace.WorkspaceError, "Termux"):
+                    workspace.run_task(directory, "python_tests", timeout=5)
+
+
+if __name__ == "__main__":
+    unittest.main()
