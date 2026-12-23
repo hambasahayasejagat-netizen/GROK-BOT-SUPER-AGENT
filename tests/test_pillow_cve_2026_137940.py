@@ -2,6 +2,7 @@
 
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageMath
@@ -25,7 +26,6 @@ class PillowImageMathOverflowRegressionTests(unittest.TestCase):
     def test_game_vision_upload_rejects_tiff_before_pillow_decoding(self):
         with tempfile.TemporaryDirectory() as directory:
             tiff = Image.new("I", (1, 1), -(2**31))
-            from io import BytesIO
             buffer = BytesIO()
             tiff.save(buffer, format="TIFF")
             with self.assertRaises(GameVisionError):
