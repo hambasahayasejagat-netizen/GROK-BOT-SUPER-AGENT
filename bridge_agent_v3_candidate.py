@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import bridge_v3_quarantine_spool
+import bridge_v3_health
 import bridge_v3_workspace
 import hashlib
 
@@ -45,6 +46,32 @@ def log(message):
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "bridge_v3_last_comment.txt"
+HEALTH_STATE = ROOT / "bridge_v3_health.json"
+
+
+def _write_health(state, poll_ok, last_error=None, last_comment_id=None):
+    """Persist a bounded, secret-free monitor heartbeat; diagnostics never authorize work."""
+    try:
+        bridge_v3_health.write_snapshot(
+            HEALTH_STATE, state=state, poll_ok=poll_ok,
+            last_error=last_error, last_comment_id=last_comment_id,
+        )
+    except (OSError, ValueError) as exc:
+        log(f"Health snapshot gagal ditulis: {type(exc).__name__}")
+
+
+def _health_check_result(task_id):
+    try:
+        snapshot = bridge_v3_health.read_snapshot(HEALTH_STATE)
+        view = bridge_v3_health.health_view(snapshot)
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"ID: {task_id}\nHEALTH: UNKNOWN\nDETAIL: snapshot tidak tersedia atau tidak valid"
+    return (
+        f"ID: {task_id}\nHEALTH: {view['status']}\n"
+        f"AGE_SECONDS: {view['age_seconds']}\n"
+        f"LAST_ERROR: {view['last_error'] or 'NONE'}\n"
+        f"LAST_COMMENT_ID: {view['last_comment_id'] if view['last_comment_id'] is not None else 'NONE'}"
+    )
 
 
 def _read_bounded_regular_file(path, max_bytes=200000):
@@ -415,8 +442,7 @@ def handle(payload, ledger_context=None):
         return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
 
     if action == "health_check":
-        return f"ID: {task_id}\nSTATUS: Bridge V3 candidate aktif"
-
+        return _health_check_result(task_id)
     if action == "workspace":
         try:
             result = bridge_v3_workspace.handle_workspace(payload, _workspace_root())
@@ -851,6 +877,7 @@ def _is_owner_command(comment):
 
 def _monitor_loop():
     ledger_path = ROOT / "bridge_v3_task_ledger.json"
+    _write_health("STARTING", None)
 
     # Recovery and cursor bootstrap retry on transient network/server errors.
     # The exclusive instance lock is already held before stale RUNNING tasks are recovered.
@@ -869,6 +896,7 @@ def _monitor_loop():
                     raise RuntimeError("Daftar komentar awal tidak valid")
                 last_id = bootstrap_cursor(initial_comments)
                 _save_cursor(STATE, last_id)
+            _write_health("HEALTHY", True, last_comment_id=last_id)
             break
         except requests.RequestException as exc:
             response = getattr(exc, "response", None)
@@ -880,6 +908,7 @@ def _monitor_loop():
             )
             if not transient:
                 raise
+            _write_health("DEGRADED", False, "BOOTSTRAP_NETWORK_ERROR")
             log(
                 f"Gangguan sementara saat bootstrap: {type(exc).__name__}; "
                 "akan mencoba lagi."
@@ -896,6 +925,7 @@ def _monitor_loop():
             comments = get_comments(after_id=last_id)
             if not isinstance(comments, list):
                 raise RuntimeError("Daftar komentar baru tidak valid")
+            _write_health("HEALTHY", True, last_comment_id=last_id)
 
             for c in comments:
                 if not isinstance(c, dict) or type(c.get("id")) is not int:
@@ -1074,14 +1104,18 @@ def _monitor_loop():
             log("Pemeriksaan komentar selesai")
 
         except bridge_task_ledger.LockTimeoutError as exc:
+            _write_health("STOPPED", False, "LEDGER_LOCK_TIMEOUT", last_id)
             log(f"Ledger lock timeout; monitor dihentikan secara fail-bounded: {exc}")
             raise
         except bridge_v3_quarantine_spool.SpoolLockTimeout as exc:
+            _write_health("STOPPED", False, "QUARANTINE_LOCK_TIMEOUT", last_id)
             log(f"Quarantine spool lock timeout; monitor dihentikan secara fail-bounded: {exc}")
             raise
         except requests.RequestException as exc:
+            _write_health("DEGRADED", False, "NETWORK_ERROR", last_id)
             log(f"Gangguan jaringan: {type(exc).__name__}")
         except Exception as exc:
+            _write_health("DEGRADED", False, "MONITOR_ERROR", last_id)
             log(f"Kesalahan monitor: {type(exc).__name__}")
 
         time.sleep(INTERVAL)
@@ -1099,6 +1133,7 @@ if __name__ == "__main__":
     try:
         monitor()
     except KeyboardInterrupt:
+        _write_health("STOPPED", False, "INTERRUPTED")
         log("Bridge V3 candidate dihentikan dengan aman.")
     except bridge_task_ledger.LockTimeoutError as exc:
         log(f"Bridge V3 candidate dihentikan karena ledger lock timeout: {exc}")
