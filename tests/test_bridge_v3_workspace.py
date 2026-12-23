@@ -322,7 +322,6 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertIs(kwargs["start_new_session"], True)
         killpg.assert_not_called()
 
-    @patch("bridge_v3_workspace.subprocess.Popen")
     def test_kill_and_reap_never_uses_an_unbounded_wait(self):
         fake = SimpleNamespace(
             pid=1234,
@@ -370,6 +369,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             [1, 0],
         )
 
+    @patch("bridge_v3_workspace.subprocess.Popen")
     def test_process_exit_does_not_wait_forever_for_inherited_pipe(self, popen):
         stdout, writer_fd = _pipe_stream(keep_writer=True)
         stderr, _ = _pipe_stream()
