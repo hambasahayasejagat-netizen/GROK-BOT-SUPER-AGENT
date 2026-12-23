@@ -62,6 +62,17 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.file_hash(self.root, "signing.jks")
 
+    def test_sensitive_filename_matching_is_case_insensitive(self):
+        for filename in (".ENV", ".NPMRC", "Credentials.JSON", "signing.PEM"):
+            with self.subTest(filename=filename):
+                (self.root / filename).write_text("secret", encoding="utf-8")
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.read_file(self.root, filename)
+                with self.assertRaises(workspace.WorkspaceError):
+                    workspace.file_hash(self.root, filename)
+        listed = [item["path"] for item in workspace.list_files(self.root)["items"]]
+        self.assertFalse(any(name.casefold() in {".env", ".npmrc", "credentials.json", "signing.pem"} for name in listed))
+
     def test_excluded_directories_are_blocked_even_when_requested_directly(self):
         git_dir = self.root / ".git"
         git_dir.mkdir()
