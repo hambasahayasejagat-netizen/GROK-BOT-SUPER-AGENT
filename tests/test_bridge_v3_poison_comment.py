@@ -74,7 +74,7 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.assertTrue(result)
         self.namespace["report"].assert_not_called()
 
-    def test_report_failure_is_isolated_from_polling(self):
+    def test_report_failure_is_not_treated_as_completed_quarantine(self):
         self.namespace["report"].side_effect = RuntimeError("network failure")
         result = self.namespace["_report_unledgered_needs_review"](
             123, "task-123", "workspace", ValueError("Ledger penuh; perlu retensi terencana")
@@ -117,6 +117,31 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.assertIn("_report_unledgered_needs_review", calls)
         self.assertIn("_save_cursor", calls)
         self.assertTrue(any(isinstance(node, ast.Continue) for node in ast.walk(handler)))
+
+        # A failed best-effort report must raise before the cursor write.
+        guarded = [
+            node for node in ast.walk(handler)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.UnaryOp)
+            and isinstance(node.test.op, ast.Not)
+            and isinstance(node.test.operand, ast.Call)
+            and isinstance(node.test.operand.func, ast.Name)
+            and node.test.operand.func.id == "_report_unledgered_needs_review"
+        ]
+        self.assertEqual(len(guarded), 1)
+        self.assertTrue(any(isinstance(node, ast.Raise) for node in ast.walk(guarded[0])))
+        handler_body = handler.body
+        guard_index = handler_body.index(guarded[0])
+        cursor_indices = [
+            index for index, node in enumerate(handler_body)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "last_id"
+                for target in node.targets
+            )
+        ]
+        self.assertTrue(cursor_indices)
+        self.assertGreater(cursor_indices[0], guard_index)
 
 
 
