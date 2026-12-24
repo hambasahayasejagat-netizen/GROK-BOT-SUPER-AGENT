@@ -39,6 +39,21 @@ class RunnerValidationTests(unittest.TestCase):
                 with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
                     bridge_v3_runner._validate(payload, 123)
 
+    def test_worker_workflow_has_isolation_and_minimal_permissions(self):
+        from pathlib import Path
+
+        workflow = Path(".github/workflows/bridge-v3-task-runner.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("test \"$GITHUB_ACTOR\" = \"hambasahayasejagat-netizen\"", workflow)
+        self.assertIn("contents: read\\n  issues: write", workflow)
+        self.assertIn("persist-credentials: false", workflow)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$TARGET_SHA"', workflow)
+        execute = workflow.split("Execute fixed task on ephemeral runner", 1)[1].split(
+            "Report result to Bridge V3 inbox", 1
+        )[0]
+        self.assertNotIn("GH_TOKEN", execute)
+        self.assertNotIn("github.token", execute)
+
     def test_dispatch_requires_http_204(self):
         response = Mock(status_code=204)
         post = Mock(return_value=response)
