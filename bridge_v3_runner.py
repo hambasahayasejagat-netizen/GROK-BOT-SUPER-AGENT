@@ -22,7 +22,7 @@ ALLOWED_TASKS = {
 }
 _TASK_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _SHA = re.compile(r"[0-9a-f]{40}")
-_BRANCH = re.compile(r"(?!/)(?!.*//)(?!.*\\.\\.)(?!.*@\\{)[A-Za-z0-9._/-]{1,200}")
+_BRANCH = re.compile(r"(?!/)(?!.*//)(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/-]{1,200}")
 
 
 class RunnerDispatchError(ValueError):
