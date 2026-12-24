@@ -634,9 +634,14 @@ async function refreshGameVisionLiveStatus(){
     const response=await fetch('/game-vision/live/status');
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Gagal membaca status live');
+    const frameAge=data.frame
+      ? 'Frame tersimpan '+(data.frame.age_seconds<60
+          ? data.frame.age_seconds+' detik'
+          : Math.floor(data.frame.age_seconds/60)+' menit')+' lalu ('+data.frame.modified_at+').'
+      : 'Belum ada frame tersimpan.';
     status.textContent=data.active
-      ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+(data.frame?'Frame terakhir: '+data.frame.modified_at:'Menunggu frame pertama dari companion.')
-      : (data.frame?'Sesi tidak aktif. Frame lokal terakhir: '+data.frame.modified_at:'Companion belum terhubung.');
+      ? 'Sesi pasangan aktif; sisa '+data.expires_in_seconds+' detik. '+frameAge
+      : (data.frame?'Sesi tidak aktif. '+frameAge:'Companion belum terhubung. '+frameAge);
   }catch(error){status.textContent=error.message;}
 }
 async function clearLatestLiveFrame(){
@@ -664,8 +669,10 @@ async function analyzeLatestLiveFrame(){
     const response=await fetch('/game-vision/analyze-live',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Analisis frame live gagal');
-    status.textContent='Analisis frame live selesai.';
-    result.textContent=data.analysis||'Tidak ada hasil analisis.';
+    const age=Number(data.frame_age_seconds)||0;
+    const ageLabel=age<60?age+' detik':Math.floor(age/60)+' menit';
+    status.textContent='Analisis frame tersimpan ('+ageLabel+' lalu; '+data.frame_modified_at+').';
+    result.textContent='Waktu frame: '+data.frame_modified_at+' | Usia saat dianalisis: '+ageLabel+' lalu.\n\n'+(data.analysis||'Tidak ada hasil analisis.');
     await loadGameVisionHistory();
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
@@ -1299,6 +1306,64 @@ def delete_fact(index):
     return jsonify({"status": "deleted"})
 
 
+
+def answer_task_query(user_message, tasks):
+    """Answer task-list questions strictly from the persisted task store."""
+    text = user_message.lower()
+    asks_pending = any(term in text for term in (
+        "belum selesai", "belum ditandai selesai", "tugas aktif",
+        "daftar tugas aktif", "pending task", "unfinished task",
+    ))
+    asks_next = any(term in text for term in (
+        "prioritas pekerjaan berikutnya", "prioritas pekerjaan", "pekerjaan berikutnya",
+        "prioritas tugas berikutnya", "tugas berikutnya",
+    ))
+    if not (asks_pending or asks_next):
+        return None
+
+    pending = [
+        task for task in tasks
+        if isinstance(task, dict) and not bool(task.get("done"))
+        and isinstance(task.get("title"), str) and task["title"].strip()
+    ]
+    if not pending:
+        return "Tidak ada tugas yang belum selesai dalam daftar tugas tersimpan."
+
+    if asks_next:
+        priority_rank = {"tinggi": 0, "sedang": 1, "rendah": 2}
+        today = datetime.now().date()
+        def task_rank(task):
+            deadline = task.get("deadline", "")
+            try:
+                due = datetime.strptime(deadline, "%Y-%m-%d").date() if deadline else None
+            except (TypeError, ValueError):
+                due = None
+            overdue_rank = 0 if due and due < today else 1
+            due_key = due.toordinal() if due else 10**9
+            return (overdue_rank, priority_rank.get(task.get("priority"), 1), due_key)
+        chosen = min(pending, key=task_rank)
+        deadline = chosen.get("deadline") or "tanpa deadline"
+        try:
+            due = datetime.strptime(chosen.get("deadline", ""), "%Y-%m-%d").date()
+            overdue = due < today
+        except (TypeError, ValueError):
+            overdue = False
+        status = " (terlambat)" if overdue else ""
+        return (
+            "Prioritas pekerjaan berikutnya berdasarkan daftar tugas tersimpan: "
+            f"{chosen['title']} — prioritas {chosen.get('priority', 'sedang')}, "
+            f"deadline {deadline}{status}. "
+            "Penentuan ini hanya menggunakan tugas yang belum selesai."
+        )
+
+    lines = [
+        f"{index}. {task['title']} — prioritas {task.get('priority', 'sedang')}, "
+        f"deadline {task.get('deadline') or 'tanpa deadline'}"
+        for index, task in enumerate(pending, start=1)
+    ]
+    return "Tugas yang belum selesai berdasarkan daftar tugas tersimpan:\n" + "\n".join(lines)
+
+
 @app.post("/chat")
 def chat():
     payload = _json_object_payload()
@@ -1324,6 +1389,17 @@ def chat():
             "agent_plan": agent_plan,
             "agent_decision": decision,
         }), 409
+
+
+    task_reply = answer_task_query(user_message, load_tasks())
+    if task_reply is not None:
+        append_chat_exchange(user_message, task_reply)
+        return jsonify({
+            "reply": task_reply,
+            "memory_suggestion": None,
+            "agent_plan": agent_plan,
+            "agent_decision": decision,
+        })
 
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
@@ -1523,13 +1599,25 @@ def analyze_latest_live_frame():
             endpoint=GROQ_URL,
             max_completion_tokens=1200,
         )
+        # Measure age after the vision request, against the same captured frame
+        # timestamp. Re-reading the live path here could describe a newer frame.
+        frame_captured_at = datetime.fromisoformat(frame_info["modified_at"])
+        frame_age_seconds = max(
+            0, int((datetime.now(timezone.utc) - frame_captured_at).total_seconds())
+        )
         history_count = append_analysis_history(
-            make_history_entry("live-frame.jpg", 0, 1, analysis),
+            make_history_entry(
+                "live-frame.jpg", 0, 1, analysis,
+                frame_modified_at=frame_info["modified_at"],
+                frame_age_seconds=frame_age_seconds,
+            ),
             GAME_VISION_HISTORY_FILE,
         )
         return jsonify({
             "status": "analyzed",
             "analysis": analysis,
+            "frame_modified_at": frame_info["modified_at"],
+            "frame_age_seconds": frame_age_seconds,
             "history_count": history_count,
         })
     except GameVisionError as exc:

@@ -230,12 +230,17 @@ def get_live_frame_info(live_frame_file=None):
         stat_result = path.stat()
         if stat_result.st_size < 1 or stat_result.st_size > MAX_LIVE_FRAME_SIZE:
             return None
+        modified_at = datetime.fromtimestamp(
+            stat_result.st_mtime, timezone.utc
+        )
+        age_seconds = max(
+            0, int((datetime.now(timezone.utc) - modified_at).total_seconds())
+        )
         return {
             "name": path.name,
             "size": stat_result.st_size,
-            "modified_at": datetime.fromtimestamp(
-                stat_result.st_mtime, timezone.utc
-            ).isoformat(),
+            "modified_at": modified_at.isoformat(),
+            "age_seconds": age_seconds,
         }
     except OSError:
         return None
@@ -274,24 +279,38 @@ def append_analysis_history(entry, history_file=None):
     offset = entry.get("offset")
     total = entry.get("total")
     timestamp = entry.get("timestamp")
+    frame_modified_at = entry.get("frame_modified_at")
+    frame_age_seconds = entry.get("frame_age_seconds")
     if (
         not isinstance(filename, str) or Path(filename).name != filename
         or not isinstance(analysis, str) or not analysis.strip()
         or isinstance(offset, bool) or not isinstance(offset, int) or offset < 0
         or isinstance(total, bool) or not isinstance(total, int) or total < 1
         or not isinstance(timestamp, str) or not timestamp
+        or (frame_modified_at is not None and (
+            not isinstance(frame_modified_at, str) or not frame_modified_at
+        ))
+        or (frame_age_seconds is not None and (
+            isinstance(frame_age_seconds, bool)
+            or not isinstance(frame_age_seconds, int) or frame_age_seconds < 0
+        ))
     ):
         raise ValueError("History entry fields are invalid.")
     target = Path(history_file or HISTORY_FILE)
     with _LOCK:
         entries = _read_history(target)
-        entries.append({
+        stored_entry = {
             "timestamp": timestamp,
             "file": filename,
             "offset": offset,
             "total": total,
             "analysis": analysis[:12000],
-        })
+        }
+        if frame_modified_at is not None:
+            stored_entry["frame_modified_at"] = frame_modified_at
+        if frame_age_seconds is not None:
+            stored_entry["frame_age_seconds"] = frame_age_seconds
+        entries.append(stored_entry)
         entries = entries[-MAX_GAME_HISTORY:]
         try:
             encoded = json.dumps(entries, ensure_ascii=False, indent=2).encode("utf-8")
@@ -301,11 +320,19 @@ def append_analysis_history(entry, history_file=None):
     return len(entries)
 
 
-def make_history_entry(filename, offset, total, analysis):
-    return {
+def make_history_entry(
+    filename, offset, total, analysis, frame_modified_at=None,
+    frame_age_seconds=None,
+):
+    entry = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "file": filename,
         "offset": offset,
         "total": total,
         "analysis": analysis,
     }
+    if frame_modified_at is not None:
+        entry["frame_modified_at"] = frame_modified_at
+    if frame_age_seconds is not None:
+        entry["frame_age_seconds"] = frame_age_seconds
+    return entry

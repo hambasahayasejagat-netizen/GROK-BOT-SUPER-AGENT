@@ -1,6 +1,8 @@
+import json
 import os
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -233,10 +235,44 @@ class GameVisionRouteTests(unittest.TestCase):
         ), patch("app.complete_chat", return_value="Saldo R terlihat.") as complete:
             response = self.client.post("/game-vision/analyze-live", json={}, headers={"Origin": "http://localhost"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["analysis"], "Saldo R terlihat.")
+        data = response.get_json()
+        self.assertEqual(data["analysis"], "Saldo R terlihat.")
+        self.assertIn("frame_modified_at", data)
+        self.assertIsInstance(data["frame_age_seconds"], int)
+        self.assertGreaterEqual(data["frame_age_seconds"], 0)
+        history = json.loads(self.history.read_text(encoding="utf-8"))
+        self.assertEqual(history[0]["frame_modified_at"], data["frame_modified_at"])
+        self.assertEqual(history[0]["frame_age_seconds"], data["frame_age_seconds"])
         self.assertEqual(complete.call_args.kwargs["model"], "qwen/qwen3.8-27b")
         self.assertEqual(complete.call_args.kwargs["max_completion_tokens"], 1200)
         self.assertTrue(self.history.exists())
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
+    def test_analyze_live_frame_allows_old_frame_and_reports_its_age(self):
+        from game_vision_service import save_live_frame
+        frame_path = save_live_frame(jpeg_bytes(), self.live_dir)
+        old_time = 1_700_000_000
+        os.utime(frame_path, (old_time, old_time))
+        fixed_now = datetime.fromisoformat("2023-11-14T22:14:02+00:00")
+        with patch("app.GAME_VISION_LIVE_FRAME_FILE", frame_path), patch(
+            "app.GAME_VISION_HISTORY_FILE", self.history
+        ), patch("app.datetime") as datetime_mock, patch(
+            "app.complete_chat", return_value="Frame lama dianalisis."
+        ) as complete:
+            datetime_mock.fromisoformat.side_effect = datetime.fromisoformat
+            datetime_mock.now.return_value = fixed_now
+            response = self.client.post(
+                "/game-vision/analyze-live", json={},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["analysis"], "Frame lama dianalisis.")
+        self.assertEqual(data["frame_modified_at"], "2023-11-14T22:13:20+00:00")
+        self.assertEqual(data["frame_age_seconds"], 42)
+        history = json.loads(self.history.read_text(encoding="utf-8"))
+        self.assertEqual(history[0]["frame_age_seconds"], data["frame_age_seconds"])
+        complete.assert_called_once()
 
     def test_upload_stores_locally_without_calling_groq(self):
         with patch("app.GAME_VISION_SCREENSHOT_DIR", self.screens), patch(
@@ -342,6 +378,34 @@ class GameVisionRouteTests(unittest.TestCase):
         self.assertEqual(status.get_json()["total"], 1)
         self.assertEqual(history.status_code, 200)
         self.assertEqual(history.get_json()["history"][0]["analysis"], "Analisis")
+
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "vision-test-key"})
+    def test_receiving_live_frame_never_triggers_groq_or_analysis_history(self):
+        with patch("app.GAME_VISION_LIVE_DIR", self.live_dir), patch(
+            "app.GAME_VISION_LIVE_FRAME_FILE", self.live_dir / "latest.jpg"
+        ), patch("app.GAME_VISION_HISTORY_FILE", self.history), patch(
+            "app.complete_chat"
+        ) as complete:
+            started = self.client.post(
+                "/game-vision/pairing/start", json={},
+                headers={"Origin": "http://localhost"},
+            )
+            self.assertEqual(started.status_code, 200)
+            token = started.get_json()["token"]
+
+            received = self.client.post(
+                "/game-vision/live-frame",
+                data=jpeg_bytes(),
+                content_type="image/jpeg",
+                headers={"X-Game-Vision-Token": token},
+            )
+
+            self.assertEqual(received.status_code, 202)
+            self.assertEqual(received.get_json()["status"], "frame_received")
+            self.assertTrue((self.live_dir / "latest.jpg").is_file())
+            self.assertFalse(self.history.exists())
+            complete.assert_not_called()
 
 
 if __name__ == "__main__":

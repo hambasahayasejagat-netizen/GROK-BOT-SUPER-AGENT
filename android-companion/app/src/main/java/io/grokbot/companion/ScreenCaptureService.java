@@ -102,9 +102,12 @@ public final class ScreenCaptureService extends Service {
             DisplayMetrics metrics = new DisplayMetrics();
             WindowManager windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
             windowManager.getDefaultDisplay().getRealMetrics(metrics);
-            screenWidth = metrics.widthPixels;
-            screenHeight = metrics.heightPixels;
-            densityDpi = metrics.densityDpi;
+            CaptureSize captureSize = CaptureSize.fromDisplay(
+                    metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, 768
+            );
+            screenWidth = captureSize.widthPixels;
+            screenHeight = captureSize.heightPixels;
+            densityDpi = captureSize.densityDpi;
 
             captureThread = new HandlerThread("grok-screen-capture");
             captureThread.start();
@@ -231,16 +234,10 @@ public final class ScreenCaptureService extends Service {
             paddedBitmap.recycle();
             paddedBitmap = null;
 
-            int maxDimension = Math.max(croppedBitmap.getWidth(), croppedBitmap.getHeight());
-            if (maxDimension > 768) {
-                float scale = 768f / maxDimension;
-                int width = Math.max(1, Math.round(croppedBitmap.getWidth() * scale));
-                int height = Math.max(1, Math.round(croppedBitmap.getHeight() * scale));
-                scaledBitmap = Bitmap.createScaledBitmap(croppedBitmap, width, height, true);
-            } else {
-                scaledBitmap = croppedBitmap;
-                croppedBitmap = null;
-            }
+            // The virtual display is already capped at 768 px, avoiding a
+            // full-resolution bitmap plus a second downscaled bitmap per frame.
+            scaledBitmap = croppedBitmap;
+            croppedBitmap = null;
 
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 40, output);
@@ -299,8 +296,10 @@ public final class ScreenCaptureService extends Service {
                 updateNotification("Pairing atau endpoint lokal tidak tersedia. Observasi dihentikan.");
                 stopCapture();
             } else if (status == 202) {
+                // Keep the foreground notification stable during normal streaming.
+                // Updating it for every accepted frame (up to once per second) adds
+                // needless notification work and battery overhead.
                 consecutiveTransportFailures = 0;
-                updateNotification("Observasi aktif — frame lokal diterima.");
             } else if (status == 429) {
                 consecutiveTransportFailures = 0;
                 updateNotification("Menunggu batas satu frame per detik.");
