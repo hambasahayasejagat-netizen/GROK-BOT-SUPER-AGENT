@@ -153,7 +153,10 @@ def main():
                 result, reason = "BLOCKED", "FAST_FORWARD_NOT_POSSIBLE"
             else:
                 local_sha = git(root, "rev-parse", "HEAD").stdout.strip()
-                result, reason = "PASS", "UPDATED_OR_ALREADY_CURRENT"
+                if local_sha != remote_sha:
+                    result, reason = "BLOCKED", "LOCAL_MAIN_NOT_EQUAL_REMOTE_MAIN"
+                else:
+                    result, reason = "PASS", "UPDATED_OR_ALREADY_CURRENT"
     except Exception as exc:
         reason = str(exc)[:160]
     finally:
