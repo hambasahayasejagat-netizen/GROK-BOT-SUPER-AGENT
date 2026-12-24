@@ -155,7 +155,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
-          import json, os, pathlib, re, urllib.request
+          import json, os, re, stat, urllib.request
 
           task_id = os.environ.get("TASK_ID", "")
           source_id = os.environ.get("SOURCE_COMMENT_ID", "")
@@ -173,14 +173,25 @@ jobs:
           if task not in {"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"}:
               raise SystemExit("Invalid task name; report suppressed")
 
-          log_path = pathlib.Path("report-input/task.log")
-          if log_path.is_file():
-              with log_path.open("rb") as stream:
-                  stream.seek(max(0, log_path.stat().st_size - 12000))
-                  raw = stream.read(12000)
-              detail = raw.decode("utf-8", errors="replace")
-          else:
-              detail = "Task log artifact unavailable."
+          log_path = "report-input/task.log"
+          detail = "Task log artifact unavailable."
+          try:
+              # The artifact is untrusted: reject symlinks, special files, and
+              # non-regular paths before reading anything into the token-bearing job.
+              fd = os.open(
+                  log_path,
+                  os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+              )
+              try:
+                  metadata = os.fstat(fd)
+                  if stat.S_ISREG(metadata.st_mode):
+                      os.lseek(fd, max(0, metadata.st_size - 12000), os.SEEK_SET)
+                      raw = os.read(fd, 12000)
+                      detail = raw.decode("utf-8", errors="replace")
+              finally:
+                  os.close(fd)
+          except OSError:
+              pass
           detail = "".join(
               char for char in detail
               if char in "\n\r\t" or (ord(char) >= 32 and ord(char) != 127)
