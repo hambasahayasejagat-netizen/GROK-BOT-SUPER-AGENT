@@ -45,7 +45,7 @@ class RunnerValidationTests(unittest.TestCase):
         workflow = Path(".github/workflows/bridge-v3-task-runner.yml").read_text()
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("test \"$GITHUB_ACTOR\" = \"hambasahayasejagat-netizen\"", workflow)
-        self.assertIn("contents: read\\n  issues: write", workflow)
+        self.assertIn("contents: read\n  issues: write", workflow)
         self.assertIn("persist-credentials: false", workflow)
         self.assertIn('test "$(git rev-parse HEAD)" = "$TARGET_SHA"', workflow)
         execute = workflow.split("Execute fixed task on ephemeral runner", 1)[1].split(
