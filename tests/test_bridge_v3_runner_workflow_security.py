@@ -43,8 +43,7 @@ class BridgeV3RunnerWorkflowSecurityTests(unittest.TestCase):
         self.assertIn("tail -c 12000", self.task_job)
         self.assertIn("actions/upload-artifact@", self.task_job)
         self.assertIn("UNTRUSTED_OUTPUT_TAIL_BEGIN", self.report_job)
-        self.assertIn("stream.read(12000)", self.report_job)
-
+        self.assertIn("os.read(fd, 12000)", self.report_job)
 
     def test_report_rejects_symlink_and_non_regular_artifact_paths(self):
         self.assertIn("os.O_NOFOLLOW", self.report_job)
