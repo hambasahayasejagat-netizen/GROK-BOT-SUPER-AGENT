@@ -205,6 +205,9 @@ def fresh_healthy(started):
 def wait_for_report(token, task_id, timeout, expected_prefix):
     deadline = time.monotonic() + timeout
     query = urllib.parse.urlencode({"per_page": 100, "sort": "created", "direction": "desc"})
+    allowed_authors = {"hambasahayasejagat-netizen"}
+    if expected_prefix == "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER":
+        allowed_authors.add("github-actions[bot]")
     while time.monotonic() < deadline:
         _, comments = api(token, "GET", f"/repos/{REPO}/issues/{ISSUE}/comments?{query}")
         if not isinstance(comments, list):
@@ -216,7 +219,7 @@ def wait_for_report(token, task_id, timeout, expected_prefix):
             body = comment["body"]
             if (
                 isinstance(author, dict)
-                and author.get("login") == "hambasahayasejagat-netizen"
+                and author.get("login") in allowed_authors
                 and body.startswith(expected_prefix)
                 and f"TASK_ID: {task_id}" in body.splitlines()
             ):
