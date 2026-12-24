@@ -300,10 +300,9 @@ def get_comments(after_id=None):
         ):
             first_page_seen = True
             last_url = links.get("last", {}).get("url")
-            if (
-                after_id is None
-                and links.get("next", {}).get("url") is not None
-                and last_url is None
+            has_next_page = links.get("next", {}).get("url") is not None
+            if after_id is None and has_next_page and (
+                last_url is None or last_url == url
             ):
                 raise RuntimeError(
                     "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
