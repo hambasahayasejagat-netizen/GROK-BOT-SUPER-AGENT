@@ -502,13 +502,17 @@ def _git_executable() -> str:
 
 def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
     base = _root(root)
+    git = _git_executable()
+    # Use a minimal environment: inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG_*
+    # variables can redirect repository selection or alter Git's behavior.
     result = _run_bounded_process(
-        [_git_executable(), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+        [git, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "-C", str(base), "status", "--short", "--branch"],
         base, 15,
-        {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        {"PATH": str(Path(git).parent),
          "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
-         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull},
+         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+         "LC_ALL": "C"},
     )
     return result
 
