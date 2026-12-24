@@ -79,10 +79,10 @@ jobs:
               raise SystemExit("Invalid target commit SHA")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("task=" + task + "\\n")
-              output.write("task_id=" + task_id + "\\n")
-              output.write("target_sha=" + target_sha + "\\n")
-              output.write("source_comment_id=" + str(comment_id) + "\\n")
+              output.write("task=" + task + "\n")
+              output.write("task_id=" + task_id + "\n")
+              output.write("target_sha=" + target_sha + "\n")
+              output.write("source_comment_id=" + str(comment_id) + "\n")
           PY
 
   isolated-task:
@@ -223,11 +223,11 @@ jobs:
               pass
           detail = "".join(
               char for char in detail
-              if char in "\\n\\r\\t" or (ord(char) >= 32 and ord(char) != 127)
+              if char in "\n\r\t" or (ord(char) >= 32 and ord(char) != 127)
           )[-9000:]
 
           status = "PASS" if job_result == "success" else "FAIL_OR_NOT_STARTED"
-          body = "\\n".join([
+          body = "\n".join([
               "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER",
               "TASK_ID: " + task_id,
               "SOURCE_COMMENT_ID: " + source_id,
