@@ -34,6 +34,22 @@ class SafeCheckoutUpdaterTests(unittest.TestCase):
         self.assertNotIn("print(token)", self.source)
         self.assertIn("LOCAL_CHANGES_PRESERVED=YES", self.source)
 
+
+    def test_updater_requires_verified_report_for_success(self):
+        self.assertIn("report_verified = False", self.source)
+        self.assertIn("report_verified = True", self.source)
+        self.assertIn('result == "PASS" and report_verified', self.source)
+
+    def test_read_only_termux_diagnostic_reports_issue_112(self):
+        diagnostic = (ROOT / "scripts" / "report_termux_checkout_diagnostics.py").read_text(encoding="utf-8")
+        self.assertIn('MODE=READ_ONLY', diagnostic)
+        self.assertIn('/issues/{ISSUE}/comments', diagnostic)
+        self.assertIn('response.status != 201', diagnostic)
+        self.assertIn('NO_WORKTREE_MUTATION=YES', diagnostic)
+        self.assertNotIn('"reset"', diagnostic)
+        self.assertNotIn('"clean"', diagnostic)
+        self.assertNotIn('print(token)', diagnostic)
+
     def test_has_one_bounded_git_subprocess_entrypoint(self):
         calls = [
             node for node in ast.walk(self.tree)
