@@ -171,9 +171,10 @@ def check_environment(token):
 
 def monitor_lock_is_free():
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0)
     fd = os.open(LOCK, flags, 0o600)
     try:
-        if not os.path.isfile(LOCK) or LOCK.is_symlink():
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise RuntimeError("V3_LOCK_FILE_UNSAFE")
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -228,9 +229,10 @@ def main():
     started = time.time()
     token = None
     child = None
-    initial_launcher_hash = launcher_hash()
+    initial_launcher_hash = None
     task_id = "v3_activation_syntax_" + str(int(started))
     try:
+        initial_launcher_hash = launcher_hash()
         token = load_token()
         commit = check_environment(token)
         preflight_id = post_verified(token, "\n".join([
@@ -245,9 +247,15 @@ def main():
         ]))
 
         if monitor_lock_is_free():
-            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+            flags = (
+                os.O_WRONLY | os.O_CREAT | os.O_APPEND
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+            )
             log_fd = os.open(LOG, flags, 0o600)
             try:
+                if not stat.S_ISREG(os.fstat(log_fd).st_mode):
+                    raise RuntimeError("V3_LOG_PATH_NOT_REGULAR")
                 os.fchmod(log_fd, 0o600)
                 env = os.environ.copy()
                 env["GITHUB_TOKEN"] = token
@@ -326,7 +334,10 @@ def main():
                     "BRIDGE_V3_ACTIVATION_RESULT",
                     "RESULT=BLOCKED_OR_FAILED",
                     "ERROR=" + error[:200],
-                    "V2_LAUNCHER=UNCHANGED" if launcher_hash() == initial_launcher_hash else "V2_LAUNCHER=CHECK_REQUIRED",
+                    "V2_LAUNCHER=UNCHANGED" if (
+                        initial_launcher_hash is not None
+                        and launcher_hash() == initial_launcher_hash
+                    ) else "V2_LAUNCHER=CHECK_REQUIRED",
                     "LOCAL_TASK_EXECUTION=DISABLED",
                 ]))
                 print("ISSUE_112_FAILURE_REPORT_ID=" + str(report_id))
