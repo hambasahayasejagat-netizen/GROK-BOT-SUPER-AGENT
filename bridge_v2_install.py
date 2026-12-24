@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import shlex
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -28,11 +29,12 @@ SOURCES = {
     "bridge_update.py": "bridge_update.py",
     "bridge_approval.py": "bridge_approval.py",
     "bridge_runtime_diagnostic.py": "bridge_runtime_diagnostic.py",
+    "bridge_v2_provision.py": "bridge_v2_provision.py",
 }
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 # Pin every fetched installer payload to the exact CI-tested source commit.
-INSTALL_REF = "aef79e98f38f9903d1881aba77c6cb4c09c35c8f"
+INSTALL_REF = "931cfb8f0ae79b60a5a6fc7d634109c570050f18"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
@@ -164,6 +166,92 @@ def _backup_existing(root: Path, backup_dir: Path, target: str) -> bool:
         return True
     finally:
         os.close(fd)
+
+
+def _boot_paths():
+    termux_dir = Path.home() / ".termux"
+    boot_dir = termux_dir / "boot"
+    return termux_dir, boot_dir, boot_dir / "start-grok-bridge"
+
+
+def _ensure_boot_dir() -> Path:
+    termux_dir, boot_dir, _ = _boot_paths()
+    for directory in (termux_dir, boot_dir):
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise RuntimeError(f"Direktori Termux boot tidak aman: {directory.name}")
+    return boot_dir
+
+
+def _backup_boot_script(backup_dir: Path) -> None:
+    _, _, boot_path = _boot_paths()
+    backup = backup_dir / "start-grok-bridge"
+    try:
+        fd, info = _open_regular_read(boot_path)
+    except FileNotFoundError:
+        _write_new_file(backup_dir / "boot-script-absent", b"1", 0o600)
+        return
+    try:
+        if info.st_size > 200_000:
+            raise RuntimeError("Skrip boot lokal terlalu besar untuk backup")
+        chunks = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        _write_new_file(backup, b"".join(chunks), stat.S_IMODE(info.st_mode))
+    finally:
+        os.close(fd)
+
+
+def _install_v2_boot_script(root: Path) -> None:
+    _ensure_boot_dir()
+    _, _, boot_path = _boot_paths()
+    python_bin = shlex.quote(sys.executable)
+    script = shlex.quote(str(root / "bridge_agent_v2.py"))
+    log_file = shlex.quote(str(root / "bridge_v2.log"))
+    working_dir = shlex.quote(str(root))
+    content = (
+        "#!/data/data/com.termux/files/usr/bin/bash\n"
+        "termux-wake-lock\n"
+        f"cd {working_dir} || exit 1\n"
+        "sleep 15\n"
+        "# Bridge V2 enforces a repository-local exclusive instance lock.\n"
+        f"nohup {python_bin} {script} >> {log_file} 2>&1 &\n"
+    ).encode("utf-8")
+    _atomic_replace(boot_path, content, 0o700)
+
+
+def _restore_boot_script(backup_dir: Path) -> None:
+    _ensure_boot_dir()
+    _, _, boot_path = _boot_paths()
+    backup = backup_dir / "start-grok-bridge"
+    if backup.is_file() and not backup.is_symlink():
+        fd, info = _open_regular_read(backup)
+        try:
+            chunks = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            _atomic_replace(boot_path, b"".join(chunks), stat.S_IMODE(info.st_mode))
+        finally:
+            os.close(fd)
+        return
+    if (backup_dir / "boot-script-absent").is_file():
+        try:
+            fd, info = _open_regular_read(boot_path)
+        except FileNotFoundError:
+            return
+        else:
+            os.close(fd)
+            _unlink_if_same(boot_path, info.st_dev, info.st_ino)
 
 
 def run_git(root: Path, *args: str) -> str:
@@ -334,6 +422,71 @@ def restore(backups: Path, root: Path) -> None:
             os.close(fd)
 
 
+def _v2_setup_environment() -> dict[str, str]:
+    allowed = (
+        "PATH", "HOME", "LANG", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
+        "TMPDIR", "LD_LIBRARY_PATH", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+    )
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env.update({
+        "PIP_CONFIG_FILE": os.devnull,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PIP_NO_INPUT": "1",
+        "PYTHONNOUSERSITE": "1",
+    })
+    return env
+
+
+def prepare_v2_environment(root: Path, provision_result: str) -> str:
+    """Create/install only a new V2 venv; never mutate an existing venv or source tree."""
+    if "V2_PROVISION_STATUS: SUCCESS" not in provision_result:
+        return "V2_ENV_SETUP: SKIPPED (V2 source was not newly provisioned)"
+    app_dir = Path(root) / "v2"
+    venv_dir = app_dir / ".venv"
+    interpreter = venv_dir / "bin" / "python"
+    if venv_dir.exists() or venv_dir.is_symlink():
+        if interpreter.is_file() and not interpreter.is_symlink():
+            return "V2_ENV_SETUP: SKIPPED_EXISTING_VENV"
+        return "V2_ENV_SETUP: SKIPPED_EXISTING_INCOMPLETE_VENV"
+    try:
+        venv_dir.mkdir(mode=0o700)
+        env = _v2_setup_environment()
+        subprocess.run(
+            [sys.executable, "-m", "venv", str(venv_dir)],
+            cwd=app_dir, env=env, check=True, timeout=180,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        if not interpreter.is_file() or interpreter.is_symlink():
+            raise RuntimeError("V2 virtual environment interpreter was not created.")
+        subprocess.run(
+            [
+                str(interpreter), "-m", "pip", "install",
+                "--disable-pip-version-check", "--no-input", "-e", ".",
+            ],
+            cwd=app_dir, env=env, check=True, timeout=600,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        return "V2_ENV_SETUP: SUCCESS"
+    except Exception as exc:
+        return f"V2_ENV_SETUP: FAIL ({type(exc).__name__})"
+
+
+def run_v2_runtime_check(root: Path, provision_result: str) -> str:
+    if "V2_PROVISION_STATUS: SUCCESS" not in provision_result:
+        return "V2_RUNTIME_RESULT: NOT_RUN (existing V2 tree preserved and not executed)"
+    try:
+        from bridge_runtime_diagnostic import v2_runtime_preflight
+        return v2_runtime_preflight(
+            "v2-termux-smoke-" + str(os.getpid()), Path(root)
+        )
+    except Exception as exc:
+        return (
+            f"V2_RUNTIME_RESULT: ERROR ({type(exc).__name__})"
+        )
+
+
 def validate_bridge_runtime(root: Path) -> str:
     """Validate Bridge-only imports without requiring the separate Flask/Game Vision app.
 
@@ -377,8 +530,13 @@ def main() -> int:
     backup_dir = _make_backup_dir(root)
     for target in SOURCES.values():
         _backup_existing(root, backup_dir, target)
+    _backup_boot_script(backup_dir)
 
     process = None
+    boot_changed = False
+    v2_provision_result = "V2_PROVISION_STATUS: NOT_RUN"
+    v2_env_result = "V2_ENV_SETUP: NOT_RUN"
+    v2_runtime_result = "V2_RUNTIME_RESULT: NOT_RUN"
     try:
         for target, data in payloads.items():
             destination = root / target
@@ -393,6 +551,11 @@ def main() -> int:
                 os.close(fd)
             _atomic_replace(destination, data, mode)
 
+        from bridge_v2_provision import provision_v2
+        v2_provision_result = provision_v2(root)
+        v2_env_result = prepare_v2_environment(root, v2_provision_result)
+        v2_runtime_result = run_v2_runtime_check(root, v2_provision_result)
+
         for target in SOURCES.values():
             subprocess.run(
                 [sys.executable, "-m", "py_compile", str(root / target)],
@@ -401,7 +564,8 @@ def main() -> int:
         subprocess.run(
             [sys.executable, "-c",
              "import requests, dotenv, bridge_update, bridge_approval, "
-             "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate"],
+             "bridge_runtime_diagnostic, bridge_task_ledger_stage68B_candidate, "
+             "bridge_v2_provision"],
             cwd=root, check=True, stdin=subprocess.DEVNULL,
         )
 
@@ -432,7 +596,12 @@ def main() -> int:
         if not started:
             raise RuntimeError("Startup Bridge V2 belum terkonfirmasi dalam 25 detik.")
 
+        _install_v2_boot_script(root)
+        boot_changed = True
+
         print("INSTALL_STATUS: SUCCESS")
+        print("BOOT_SCRIPT: UPDATED_WITH_BACKUP")
+        print(v2_provision_result)
         print(f"BRIDGE_V2_PID: {process.pid}")
         print(f"BACKUP_DIR: {backup_dir}")
         print("Laporan startup Bridge V2 tercatat di bridge_v2.log.")
@@ -445,6 +614,11 @@ def main() -> int:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 process.kill()
+        if boot_changed:
+            try:
+                _restore_boot_script(backup_dir)
+            except Exception as boot_exc:
+                print(f"BOOT_ROLLBACK_ERROR: {type(boot_exc).__name__}")
         restore(backup_dir, root)
         previous_bridge = root / active_script if active_script else None
         if previous_bridge and previous_bridge.is_file() and not process_matches(root, (active_script,)):
