@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run isolated Bridge V3 hardening tests and report KEY=VALUE results to Issue #1."""
+"""Run isolated Bridge V3 hardening tests and report KEY=VALUE results to Issue #112."""
 
 import json
 import os
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 REPOSITORY = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
-ISSUE_NUMBER = 1
+ISSUE_NUMBER = 112
 TASK = "bridge-v3-postfix-fresh-checkout-20261223"
 TEST_PATTERN = "test_bridge_v3_hardening.py"
 TEST_TIMEOUT_SECONDS = 180
@@ -212,12 +212,12 @@ def main():
         try:
             comment_id = send_comment(
                 token,
-                "\n".join(fields + ["REPORT_DELIVERY=POSTED_TO_ISSUE_1"]),
+                "\n".join(fields + ["REPORT_DELIVERY=POSTED_TO_ISSUE_112"]),
             )
         finally:
             token = None
         print("\n".join(fields + [
-            "REPORT_DELIVERY=POSTED_TO_ISSUE_1",
+            "REPORT_DELIVERY=POSTED_TO_ISSUE_112",
             "GITHUB_COMMENT_ID=" + str(comment_id),
         ]))
         return code
