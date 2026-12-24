@@ -92,7 +92,7 @@ class FakeRequests:
         self.comments.append({
             "id": 90000 + self.post_calls,
             "body": body,
-            "user": {"login": "hambasahayasejagat-netizen"},
+            "user": {"login": "hambasahayasejagat-netizen", "id": 366860106},
         })
         return FakeResponse({})
 
@@ -128,7 +128,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
                 "id": "integration-task",
                 "action": "health_check",
             }),
-            "user": {"login": "hambasahayasejagat-netizen"},
+            "user": {"login": "hambasahayasejagat-netizen", "id": 366860106},
         }]
         self.handle_calls = []
         self.handle_contexts = []
@@ -142,6 +142,8 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
             "ISSUE": 1,
             "BASE": "https://api.github.com",
             "REPO": "owner/repo",
+            "TRUSTED_GITHUB_LOGIN": "hambasahayasejagat-netizen",
+            "TRUSTED_GITHUB_USER_ID": 366860106,
             "HEADERS": {},
             "bridge_task_ledger": self.ledger,
             "requests": self.http,
@@ -311,7 +313,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
                 first_state.append(self.state.read_text())
                 raise self.http.ConnectionError("temporary network loss")
             self.http.comments.append({
-                "id": 90002, "body": body, "user": {"login": "hambasahayasejagat-netizen"}
+                "id": 90002, "body": body, "user": {"login": "hambasahayasejagat-netizen", "id": 366860106}
             })
             return FakeResponse({})
 
@@ -332,7 +334,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         def behavior(body):
             if self.http.post_calls == 1:
                 self.http.comments.append({
-                    "id": 90001, "body": body, "user": {"login": "hambasahayasejagat-netizen"}
+                    "id": 90001, "body": body, "user": {"login": "hambasahayasejagat-netizen", "id": 366860106}
                 })
                 first_state.append(self.state.read_text())
                 raise self.http.ConnectionError("response lost after acceptance")
@@ -381,7 +383,7 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
     def test_malformed_comment_does_not_advance_cursor(self):
         self.comments = [{
             "id": 12345, "body": None,
-            "user": {"login": "hambasahayasejagat-netizen"},
+            "user": {"login": "hambasahayasejagat-netizen", "id": 366860106},
         }]
         self.run_monitor()
         self.assertEqual(self.state.read_text(), "0")
@@ -396,7 +398,9 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         record = self.ledger.get(self.ledger_path, 12345)
         self.assertEqual(record["status"], "SUCCEEDED")
         self.assertEqual(self.handle_contexts, [{
-            "ledger_path": self.ledger_path, "comment_id": 12345,
+            "ledger_path": self.ledger_path,
+            "comment_id": 12345,
+            "author_id": 366860106,
         }])
 
     def test_missing_cursor_recovers_running_ledger_record(self):
@@ -494,6 +498,14 @@ class Stage68CMonitorIntegrationTests(unittest.TestCase):
         self.assertIn("JSON perintah tidak valid", record["result"])
         self.assertEqual(record["report_status"], "SENT")
         self.assertEqual(self.handle_calls, [])
+        self.assertGreaterEqual(int(self.state.read_text()), 12345)
+
+    def test_comment_from_non_owner_is_ignored_and_cursor_advances(self):
+        self.comments[0]["user"] = {"login": "other-user", "id": 999999}
+        self.run_monitor()
+        self.assertIsNone(self.ledger.get(self.ledger_path, 12345))
+        self.assertEqual(self.handle_calls, [])
+        self.assertEqual(self.http.post_calls, 0)
         self.assertGreaterEqual(int(self.state.read_text()), 12345)
 
 if __name__ == "__main__":

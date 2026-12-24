@@ -23,6 +23,8 @@ class RuntimePreflightTests(unittest.TestCase):
         self.assertFalse(compatible("4.0.0", (3, 0, 0), (4, 0, 0)))
         self.assertTrue(compatible("2.31.0", (2, 31, 0), (3, 0, 0)))
         self.assertFalse(compatible("2.30.9", (2, 31, 0), (3, 0, 0)))
+        self.assertFalse(compatible("12.2.0", (13, 0, 0), (14, 0, 0)))
+        self.assertFalse(compatible("12.1.9", (13, 0, 0), (14, 0, 0)))
         self.assertFalse(compatible("3.0.0rc1", (3, 0, 0), (4, 0, 0)))
         self.assertFalse(compatible("missing", (3, 0, 0), (4, 0, 0)))
 
@@ -85,7 +87,7 @@ class RuntimePreflightTests(unittest.TestCase):
     @patch("bridge_runtime_diagnostic.requests.Session")
     @patch("bridge_runtime_diagnostic.version")
     @patch("bridge_runtime_diagnostic.import_module")
-    def test_flags_old_pillow_and_missing_health_route(
+    def test_rejects_unsupported_pillow_and_flags_missing_health_route(
         self, import_module_mock, version_mock, session_mock
     ):
         versions = {"Flask": "3.1.0", "requests": "2.34.0", "Pillow": "12.2.0"}

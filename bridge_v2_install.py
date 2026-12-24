@@ -32,7 +32,7 @@ SOURCES = {
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 # Pin every fetched installer payload to the exact CI-tested source commit.
-INSTALL_REF = "aef79e98f38f9903d1881aba77c6cb4c09c35c8f"
+INSTALL_REF = "8ef41e4206fd51108acc385ea8c55f49a87093d7"
 
 
 def _open_regular_read(path: Path) -> tuple[int, os.stat_result]:
@@ -225,6 +225,39 @@ def fetch_install_payloads(root: Path) -> dict[str, bytes]:
         raise RuntimeError("Source Bridge tidak memiliki runtime_preflight; instalasi dibatalkan.")
     return payloads
 
+
+
+def post_install_report(root: Path, status: str, detail: str) -> str:
+    """Post a verified, non-command report to GitHub Issue #1."""
+    token = os.getenv("GITHUB_TOKEN") or dotenv_values(root / ".env").get("GITHUB_TOKEN")
+    if not isinstance(token, str) or not token.strip():
+        raise RuntimeError("GITHUB_TOKEN tidak tersedia untuk laporan Issue #1.")
+    report_id = "bridge-bootstrap-" + str(int(time.time()))
+    body = (
+        "GROK-REPORT: BRIDGE-BOOTSTRAP\n"
+        f"ID: {report_id}\n"
+        f"STATUS: {status}\n"
+        f"DETAIL: {detail}"
+    )
+    payload = json.dumps({"body": body}).encode("utf-8")
+    request = urllib.request.Request(
+        "https://api.github.com/repos/hambasahayasejagat-netizen/"
+        "GROK-BOT-SUPER-AGENT/issues/1/comments",
+        data=payload,
+        headers={
+            "Authorization": "Bearer " + token.strip(),
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "GROK-BOT-SUPER-AGENT-Bridge-Installer",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=25) as response:
+        result = json.loads(response.read(100_000).decode("utf-8"))
+        if response.status != 201 or not isinstance(result.get("id"), int):
+            raise RuntimeError("GitHub tidak mengonfirmasi laporan Issue #1.")
+    return str(result["id"])
 
 def _bridge_script_name(raw_cmdline: bytes, cwd: Path, root: Path):
     args = [
@@ -432,7 +465,12 @@ def main() -> int:
         if not started:
             raise RuntimeError("Startup Bridge V2 belum terkonfirmasi dalam 25 detik.")
 
+        report_comment_id = post_install_report(
+            root, "SUCCESS",
+            f"Bridge V2 aktif; PID={process.pid}; backup={backup_dir.name}; source_ref={INSTALL_REF}",
+        )
         print("INSTALL_STATUS: SUCCESS")
+        print(f"ISSUE_1_REPORT_COMMENT_ID: {report_comment_id}")
         print(f"BRIDGE_V2_PID: {process.pid}")
         print(f"BACKUP_DIR: {backup_dir}")
         print("Laporan startup Bridge V2 tercatat di bridge_v2.log.")
@@ -455,6 +493,14 @@ def main() -> int:
                     stdin=subprocess.DEVNULL, stdout=log,
                     stderr=subprocess.STDOUT, start_new_session=True,
                 )
+        try:
+            report_comment_id = post_install_report(
+                root, "ROLLBACK",
+                f"{type(exc).__name__}: {exc}; backup={backup_dir.name}",
+            )
+            print(f"ISSUE_1_REPORT_COMMENT_ID: {report_comment_id}")
+        except Exception as report_exc:
+            print(f"ISSUE_1_REPORT_STATUS: FAILED ({type(report_exc).__name__})")
         print(f"INSTALL_STATUS: ROLLBACK ({type(exc).__name__}: {exc})")
         print(f"BACKUP_DIR: {backup_dir}")
         return 1
