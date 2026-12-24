@@ -26,7 +26,9 @@ Only owner-authored `GROK-CMD:` comments on Issue #112 are commands. The monitor
 
 ## Termux activation sequence
 
-The repository cannot remotely start a process on the user's Android/Termux device. First run `scripts/safe_update_bridge_v3_checkout.py` from the local repository root. It fetches `origin/main`, audits tracked and untracked changes, and posts a verified metadata-only report to Issue #112. It fast-forwards only when the complete working tree is clean; if local changes exist, it leaves every file untouched and reports the blocking paths (with sensitive path names redacted). It never stashes, resets, cleans, checks out, restores, or uploads file contents.\n\nAfter the safe updater reports `CHECKOUT_SYNC=PASS`, activation requires one explicit device-side invocation of `scripts/activate_bridge_v3_sidecar.py` from the clean, current repository checkout.
+The repository cannot remotely start a process on the user's Android/Termux device. First run `scripts/safe_update_bridge_v3_checkout.py` from the local repository root. It fetches `origin/main`, audits tracked and untracked changes, and posts a verified metadata-only report to Issue #112. It fast-forwards only when the complete working tree is clean; if local changes exist, it leaves every file untouched and reports the blocking paths (with sensitive path names redacted). It never stashes, resets, cleans, checks out, restores, or uploads file contents.
+
+After the safe updater reports `CHECKOUT_SYNC=PASS`, activation requires one explicit device-side invocation of `scripts/activate_bridge_v3_sidecar.py` from the clean, current repository checkout.
 
 That script is designed to:
 1. Verify Android/Termux, the expected repository, the exact current `main` commit, required Python modules, and Issue #112 access without printing credentials.
