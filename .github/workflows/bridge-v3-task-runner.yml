@@ -82,6 +82,7 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -eu
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git fetch --no-tags origin "$GITHUB_REF"
           git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD
 
