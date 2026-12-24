@@ -333,8 +333,17 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             pid=4321, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0,
         )
         popen.return_value = fake
-        with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
-            result = workspace.git_status(self.root)
+        with patch.dict(os.environ, {
+            "PATH": str(self.root / "hostile"),
+            "GIT_DIR": str(self.root / "outside.git"),
+            "GIT_WORK_TREE": str(self.root / "outside"),
+            "GIT_INDEX_FILE": str(self.root / "outside.index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.fsmonitor",
+            "GIT_CONFIG_VALUE_0": "true",
+        }):
+            with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
+                result = workspace.git_status(self.root)
         self.assertEqual(len(result["stdout"].encode()), 16)
         self.assertEqual(len(result["stderr"].encode()), 16)
         self.assertTrue(result["stdout_truncated"])
@@ -346,6 +355,12 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertIn("core.hooksPath=/dev/null", args[0])
         self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
+        self.assertEqual(kwargs["env"]["PATH"], str(Path(args[0]).parent))
+        self.assertNotIn("GIT_DIR", kwargs["env"])
+        self.assertNotIn("GIT_WORK_TREE", kwargs["env"])
+        self.assertNotIn("GIT_INDEX_FILE", kwargs["env"])
+        self.assertNotIn("GIT_CONFIG_COUNT", kwargs["env"])
+        self.assertEqual(kwargs["env"]["LC_ALL"], "C")
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
         killpg.assert_not_called()
