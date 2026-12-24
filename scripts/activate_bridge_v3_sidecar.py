@@ -83,6 +83,11 @@ def load_token():
     return value
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
 def api(token, method, path, body=None):
     data = None if body is None else json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
@@ -96,7 +101,8 @@ def api(token, method, path, body=None):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(request, timeout=20) as response:
             raw = response.read(1_000_001)
             if len(raw) > 1_000_000:
                 raise RuntimeError("GITHUB_RESPONSE_TOO_LARGE")
