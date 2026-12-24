@@ -45,14 +45,21 @@ class RunnerValidationTests(unittest.TestCase):
         workflow = Path(".github/workflows/bridge-v3-task-runner.yml").read_text()
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("test \"$GITHUB_ACTOR\" = \"hambasahayasejagat-netizen\"", workflow)
-        self.assertIn("contents: read\n  issues: write", workflow)
+        self.assertIn("permissions: {}", workflow)
+        task_job = workflow.split("  isolated-task:\n", 1)[1].split(
+            "\n  report-result:\n", 1
+        )[0]
+        report_job = workflow.split("  report-result:\n", 1)[1]
+        self.assertIn("      contents: read", task_job)
+        self.assertNotIn("issues: write", task_job)
+        self.assertIn("      issues: write", report_job)
+        self.assertNotIn("contents: write", report_job)
         self.assertIn("persist-credentials: false", workflow)
         self.assertIn('test "$(git rev-parse HEAD)" = "$TARGET_SHA"', workflow)
-        execute = workflow.split("Execute fixed task on ephemeral runner", 1)[1].split(
-            "Report result to Bridge V3 inbox", 1
-        )[0]
-        self.assertNotIn("GH_TOKEN", execute)
-        self.assertNotIn("github.token", execute)
+        self.assertNotIn("GH_TOKEN", task_job)
+        self.assertNotIn("github.token", task_job)
+        self.assertNotIn("actions/checkout", report_job)
+        self.assertIn("actions/download-artifact@", report_job)
 
     def test_dispatch_requires_http_204(self):
         response = Mock(status_code=204)
