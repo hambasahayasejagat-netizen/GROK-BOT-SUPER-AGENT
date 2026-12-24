@@ -124,7 +124,16 @@ jobs:
               print("VALIDATED_TASK_ID=" + task_id)
               break
           else:
-              print("NO_PENDING_OWNER_COMMAND")
+              # Scheduled runs must make autonomous progress even when no owner
+              # command is waiting. Keep the fallback fixed and read-only.
+              task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]
+              target_sha = os.environ["GITHUB_SHA"]
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("task=python_tests\n")
+                  output.write("task_id=" + task_id + "\n")
+                  output.write("target_sha=" + target_sha + "\n")
+                  output.write("source_comment_id=SCHEDULED\n")
+              print("AUTONOMOUS_FALLBACK_TASK_ID=" + task_id)
 
   isolated-task:
     needs: validate-command
@@ -239,7 +248,7 @@ jobs:
           run_url = os.environ["RUN_URL"]
           if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id):
               raise SystemExit("Invalid task identifier; report suppressed")
-          if not re.fullmatch(r"[1-9][0-9]{0,19}", source_id):
+          if source_id != "SCHEDULED" and not re.fullmatch(r"[1-9][0-9]{0,19}", source_id):
               raise SystemExit("Invalid source comment ID; report suppressed")
           if not re.fullmatch(r"[0-9a-f]{40}", target_sha):
               raise SystemExit("Invalid target SHA; report suppressed")
