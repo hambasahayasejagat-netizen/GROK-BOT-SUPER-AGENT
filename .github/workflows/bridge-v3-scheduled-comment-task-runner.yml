@@ -33,7 +33,7 @@ jobs:
           import re
           import urllib.request
 
-          api = "https://api.github.com/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/112/comments?per_page=100"
+          api = "https://api.github.com/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/112/comments?per_page=100&sort=created&direction=desc"
           headers = {
               "Authorization": "Bearer " + os.environ["GH_TOKEN"],
               "Accept": "application/vnd.github+json",
@@ -77,7 +77,7 @@ jobs:
           def reject_constant(value):
               raise ValueError("Invalid JSON constant")
 
-          for comment in reversed(comments):
+          for comment in comments:
               if comment.get("user", {}).get("login") != "hambasahayasejagat-netizen":
                   continue
               comment_id = comment.get("id")
