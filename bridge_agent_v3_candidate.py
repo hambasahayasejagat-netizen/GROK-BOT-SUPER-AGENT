@@ -295,8 +295,7 @@ def get_comments(after_id=None):
         # The observed GitHub endpoint can paginate oldest-to-newest despite
         # direction=desc. Discover rel=last once, then walk backward efficiently.
         if (
-            after_id is not None
-            and not first_page_seen
+            not first_page_seen
             and ordering == "asc"
         ):
             first_page_seen = True
