@@ -43,7 +43,7 @@ class BridgeV3RunnerWorkflowSecurityTests(unittest.TestCase):
         self.assertIn("tail -c 12000", self.task_job)
         self.assertIn("actions/upload-artifact@", self.task_job)
         self.assertIn("UNTRUSTED_OUTPUT_TAIL_BEGIN", self.report_job)
-        self.assertIn("read_bytes()[-12000:]", self.report_job)
+        self.assertIn("stream.read(12000)", self.report_job)
 
 
 if __name__ == "__main__":
