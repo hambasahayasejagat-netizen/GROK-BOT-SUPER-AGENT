@@ -455,9 +455,9 @@ def handle(payload, ledger_context=None):
         return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
 
     if action not in INITIAL_ALLOWED_ACTIONS:
-        return f"ID: {task_id}\\nDITOLAK: tindakan di luar protokol read-only awal"
+        return f"ID: {task_id}\nDITOLAK: tindakan di luar protokol read-only awal"
     if action == "workspace" and payload.get("operation") not in INITIAL_ALLOWED_WORKSPACE_OPERATIONS:
-        return f"ID: {task_id}\\nDITOLAK: operasi workspace di luar protokol read-only awal"
+        return f"ID: {task_id}\nDITOLAK: operasi workspace di luar protokol read-only awal"
 
     if action == "isolated_task":
         source_comment_id = (
