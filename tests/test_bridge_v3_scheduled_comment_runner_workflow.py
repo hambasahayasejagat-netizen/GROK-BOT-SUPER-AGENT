@@ -34,6 +34,14 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.workflow)
 
+    def test_schedule_runs_autonomous_read_only_fallback_without_owner_input(self):
+        self.assertIn('task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]', self.workflow)
+        self.assertIn('target_sha = os.environ["GITHUB_SHA"]', self.workflow)
+        self.assertIn('output.write("task=python_tests\\n")', self.workflow)
+        self.assertIn('output.write("source_comment_id=SCHEDULED\\n")', self.workflow)
+        self.assertIn('source_id != "SCHEDULED"', self.workflow)
+        self.assertIn('TASK_JOB_RESULT', self.workflow)
+
     def test_permissions_are_isolated_by_job(self):
         validate = self.workflow.split("  validate-command:\n", 1)[1].split(
             "\n  isolated-task:\n", 1
