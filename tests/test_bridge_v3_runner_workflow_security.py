@@ -46,5 +46,10 @@ class BridgeV3RunnerWorkflowSecurityTests(unittest.TestCase):
         self.assertIn("stream.read(12000)", self.report_job)
 
 
+    def test_report_rejects_symlink_and_non_regular_artifact_paths(self):
+        self.assertIn("os.O_NOFOLLOW", self.report_job)
+        self.assertIn("os.fstat(fd)", self.report_job)
+        self.assertIn("stat.S_ISREG(metadata.st_mode)", self.report_job)
+
 if __name__ == "__main__":
     unittest.main()
