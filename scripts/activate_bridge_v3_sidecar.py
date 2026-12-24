@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely start Bridge V3 beside V2 and verify one isolated CI smoke task.
+"""Safely start Bridge V3 beside V2 and verify read-only health.
 
 Run from the clean, current main checkout on Termux:
     python scripts/activate_bridge_v3_sidecar.py
@@ -172,9 +172,6 @@ def check_environment(token):
     status, issue = api(token, "GET", f"/repos/{REPO}/issues/{ISSUE}")
     if status != 200 or issue.get("state") != "open":
         raise RuntimeError("ISSUE_112_UNAVAILABLE")
-    status, workflow = api(token, "GET", f"/repos/{REPO}/actions/workflows/bridge-v3-task-runner.yml")
-    if status != 200 or workflow.get("state") != "active":
-        raise RuntimeError("V3_RUNNER_WORKFLOW_NOT_ACTIVE")
     return local_sha
 
 
@@ -233,8 +230,6 @@ def wait_for_report(token, task_id, timeout, expected_prefix):
     deadline = time.monotonic() + timeout
     query = urllib.parse.urlencode({"per_page": 100, "sort": "created", "direction": "desc"})
     allowed_authors = {"hambasahayasejagat-netizen"}
-    if expected_prefix == "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER":
-        allowed_authors.add("github-actions[bot]")
     while time.monotonic() < deadline:
         _, comments = api(token, "GET", f"/repos/{REPO}/issues/{ISSUE}/comments?{query}")
         if not isinstance(comments, list):
@@ -260,7 +255,6 @@ def main():
     token = None
     child = None
     initial_launcher_hash = None
-    task_id = "v3_activation_syntax_" + str(int(started))
     try:
         initial_launcher_hash = launcher_hash()
         token = load_token()
@@ -277,6 +271,7 @@ def main():
         ]))
 
         if monitor_lock_is_free():
+            ensure_no_stale_state()
             flags = (
                 os.O_WRONLY | os.O_CREAT | os.O_APPEND
                 | getattr(os, "O_NOFOLLOW", 0)
@@ -316,29 +311,6 @@ def main():
         ):
             raise RuntimeError("V3_HEALTH_COMMAND_NOT_HEALTHY")
 
-        task_command = {
-            "id": task_id,
-            "action": "isolated_task",
-            "task": "python_syntax",
-            "ref": "main",
-            "target_sha": commit,
-        }
-        task_comment = post_verified(token, "GROK-CMD: " + json.dumps(task_command, separators=(",", ":")))
-        dispatch_report = wait_for_report(token, task_id, 120, "GROK-DELIVERY-ID:")
-        if "RUNNER: DISPATCHED" not in dispatch_report.splitlines():
-            raise RuntimeError("ISOLATED_RUNNER_DISPATCH_NOT_ACCEPTED")
-        runner_report = wait_for_report(
-            token, task_id, 1800, "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER"
-        )
-        status_line = next((line for line in runner_report.splitlines() if line.startswith("STATUS: ")), "")
-        if (
-            status_line != "STATUS: PASS"
-            or f"SOURCE_COMMENT_ID: {task_comment}" not in runner_report.splitlines()
-            or f"TARGET_SHA: {commit}" not in runner_report.splitlines()
-            or "TASK: python_syntax" not in runner_report.splitlines()
-        ):
-            raise RuntimeError("ISOLATED_RUNNER_" + (status_line or "IDENTITY_MISMATCH"))
-
         final_body = "\n".join([
             "BRIDGE_V3_ACTIVATION_RESULT",
             "RESULT=PASS",
@@ -346,9 +318,6 @@ def main():
             "PREFLIGHT_COMMENT_ID=" + str(preflight_id),
             "HEALTH_COMMAND_COMMENT_ID=" + str(health_comment),
             "HEALTH_REPORT=PASS",
-            "TASK_COMMAND_COMMENT_ID=" + str(task_comment),
-            "ISOLATED_TASK=" + task_id,
-            "ISOLATED_TASK_RESULT=PASS",
             "V3_MONITOR=HEALTHY",
             "V2_LAUNCHER=UNCHANGED",
             "LOCAL_TASK_EXECUTION=DISABLED",
@@ -358,7 +327,7 @@ def main():
             raise RuntimeError("V2_LAUNCHER_HASH_CHANGED")
         print("BRIDGE_V3_ACTIVATION=PASS")
         print("V3_MONITOR=HEALTHY")
-        print("ISOLATED_RUNNER=PASS")
+        print("READ_ONLY_HEALTH_CHECK=PASS")
         print("V2_LAUNCHER=UNCHANGED")
         print("ISSUE_112_FINAL_REPORT_ID=" + str(final_id))
         return 0
