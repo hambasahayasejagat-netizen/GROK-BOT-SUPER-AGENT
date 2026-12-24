@@ -7,7 +7,8 @@ on:
       - "bridge_agent_v3_candidate.py"
       - "bridge_v3_workspace.py"
       - "tests/test_bridge_v3_*.py"
-      - ".github/workflows/bridge-v3-check.yml"\n      - ".github/workflows/bridge-v3-task-runner.yml"
+      - ".github/workflows/bridge-v3-check.yml"
+      - ".github/workflows/bridge-v3-task-runner.yml"
 
 permissions:
   contents: read
