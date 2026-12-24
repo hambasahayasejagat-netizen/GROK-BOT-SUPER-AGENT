@@ -3,6 +3,8 @@ name: Bridge V3 Scheduled Owner Comment Task Runner
 on:
   schedule:
     - cron: "2/5 * * * *"
+  issue_comment:
+    types: [created]
 
 permissions: {}
 
@@ -12,6 +14,8 @@ concurrency:
 
 jobs:
   validate-command:
+    if: >-
+      ${{ github.event_name == 'schedule' || (github.event_name == 'issue_comment' && github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
