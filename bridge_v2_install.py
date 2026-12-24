@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import shlex
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -164,6 +165,92 @@ def _backup_existing(root: Path, backup_dir: Path, target: str) -> bool:
         return True
     finally:
         os.close(fd)
+
+
+def _boot_paths():
+    termux_dir = Path.home() / ".termux"
+    boot_dir = termux_dir / "boot"
+    return termux_dir, boot_dir, boot_dir / "start-grok-bridge"
+
+
+def _ensure_boot_dir() -> Path:
+    termux_dir, boot_dir, _ = _boot_paths()
+    for directory in (termux_dir, boot_dir):
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise RuntimeError(f"Direktori Termux boot tidak aman: {directory.name}")
+    return boot_dir
+
+
+def _backup_boot_script(backup_dir: Path) -> None:
+    _, _, boot_path = _boot_paths()
+    backup = backup_dir / "start-grok-bridge"
+    try:
+        fd, info = _open_regular_read(boot_path)
+    except FileNotFoundError:
+        _write_new_file(backup_dir / "boot-script-absent", b"1", 0o600)
+        return
+    try:
+        if info.st_size > 200_000:
+            raise RuntimeError("Skrip boot lokal terlalu besar untuk backup")
+        chunks = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        _write_new_file(backup, b"".join(chunks), stat.S_IMODE(info.st_mode))
+    finally:
+        os.close(fd)
+
+
+def _install_v2_boot_script(root: Path) -> None:
+    _ensure_boot_dir()
+    _, _, boot_path = _boot_paths()
+    python_bin = shlex.quote(sys.executable)
+    script = shlex.quote(str(root / "bridge_agent_v2.py"))
+    log_file = shlex.quote(str(root / "bridge_v2.log"))
+    working_dir = shlex.quote(str(root))
+    content = (
+        "#!/data/data/com.termux/files/usr/bin/bash\n"
+        "termux-wake-lock\n"
+        f"cd {working_dir} || exit 1\n"
+        "sleep 15\n"
+        "# Bridge V2 enforces a repository-local exclusive instance lock.\n"
+        f"nohup {python_bin} {script} >> {log_file} 2>&1 &\n"
+    ).encode("utf-8")
+    _atomic_replace(boot_path, content, 0o700)
+
+
+def _restore_boot_script(backup_dir: Path) -> None:
+    _ensure_boot_dir()
+    _, _, boot_path = _boot_paths()
+    backup = backup_dir / "start-grok-bridge"
+    if backup.is_file() and not backup.is_symlink():
+        fd, info = _open_regular_read(backup)
+        try:
+            chunks = []
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            _atomic_replace(boot_path, b"".join(chunks), stat.S_IMODE(info.st_mode))
+        finally:
+            os.close(fd)
+        return
+    if (backup_dir / "boot-script-absent").is_file():
+        try:
+            fd, info = _open_regular_read(boot_path)
+        except FileNotFoundError:
+            return
+        else:
+            os.close(fd)
+            _unlink_if_same(boot_path, info.st_dev, info.st_ino)
 
 
 def run_git(root: Path, *args: str) -> str:
@@ -377,8 +464,10 @@ def main() -> int:
     backup_dir = _make_backup_dir(root)
     for target in SOURCES.values():
         _backup_existing(root, backup_dir, target)
+    _backup_boot_script(backup_dir)
 
     process = None
+    boot_changed = False
     try:
         for target, data in payloads.items():
             destination = root / target
@@ -432,6 +521,9 @@ def main() -> int:
         if not started:
             raise RuntimeError("Startup Bridge V2 belum terkonfirmasi dalam 25 detik.")
 
+        _install_v2_boot_script(root)
+        boot_changed = True
+
         print("INSTALL_STATUS: SUCCESS")
         print(f"BRIDGE_V2_PID: {process.pid}")
         print(f"BACKUP_DIR: {backup_dir}")
@@ -445,6 +537,11 @@ def main() -> int:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 process.kill()
+        if boot_changed:
+            try:
+                _restore_boot_script(backup_dir)
+            except Exception as boot_exc:
+                print(f"BOOT_ROLLBACK_ERROR: {type(boot_exc).__name__}: {boot_exc}")
         restore(backup_dir, root)
         previous_bridge = root / active_script if active_script else None
         if previous_bridge and previous_bridge.is_file() and not process_matches(root, (active_script,)):
