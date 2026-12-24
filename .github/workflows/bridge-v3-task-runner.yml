@@ -48,10 +48,10 @@ jobs:
           set -eu
           : > task.log
           test "$GITHUB_ACTOR" = "hambasahayasejagat-netizen"
-          case "$GITHUB_REF" in
-            refs/heads/*) ;;
-            *) echo "Runner hanya menerima ref branch" >&2; exit 2 ;;
-          esac
+          test "$GITHUB_REF" = "refs/heads/main" || {
+            echo "Workflow runner hanya boleh berjalan dari ref main" >&2
+            exit 2
+          }
           case "$TASK" in
             python_syntax|python_tests|gradle_test|gradle_debug_assemble) ;;
             *) echo "Task tidak diizinkan" >&2; exit 2 ;;
