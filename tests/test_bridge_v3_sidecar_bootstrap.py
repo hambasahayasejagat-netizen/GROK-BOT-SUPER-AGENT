@@ -28,7 +28,7 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         self.assertNotIn('["git", "clean"', self.source)
 
     def test_reports_only_metadata_and_never_prints_token_or_process_output(self):
-        self.assertIn('"/issues/{ISSUE}/comments"', self.source)
+        self.assertIn('f"/repos/{REPO}/issues/{ISSUE}/comments"', self.source)
         self.assertIn('"ISSUE_112_REPORT="', self.source)
         self.assertNotIn('print(token)', self.source)
         self.assertNotIn('print(activation.stdout', self.source)
