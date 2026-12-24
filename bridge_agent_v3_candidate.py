@@ -18,6 +18,7 @@ import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
 import bridge_v3_quarantine_spool
 import bridge_v3_health
 import bridge_v3_workspace
+import bridge_v3_runner
 import hashlib
 
 BASE = "https://api.github.com"
@@ -441,6 +442,24 @@ def handle(payload, ledger_context=None):
     if not isinstance(action, str):
         return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
 
+    if action == "isolated_task":
+        source_comment_id = (
+            ledger_context.get("comment_id")
+            if isinstance(ledger_context, dict) else None
+        )
+        try:
+            dispatched = bridge_v3_runner.dispatch_task(
+                payload, source_comment_id, _github_headers
+            )
+            encoded = json.dumps(dispatched, ensure_ascii=False, separators=(",", ":"))
+            return (
+                f"ID: {task_id}\\nRUNNER: DISPATCHED\\n"
+                "RESULT_PENDING: laporan hasil runner akan dikirim terpisah ke Issue #112\\n"
+                f"DISPATCH_JSON: {encoded}"
+            )
+        except bridge_v3_runner.RunnerDispatchError as exc:
+            return f"ID: {task_id}\\nDITOLAK: isolated runner: {exc}"
+
     if action == "health_check":
         return _health_check_result(task_id)
     if action == "workspace":
@@ -540,6 +559,23 @@ def classify_result(action, result):
                 ):
                     return "NEEDS_REVIEW"
             return "SUCCEEDED"
+        return "NEEDS_REVIEW"
+
+    if action == "isolated_task":
+        markers = [line for line in lines if line == "RUNNER: DISPATCHED"]
+        pending = [line for line in lines if line.startswith("RESULT_PENDING: ")]
+        payloads = [line for line in lines if line.startswith("DISPATCH_JSON: ")]
+        if len(markers) == len(pending) == len(payloads) == 1:
+            try:
+                value = json.loads(payloads[0][len("DISPATCH_JSON: "):])
+            except (ValueError, TypeError):
+                return "NEEDS_REVIEW"
+            if (
+                isinstance(value, dict)
+                and value.get("status") == "DISPATCHED"
+                and value.get("task_id") == lines[0][4:]
+            ):
+                return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
     if action == "health_check":
@@ -1027,13 +1063,10 @@ def _monitor_loop():
                                     "DITOLAK: JSON perintah tidak valid"
                                 )
                             else:
-                                if action == "apply_update":
-                                    result = handle(payload, {
-                                        "ledger_path": ledger_path,
-                                        "comment_id": cid,
-                                    })
-                                else:
-                                    result = handle(payload)
+                                result = handle(payload, {
+                                    "ledger_path": ledger_path,
+                                    "comment_id": cid,
+                                })
 
                             status = classify_result(action, result)
                             bridge_task_ledger.complete(
