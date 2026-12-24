@@ -289,19 +289,27 @@ def get_comments(after_id=None):
             if ordering is not None and ordering != page_order:
                 raise RuntimeError("Arah pagination komentar GitHub berubah")
             ordering = page_order
-        elif page_ids and ordering is None:
-            ordering = "desc"
+        # A one-item page does not reveal its ordering. During bootstrap,
+        # fail closed if more pages exist rather than guessing which end is newest.
+        has_next_page = links.get("next", {}).get("url") is not None
+        if after_id is None and has_next_page and len(page_ids) < 2:
+            raise RuntimeError(
+                "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
+            )
 
         # The observed GitHub endpoint can paginate oldest-to-newest despite
-        # direction=desc. Discover rel=last once, then walk backward efficiently.
-        if (
-            after_id is not None
-            and not first_page_seen
-            and ordering == "asc"
-        ):
+        # direction=desc. Only a positively observed ascending page may jump
+        # to rel=last; a descending page is already the newest page.
+        if not first_page_seen and ordering == "asc":
             first_page_seen = True
-            last_url = links.get("last", {}).get("url")
-            if last_url is not None and last_url != url:
+            # With no next page, this is the only page and therefore already
+            # contains the newest comments; rel=last is unnecessary.
+            if has_next_page:
+                last_url = links.get("last", {}).get("url")
+                if last_url is None or last_url == url:
+                    raise RuntimeError(
+                        "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
+                    )
                 if not _is_trusted_pagination_url(last_url):
                     raise RuntimeError("URL pagination GitHub tidak tepercaya")
                 url = last_url
@@ -361,10 +369,10 @@ def get_comments(after_id=None):
     return sorted(result, key=lambda x: x["id"])
 
 def bootstrap_cursor(comments):
-    """Start immediately before the oldest item in the fetched page.
+    """Start at the newest existing comment so activation never replays history.
 
-    This lets the first poll process commands already present at startup instead
-    of silently treating the entire newest page as previously consumed.
+    The first poll is an activation boundary, not a backlog replay. Only comments
+    created after this cursor may become commands for the newly started monitor.
     """
     if not isinstance(comments, list):
         raise ValueError("Daftar komentar bootstrap tidak valid")
@@ -373,7 +381,7 @@ def bootstrap_cursor(comments):
     ids = [item.get("id") for item in comments if isinstance(item, dict)]
     if len(ids) != len(comments) or any(type(value) is not int or value <= 0 for value in ids):
         raise ValueError("ID komentar bootstrap tidak valid")
-    return min(ids) - 1
+    return max(ids)
 
 
 def _bounded_report_body(message, delivery_marker, source_id, task_id):
