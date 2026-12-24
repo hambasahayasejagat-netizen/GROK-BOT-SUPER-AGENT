@@ -11,7 +11,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
 
     def test_schedule_and_owner_comment_are_the_only_triggers(self):
         self.assertIn('    - cron: "2/5 * * * *"', self.workflow)
-        self.assertIn("  issue_comment:\\n    types: [created]", self.workflow)
+        self.assertIn("  issue_comment:\n    types: [created]", self.workflow)
         self.assertIn("github.event.issue.number == 112", self.workflow)
         self.assertIn("github.event.comment.user.login == 'hambasahayasejagat-netizen'", self.workflow)
         self.assertNotIn("workflow_dispatch:", self.workflow)
