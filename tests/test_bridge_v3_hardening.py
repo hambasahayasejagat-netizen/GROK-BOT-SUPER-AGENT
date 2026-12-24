@@ -309,9 +309,6 @@ class TermuxTaskBoundaryTests(unittest.TestCase):
                     workspace.run_task(directory, "python_tests", timeout=5)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TermuxReporterVerificationTests(unittest.TestCase):
     @staticmethod
@@ -358,3 +355,6 @@ class TermuxReporterVerificationTests(unittest.TestCase):
                 with patch.object(reporter.urllib.request, "urlopen", return_value=self._response(payload)):
                     with self.assertRaisesRegex(RuntimeError, "GITHUB_COMMENT_RESPONSE_NOT_VERIFIED"):
                         reporter.send_comment(token, body)
+
+if __name__ == "__main__":
+    unittest.main()
