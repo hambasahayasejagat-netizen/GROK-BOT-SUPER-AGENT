@@ -46,10 +46,10 @@ class RunnerValidationTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("test \"$GITHUB_ACTOR\" = \"hambasahayasejagat-netizen\"", workflow)
         self.assertIn("permissions: {}", workflow)
-        task_job = workflow.split("  isolated-task:\\n", 1)[1].split(
-            "\\n  report-result:\\n", 1
+        task_job = workflow.split("  isolated-task:\n", 1)[1].split(
+            "\n  report-result:\n", 1
         )[0]
-        report_job = workflow.split("  report-result:\\n", 1)[1]
+        report_job = workflow.split("  report-result:\n", 1)[1]
         self.assertIn("      contents: read", task_job)
         self.assertNotIn("issues: write", task_job)
         self.assertIn("      issues: write", report_job)
