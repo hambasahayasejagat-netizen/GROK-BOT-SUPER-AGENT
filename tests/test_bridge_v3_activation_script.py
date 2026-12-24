@@ -73,6 +73,8 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
 
     def test_reports_are_verified_and_credentials_are_not_printed(self):
         self.assertIn("def post_verified", self.source)
+        self.assertIn("class _NoRedirect", self.source)
+        self.assertIn("opener.open(request, timeout=20)", self.source)
         self.assertIn('result.get("body") != body', self.source)
         self.assertIn('result["user"].get("login")', self.source)
         self.assertIn("GITHUB_TOKEN_NOT_FOUND_OR_INVALID", self.source)
