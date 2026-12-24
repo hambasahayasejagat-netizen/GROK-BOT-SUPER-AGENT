@@ -137,7 +137,9 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
     def test_bootstrap_ascending_pagination_last_link_must_advance(self):
         get_comments, request = load_get_comments()
-        current_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
+        # The initial request uses the collection URL plus default params;
+        # rel=last pointing to that same URL cannot advance the bootstrap.
+        current_url = "https://api.github.com/repos/owner/repo/issues/112/comments"
         request.return_value = FakeResponse(
             comments(range(1, 101)),
             {
