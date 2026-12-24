@@ -66,6 +66,11 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
                 self.assertNotIn("unittest", source)
                 self.assertNotIn("gradlew", source)
 
+    def test_refuses_to_bootstrap_over_existing_cursor_or_ledger(self):
+        self.assertIn("def ensure_no_stale_state()", self.source)
+        self.assertIn("STATE, LEDGER, SPOOL", self.source)
+        self.assertIn("EXISTING_V3_STATE_REQUIRES_RECONCILIATION", self.source)
+
     def test_reports_are_verified_and_credentials_are_not_printed(self):
         self.assertIn("def post_verified", self.source)
         self.assertIn('result.get("body") != body', self.source)
