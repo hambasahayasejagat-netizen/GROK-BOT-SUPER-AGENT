@@ -105,6 +105,26 @@ class BridgeV3PaginationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ID komentar bootstrap"):
             bootstrap([{"id": True, "body": "invalid"}])
 
+    def test_bootstrap_ascending_api_pages_selects_newest_page(self):
+        get_comments, request = load_get_comments()
+        first_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
+        last_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=2"
+        request.side_effect = [
+            FakeResponse(comments(range(1, 101)), {
+                "last": {"url": last_url},
+                "next": {"url": last_url},
+            }),
+            FakeResponse(comments(range(101, 201)), {
+                "prev": {"url": first_url},
+            }),
+        ]
+
+        result = get_comments()
+
+        self.assertEqual([item["id"] for item in result], list(range(101, 201)))
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args_list[1].kwargs["params"], None)
+
     def test_ascending_api_pages_walk_back_from_last_page_to_cursor(self):
         get_comments, request = load_get_comments()
         first_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
