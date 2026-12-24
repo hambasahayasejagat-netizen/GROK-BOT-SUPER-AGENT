@@ -1,0 +1,53 @@
+"""Static regression guards for the Termux sidecar bootstrap."""
+import ast
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "scripts" / "bootstrap_bridge_v3_sidecar.py"
+
+
+class BridgeV3SidecarBootstrapTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SOURCE.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source, filename=str(SOURCE))
+
+    def test_clone_is_new_main_sidecar_and_never_reuses_existing_path(self):
+        self.assertIn('target.mkdir(mode=0o700, parents=False, exist_ok=False)', self.source)
+        self.assertIn('"clone", "--branch", "main", "--single-branch"', self.source)
+        self.assertIn('raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")', self.source)
+        self.assertIn('EXPECTED_INTEGRATION', self.source)
+
+    def test_original_checkout_is_workspace_only_and_not_mutated(self):
+        self.assertIn('env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)', self.source)
+        self.assertIn('"EXISTING_CHECKOUT_MODIFIED=NO"', self.source)
+        self.assertIn('"BRIDGE_V2_OR_LAUNCHER_TOUCHED=NO"', self.source)
+        self.assertNotIn('["git", "reset"', self.source)
+        self.assertNotIn('["git", "stash"', self.source)
+        self.assertNotIn('["git", "clean"', self.source)
+
+    def test_reports_only_metadata_and_never_prints_token_or_process_output(self):
+        self.assertIn('f"/repos/{REPO}/issues/{ISSUE}/comments"', self.source)
+        self.assertIn('"ISSUE_112_REPORT="', self.source)
+        self.assertNotIn('print(token)', self.source)
+        self.assertNotIn('print(activation.stdout', self.source)
+        self.assertNotIn('print(activation.stderr', self.source)
+
+    def test_no_shell_execution_or_arbitrary_command_input(self):
+        forbidden = []
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else ""
+                if name in {"system", "popen"}:
+                    forbidden.append(name)
+                if name == "run":
+                    for keyword in node.keywords:
+                        if keyword.arg == "shell" and isinstance(keyword.value, ast.Constant) and keyword.value.value is True:
+                            forbidden.append("shell=True")
+        self.assertEqual(forbidden, [])
+        self.assertIn('"activate_bridge_v3_sidecar.py"', self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
