@@ -45,6 +45,7 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
         self.assertIn('"target_sha": commit', self.source)
         self.assertNotIn('"task": "python_tests"', self.source)
         self.assertIn('"RUNNER: DISPATCHED" not in dispatch_report.splitlines()', self.source)
+        self.assertIn('allowed_authors.add("github-actions[bot]")', self.source)
 
     def test_v2_launcher_is_only_hashed_and_never_modified(self):
         self.assertIn('Path.home() / ".termux" / "boot" / "start-grok-bridge"', self.source)
