@@ -294,13 +294,16 @@ def get_comments(after_id=None):
 
         # The observed GitHub endpoint can paginate oldest-to-newest despite
         # direction=desc. Discover rel=last once, then walk backward efficiently.
+        has_next_page = links.get("next", {}).get("url") is not None
         if (
             not first_page_seen
-            and ordering == "asc"
+            and (
+                ordering == "asc"
+                or (after_id is None and has_next_page)
+            )
         ):
             first_page_seen = True
             last_url = links.get("last", {}).get("url")
-            has_next_page = links.get("next", {}).get("url") is not None
             if after_id is None and has_next_page and (
                 last_url is None or last_url == url
             ):
