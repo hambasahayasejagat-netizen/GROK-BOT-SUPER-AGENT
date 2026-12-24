@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10141d">
+  <title>GROK BOT SUPER AGENT — V2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <a class="brand" href="/" aria-label="GROK BOT V2 beranda">
+        <span class="brand-mark">G</span>
+        <span><strong>GROK BOT</strong><small>SUPER AGENT · V2</small></span>
+      </a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav">
+        <a class="nav-link active" href="#chat" aria-current="page"><span>✳</span> Chat</a>
+        <a class="nav-link" href="#memory"><span>◷</span> Memori</a>
+        <a class="nav-link" href="#tasks"><span>▤</span> Tugas</a>
+        <a class="nav-link" href="#agent"><span>⌘</span> Agent Core</a>
+        <a class="nav-link" href="#vision"><span>▧</span> Game Vision</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span><span>V2 foundation aktif</span>
+        <small>Terpisah dari aplikasi lama</small>
+      </div>
+    </aside>
+    <main class="main" id="chat">
+      <header class="topbar">
+        <div><span class="eyebrow">WORKSPACE / CHAT</span><h1>Asisten AI</h1></div>
+        <div class="top-status"><span class="status-dot"></span> <span id="connection-label">Memeriksa layanan…</span></div>
+      </header>
+      <section class="welcome">
+        <div class="welcome-icon">✳</div>
+        <p class="eyebrow">GROK BOT SUPER AGENT · V2</p>
+        <h2>Mulai dari sini.</h2>
+        <p class="welcome-copy">Ruang kerja baru yang lebih rapi dan modular. Fitur akan diaktifkan bertahap setelah setiap modul siap diuji.</p>
+      </section>
+      <section class="chat-panel" aria-label="Percakapan">
+        <div class="panel-heading"><div><strong>Percakapan baru</strong><small id="chat-status">Provider AI belum dikonfigurasi</small></div><span class="panel-chip">SESSION SEMENTARA</span></div>
+        <div id="messages" class="messages" aria-live="polite">
+          <div class="message assistant"><span class="avatar">G</span><div class="bubble"><strong>GROK BOT</strong><p>Fondasi V2 siap. Antarmuka chat sudah tersedia, tetapi koneksi model AI belum diaktifkan. Pesan tidak disimpan ke memori.</p></div></div>
+        </div>
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="message-input">Tulis pesan</label>
+          <textarea id="message-input" rows="1" maxlength="4000" placeholder="Tulis pesan…" required></textarea>
+          <button id="send-button" type="submit" aria-label="Kirim pesan">↑</button>
+        </form>
+        <div class="composer-note">Jangan kirim kata sandi, token, atau data rahasia.</div>
+      </section>
+      <section class="memory-section" id="memory" aria-label="Memori jangka panjang">
+        <div class="memory-title"><div><span class="eyebrow">PERSONAL KNOWLEDGE</span><h2>Memori</h2><p>Simpan catatan yang memang ingin kamu ingat oleh V2. Data disimpan lokal di perangkat ini.</p></div><span class="panel-chip">OPT-IN</span></div>
+        <form id="memory-form" class="memory-form"><label class="sr-only" for="memory-input">Catatan memori baru</label><textarea id="memory-input" rows="2" maxlength="2000" placeholder="Tulis catatan untuk disimpan…" required></textarea><button id="memory-save" type="submit">Simpan memori</button></form>
+        <div class="memory-list-heading"><strong>Catatan tersimpan</strong><span id="memory-count">Memuat…</span></div>
+        <div id="memory-list" class="memory-list" aria-live="polite"><p class="memory-empty">Memuat memori…</p></div>
+        <p class="memory-footnote">Maksimal 500 catatan, 2.000 karakter per catatan. Tidak mengambil data dari aplikasi lama.</p>
+      </section>
+      <section class="tasks-section" id="tasks" aria-label="Manajemen tugas">
+        <div class="tasks-title"><div><span class="eyebrow">PERSONAL WORKFLOW</span><h2>Manajemen Tugas</h2><p>Buat dan kelola tugas V2. Daftar ini tidak mengambil tugas dari aplikasi lama.</p></div><span class="panel-chip">LOCAL</span></div>
+        <form id="task-form" class="task-form">
+          <label for="task-title">Judul tugas</label><input id="task-title" maxlength="160" placeholder="Contoh: Periksa modul Agent Core" required>
+          <label for="task-description">Catatan (opsional)</label><textarea id="task-description" rows="2" maxlength="2000" placeholder="Detail tugas…"></textarea>
+          <div class="task-fields"><div><label for="task-priority">Prioritas</label><select id="task-priority"><option value="low">Rendah</option><option value="medium" selected>Sedang</option><option value="high">Tinggi</option></select></div><div><label for="task-due">Tenggat (opsional)</label><input id="task-due" type="date"></div></div>
+          <button id="task-save" type="submit">Tambah tugas</button>
+        </form>
+        <div class="task-list-heading"><strong>Daftar tugas</strong><span id="task-count">Memuat…</span></div>
+        <div id="task-list" class="task-list" aria-live="polite"><p class="task-empty">Memuat tugas…</p></div>
+      </section>
+      <section class="agent-section" id="agent" aria-label="Agent Core">
+        <div class="agent-title"><div><span class="eyebrow">SAFE AUTOMATION</span><h2>Agent Core</h2><p>Susun rencana kerja. Pada tahap ini Agent Core hanya membuat rencana dan tidak menjalankan tindakan.</p></div><span class="panel-chip">PLANNING ONLY</span></div>
+        <form id="agent-form" class="agent-form"><label class="sr-only" for="agent-request">Permintaan untuk Agent Core</label><textarea id="agent-request" rows="3" maxlength="1000" placeholder="Contoh: Buat tugas untuk memeriksa Game Vision besok…" required></textarea><button id="agent-submit" type="submit">Buat rencana</button></form>
+        <div id="agent-result" class="agent-result" aria-live="polite"><p class="agent-empty">Belum ada rencana. Masukkan permintaan untuk memulai.</p></div>
+        <p class="agent-safety">Eksekusi dinonaktifkan. Tidak ada perintah shell, perubahan data, atau kendali game yang dijalankan.</p>
+      </section>
+      <section class="vision-section" id="vision" aria-label="Game Vision">
+        <div class="vision-title"><div><span class="eyebrow">VISUAL INPUT</span><h2>Game Vision</h2><p>Unggah screenshot ke ruang V2. Analisis memerlukan model Vision Groq terpisah yang dikonfigurasi.</p></div><span class="panel-chip">CAPTURE ONLY</span></div>
+        <form id="vision-form" class="vision-form"><label for="vision-file">Screenshot PNG, JPEG, atau WebP (maksimal 8 MB)</label><input id="vision-file" type="file" accept="image/png,image/jpeg,image/webp" required><button id="vision-upload" type="submit">Unggah screenshot</button></form>
+        <div class="vision-list-heading"><strong>Screenshot tersimpan</strong><span id="vision-count">Memuat…</span></div>
+        <div id="vision-list" class="vision-list" aria-live="polite"><p class="vision-empty">Memuat screenshot…</p></div>
+        <p class="vision-safety">Maksimal 10 file. File disimpan lokal di direktori V2, terpisah dari screenshot aplikasi lama. Belum ada analisis atau kendali game.</p>
+      </section>
+      <footer class="footer">GROK BOT SUPER AGENT V2 <span>•</span> Pengembangan terisolasi</footer>
+    </main>
+  </div>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
