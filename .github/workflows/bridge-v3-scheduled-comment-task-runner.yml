@@ -63,9 +63,8 @@ jobs:
           for comment in comments:
               body = comment.get("body", "")
               match = re.search(r"^SOURCE_COMMENT_ID: ([1-9][0-9]{0,19})$", body, re.M)
-              if body.startswith("GROK-REPORT: BRIDGE-V3-SCHEDULED-RUNNER"):
-                  if match:
-                      processed.add(match.group(1))
+              if match:
+                  processed.add(match.group(1))
 
           def reject_duplicate_keys(pairs):
               result = {}
