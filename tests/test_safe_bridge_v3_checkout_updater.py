@@ -20,6 +20,7 @@ class SafeCheckoutUpdaterTests(unittest.TestCase):
         for forbidden in ('"reset"', '"clean"', '"stash"', '"checkout"', '"restore"'):
             self.assertNotIn(forbidden, self.source)
         self.assertIn('"merge", "--ff-only", "origin/main"', self.source)
+        self.assertIn("LOCAL_MAIN_NOT_EQUAL_REMOTE_MAIN", self.source)
 
     def test_posts_a_verified_issue_112_report(self):
         self.assertIn("ISSUE = 112", self.source)
