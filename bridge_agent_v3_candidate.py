@@ -300,6 +300,14 @@ def get_comments(after_id=None):
         ):
             first_page_seen = True
             last_url = links.get("last", {}).get("url")
+            if (
+                after_id is None
+                and links.get("next", {}).get("url") is not None
+                and last_url is None
+            ):
+                raise RuntimeError(
+                    "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
+                )
             if last_url is not None and last_url != url:
                 if not _is_trusted_pagination_url(last_url):
                     raise RuntimeError("URL pagination GitHub tidak tepercaya")
