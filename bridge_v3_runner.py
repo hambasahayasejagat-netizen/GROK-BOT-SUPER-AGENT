@@ -9,8 +9,6 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-import requests
-
 REPOSITORY = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 WORKFLOW = "bridge-v3-task-runner.yml"
 API = "https://api.github.com"
@@ -42,7 +40,10 @@ def _validate(payload: dict, source_comment_id: int) -> tuple[str, str, str]:
         raise RunnerDispatchError("ID tugas runner tidak valid")
     if not isinstance(ref, str) or not _BRANCH.fullmatch(ref):
         raise RunnerDispatchError("Ref branch runner tidak valid")
-    if ref.endswith(("/", ".", ".lock")) or ref.startswith("-"):
+    if any(
+        part.startswith(".") or part.endswith(".") or part.endswith(".lock")
+        for part in ref.split("/")
+    ) or ref.startswith("-"):
         raise RunnerDispatchError("Ref branch runner tidak valid")
     if not isinstance(target_sha, str) or not _SHA.fullmatch(target_sha):
         raise RunnerDispatchError("Target SHA runner harus berupa commit SHA penuh")
@@ -60,26 +61,33 @@ def dispatch_task(
 ) -> dict:
     """Dispatch one fixed task; HTTP 204 is the only accepted success response."""
     task, ref, target_sha = _validate(payload, source_comment_id)
-    sender = post or requests.post
     url = f"{API}/repos/{REPOSITORY}/actions/workflows/{WORKFLOW}/dispatches"
+    request_json = {
+        "ref": ref,
+        "inputs": {
+            "task": task,
+            "task_id": payload["id"],
+            "source_comment_id": str(source_comment_id),
+            "target_sha": target_sha,
+        },
+    }
     try:
-        response = sender(
-            url,
-            headers=headers_factory(),
-            json={
-                "ref": ref,
-                "inputs": {
-                    "task": task,
-                    "task_id": payload["id"],
-                    "source_comment_id": str(source_comment_id),
-                    "target_sha": target_sha,
-                },
-            },
-            timeout=20,
-            allow_redirects=False,
-        )
-    except requests.RequestException as exc:
-        raise RunnerDispatchError("Koneksi dispatch runner gagal") from exc
+        headers = headers_factory()
+        if post is None:
+            import requests
+            response = requests.post(
+                url, headers=headers, json=request_json,
+                timeout=20, allow_redirects=False,
+            )
+        else:
+            response = post(
+                url, headers=headers, json=request_json,
+                timeout=20, allow_redirects=False,
+            )
+    except Exception as exc:
+        raise RunnerDispatchError(
+            "Koneksi atau autentikasi dispatch runner gagal"
+        ) from exc
     if 300 <= response.status_code < 400:
         raise RunnerDispatchError("Redirect dispatch runner ditolak")
     if response.status_code != 204:
