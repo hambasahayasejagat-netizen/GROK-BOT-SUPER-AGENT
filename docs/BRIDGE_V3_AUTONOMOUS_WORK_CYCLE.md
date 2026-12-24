@@ -65,3 +65,10 @@ The autonomous cycle is complete only after all of the following are demonstrate
 - A bounded runtime test must prove the full dispatch/report cycle against one exact SHA before this capability is called operational.
 
 Until those prerequisites and runtime criteria pass, status is IMPLEMENTED AS A DRAFT / NOT ACTIVATED / NOT END-TO-END VERIFIED. Local Termux task execution remains unconditionally disabled.
+
+### Verification checkpoint — 2026-12-24
+
+- A read-only lookup of `.github/workflows/bridge-v3-task-runner.yml` on the repository default branch (`main`) returned HTTP 404. The file is present on the PR #114 head branch only. GitHub therefore cannot dispatch this workflow yet; the dispatcher correctly treats this as a failed dispatch, not a completed task.
+- Two owner-authored `health_check` probes were posted to Issue #112 (comment IDs `8020785253` and `8020825281`). A subsequent comments read showed no V3 response to either probe. This establishes that the current poller is not responding to these probes; it does not establish why.
+- PR #114 CI passed on head `3e89b0a7ec5ed23c2b16bcef092abe7e48542660` for Python 3.12, 3.13, and 3.14. This is candidate-code CI only and does not override the missing default-branch workflow or missing live poller response.
+- No merge, deployment, Termux command, process restart, Bridge V2 change, or launcher change was performed. The runtime recovery step remains owner-approval gated.
