@@ -289,24 +289,21 @@ def get_comments(after_id=None):
             if ordering is not None and ordering != page_order:
                 raise RuntimeError("Arah pagination komentar GitHub berubah")
             ordering = page_order
-        elif page_ids and ordering is None:
-            ordering = "desc"
+        # A one-item page does not reveal its ordering. During bootstrap,
+        # fail closed if more pages exist rather than guessing which end is newest.
+        has_next_page = links.get("next", {}).get("url") is not None
+        if after_id is None and has_next_page and len(page_ids) < 2:
+            raise RuntimeError(
+                "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
+            )
 
         # The observed GitHub endpoint can paginate oldest-to-newest despite
-        # direction=desc. Discover rel=last once, then walk backward efficiently.
-        has_next_page = links.get("next", {}).get("url") is not None
-        if (
-            not first_page_seen
-            and (
-                ordering == "asc"
-                or (after_id is None and has_next_page)
-            )
-        ):
+        # direction=desc. Only a positively observed ascending page may jump
+        # to rel=last; a descending page is already the newest page.
+        if not first_page_seen and ordering == "asc":
             first_page_seen = True
             last_url = links.get("last", {}).get("url")
-            if after_id is None and has_next_page and (
-                last_url is None or last_url == url
-            ):
+            if last_url is None or last_url == url:
                 raise RuntimeError(
                     "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
                 )
