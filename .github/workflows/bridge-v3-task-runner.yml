@@ -175,7 +175,9 @@ jobs:
 
           log_path = pathlib.Path("report-input/task.log")
           if log_path.is_file():
-              raw = log_path.read_bytes()[-12000:]
+              with log_path.open("rb") as stream:
+                  stream.seek(max(0, log_path.stat().st_size - 12000))
+                  raw = stream.read(12000)
               detail = raw.decode("utf-8", errors="replace")
           else:
               detail = "Task log artifact unavailable."
