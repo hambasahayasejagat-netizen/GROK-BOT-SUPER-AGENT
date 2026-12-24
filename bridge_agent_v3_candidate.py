@@ -453,12 +453,12 @@ def handle(payload, ledger_context=None):
             )
             encoded = json.dumps(dispatched, ensure_ascii=False, separators=(",", ":"))
             return (
-                f"ID: {task_id}\\nRUNNER: DISPATCHED\\n"
-                "RESULT_PENDING: laporan hasil runner akan dikirim terpisah ke Issue #112\\n"
+                f"ID: {task_id}\nRUNNER: DISPATCHED\n"
+                "RESULT_PENDING: laporan hasil runner akan dikirim terpisah ke Issue #112\n"
                 f"DISPATCH_JSON: {encoded}"
             )
         except bridge_v3_runner.RunnerDispatchError as exc:
-            return f"ID: {task_id}\\nDITOLAK: isolated runner: {exc}"
+            return f"ID: {task_id}\nDITOLAK: isolated runner: {exc}"
 
     if action == "health_check":
         return _health_check_result(task_id)
