@@ -16,7 +16,8 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
 
     def test_owner_command_is_polled_and_strictly_validated(self):
         for expected in (
-            "/issues/112/comments?per_page=100",
+            "/issues/112/comments?per_page=100&sort=created&direction=desc",
+            "for comment in comments:",
             'comment.get("user", {}).get("login") != "hambasahayasejagat-netizen"',
             'body.startswith("GROK-CMD: ")',
             'object_pairs_hook=reject_duplicate_keys',
