@@ -307,6 +307,21 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             result = workspace.search_text(self.root, "absent")
         self.assertTrue(result["truncated"])
 
+    def test_git_executable_resolution_ignores_inherited_path(self):
+        runtime_bin = self.root / "runtime" / "bin"
+        runtime_bin.mkdir(parents=True)
+        interpreter = runtime_bin / "python"
+        interpreter.write_text("", encoding="utf-8")
+        git = runtime_bin / "git"
+        git.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+        git.chmod(0o755)
+        hostile = self.root / "hostile"
+        hostile.mkdir()
+        (hostile / "git").write_text("not an executable", encoding="utf-8")
+        with patch.object(workspace.sys, "executable", str(interpreter)):
+            with patch.dict(os.environ, {"PATH": str(hostile)}):
+                self.assertEqual(workspace._git_executable(), str(git.resolve()))
+
     @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_git_status_output_is_bounded_during_streaming(self, popen, killpg):
@@ -325,6 +340,8 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
+        self.assertTrue(Path(args[0]).is_absolute())
+        self.assertEqual(args[0], workspace._git_executable())
         self.assertIn("core.fsmonitor=false", args[0])
         self.assertIn("core.hooksPath=/dev/null", args[0])
         self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
