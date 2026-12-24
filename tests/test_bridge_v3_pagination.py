@@ -155,6 +155,23 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
         self.assertEqual(request.call_count, 1)
 
+    def test_bootstrap_descending_pages_keep_the_newest_first_page(self):
+        get_comments, request = load_get_comments()
+        older_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=2"
+        oldest_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=3"
+        request.return_value = FakeResponse(
+            comments(range(200, 100, -1)),
+            {
+                "next": {"url": older_url},
+                "last": {"url": oldest_url},
+            },
+        )
+
+        result = get_comments()
+
+        self.assertEqual([item["id"] for item in result], list(range(101, 201)))
+        self.assertEqual(request.call_count, 1)
+
     def test_bootstrap_ascending_api_pages_selects_newest_page(self):
         get_comments, request = load_get_comments()
         first_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
