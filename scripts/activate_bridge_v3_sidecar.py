@@ -201,6 +201,18 @@ def ensure_no_stale_state():
             raise RuntimeError("EXISTING_V3_STATE_REQUIRES_RECONCILIATION")
 
 
+def monitor_environment(token):
+    allowed = (
+        "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
+        "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+        "BRIDGE_WORKSPACE_ROOT",
+    )
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env["GITHUB_TOKEN"] = token
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
 def fresh_healthy(started):
     try:
         if HEALTH.is_symlink() or not HEALTH.is_file() or HEALTH.stat().st_size > 4096:
@@ -275,9 +287,7 @@ def main():
                 if not stat.S_ISREG(os.fstat(log_fd).st_mode):
                     raise RuntimeError("V3_LOG_PATH_NOT_REGULAR")
                 os.fchmod(log_fd, 0o600)
-                env = os.environ.copy()
-                env["GITHUB_TOKEN"] = token
-                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                env = monitor_environment(token)
                 child = subprocess.Popen(
                     [sys.executable, "-B", str(CANDIDATE)],
                     cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
