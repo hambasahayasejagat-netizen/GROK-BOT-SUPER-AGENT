@@ -40,10 +40,17 @@ def _validate(payload: dict, source_comment_id: int) -> tuple[str, str, str]:
         raise RunnerDispatchError("ID tugas runner tidak valid")
     if not isinstance(ref, str) or not _BRANCH.fullmatch(ref):
         raise RunnerDispatchError("Ref branch runner tidak valid")
-    if any(
-        part.startswith(".") or part.endswith(".") or part.endswith(".lock")
-        for part in ref.split("/")
-    ) or ref.startswith("-"):
+    if (
+        ref.endswith(("/", ".", ".lock"))
+        or ref.startswith("-")
+        or any(
+            not part
+            or part.startswith(".")
+            or part.endswith(".")
+            or part.endswith(".lock")
+            for part in ref.split("/")
+        )
+    ):
         raise RunnerDispatchError("Ref branch runner tidak valid")
     if not isinstance(target_sha, str) or not _SHA.fullmatch(target_sha):
         raise RunnerDispatchError("Target SHA runner harus berupa commit SHA penuh")
