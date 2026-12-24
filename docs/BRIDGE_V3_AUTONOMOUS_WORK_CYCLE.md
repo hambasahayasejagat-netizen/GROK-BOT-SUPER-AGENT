@@ -21,6 +21,7 @@ Only owner-authored `GROK-CMD:` comments on Issue #112 are commands. During init
 - Startup bootstrap skips all comments already present at startup. Commands must be posted after the monitor has reported a fresh healthy heartbeat.
 - The isolated runner workflow may remain in the repository, but the initial activation script does not dispatch it.
 - Local execution of repository-controlled tests/builds remains disabled. No arbitrary shell, app gestures, or device input is provided.
+- The candidate monitor enforces the initial read-only allowlist: only `health_check` and `workspace` operations `list`, `read`, `hash`, and `search` are accepted. Other actions, including isolated runner dispatch, are rejected before their handlers. The isolated runner workflow may remain in the repository, but it is not enabled by the initial Issue #112 protocol.
 - No V3 step may modify the V2 launcher or stop/restart the V2 process.
 
 ## Termux activation sequence
