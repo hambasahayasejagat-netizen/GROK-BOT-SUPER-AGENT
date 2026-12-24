@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Create a clean Bridge V3 sidecar checkout without changing the existing checkout.
+
+Run from any directory. Default source workspace: ~/GROK-BOT-SUPER-AGENT.
+The sidecar is created at ~/GROK-BOT-SUPER-AGENT-V3-SIDECAR.
+Existing paths are never overwritten. Outcomes are reported to Issue #112.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
+OWNER = "hambasahayasejagat-netizen"
+ISSUE = 112
+API = "https://api.github.com"
+CLONE_URL = "https://github.com/" + REPO + ".git"
+TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+EXPECTED_INTEGRATION = "8d0e057555d6c46ad5e6f6add0669190de5b86e0"
+
+
+class BootstrapError(RuntimeError):
+    pass
+
+
+def run(args, *, cwd=None, env=None, timeout=120):
+    return subprocess.run(
+        args, cwd=cwd, env=env, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=timeout, check=False,
+    )
+
+
+def safe_token(value):
+    value = value.strip() if isinstance(value, str) else ""
+    return value if TOKEN_RE.fullmatch(value) else ""
+
+
+def load_token(source_root):
+    token = safe_token(os.environ.get("GITHUB_TOKEN", ""))
+    env_file = source_root / ".env"
+    if not token and env_file.exists():
+        if env_file.is_symlink() or not env_file.is_file() or env_file.stat().st_size > 1_000_000:
+            raise BootstrapError("SOURCE_ENV_FILE_UNSAFE")
+        try:
+            from dotenv import dotenv_values
+            token = safe_token(str(dotenv_values(env_file).get("GITHUB_TOKEN") or ""))
+        except ImportError:
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                if line.startswith("GITHUB_TOKEN="):
+                    raw = line.partition("=")[2].strip()
+                    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+                        raw = raw[1:-1]
+                    token = safe_token(raw)
+                    break
+    if not token and shutil.which("gh"):
+        result = run(["gh", "auth", "token", "--hostname", "github.com"], cwd=source_root, timeout=10)
+        matches = set(re.findall(
+            r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+            result.stdout or "",
+        ))
+        if result.returncode == 0 and len(matches) == 1:
+            token = safe_token(matches.pop())
+    if not token:
+        raise BootstrapError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
+    return token
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def post_report(token, body):
+    request = urllib.request.Request(
+        API + f"/repos/{REPO}/issues/{ISSUE}/comments",
+        data=json.dumps({"body": body}).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+            "User-Agent": "Bridge-V3-Sidecar-Bootstrap",
+        },
+    )
+    try:
+        opener = urllib.request.build_opener(NoRedirect)
+        with opener.open(request, timeout=20) as response:
+            result = json.loads(response.read(256001).decode("utf-8"))
+            if (
+                response.status != 201 or not isinstance(result, dict)
+                or type(result.get("id")) is not int or result["id"] <= 0
+                or result.get("body") != body
+                or not isinstance(result.get("user"), dict)
+                or result["user"].get("login") != OWNER
+            ):
+                raise BootstrapError("ISSUE_112_REPORT_NOT_VERIFIED")
+            return result["id"]
+    except urllib.error.HTTPError as exc:
+        raise BootstrapError("ISSUE_112_HTTP_" + str(exc.code)) from None
+    except urllib.error.URLError:
+        raise BootstrapError("ISSUE_112_CONNECTION_FAILED") from None
+
+
+def validate_source_root(source_root):
+    if source_root.is_symlink() or not source_root.is_dir():
+        raise BootstrapError("SOURCE_WORKSPACE_NOT_FOUND_OR_UNSAFE")
+    git_dir = source_root / ".git"
+    if not (git_dir.is_dir() or git_dir.is_file()):
+        raise BootstrapError("SOURCE_GIT_METADATA_NOT_FOUND")
+    remote = run(["git", "remote", "get-url", "origin"], cwd=source_root, timeout=10)
+    if remote.returncode or REPO not in remote.stdout:
+        raise BootstrapError("SOURCE_GIT_REMOTE_MISMATCH")
+    return source_root.resolve()
+
+
+def clone_sidecar(target):
+    if target.exists() or target.is_symlink():
+        raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")
+    target.mkdir(mode=0o700, parents=False, exist_ok=False)
+    result = run(
+        ["git", "clone", "--branch", "main", "--single-branch", CLONE_URL, str(target)],
+        timeout=300,
+    )
+    if result.returncode:
+        raise BootstrapError("GIT_CLONE_FAILED")
+    branch = run(["git", "branch", "--show-current"], cwd=target, timeout=10)
+    head = run(["git", "rev-parse", "HEAD"], cwd=target, timeout=10)
+    status = run(
+        ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+        cwd=target, timeout=10,
+    )
+    ancestor = run(
+        ["git", "merge-base", "--is-ancestor", EXPECTED_INTEGRATION, "HEAD"],
+        cwd=target, timeout=10,
+    )
+    if (
+        branch.returncode or branch.stdout.strip() != "main"
+        or head.returncode or not SHA_RE.fullmatch(head.stdout.strip())
+        or status.returncode or status.stdout
+        or ancestor.returncode != 0
+    ):
+        raise BootstrapError("SIDECAR_CHECKOUT_VALIDATION_FAILED")
+    return head.stdout.strip()
+
+
+def main():
+    source_arg = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else Path.home() / "GROK-BOT-SUPER-AGENT"
+    source_root = source_arg
+    target = Path.home() / "GROK-BOT-SUPER-AGENT-V3-SIDECAR"
+    token = ""
+    result = "BLOCKED"
+    reason = "NOT_STARTED"
+    commit = "UNKNOWN"
+    activation_exit = "NOT_RUN"
+    report_id = None
+    target_created = False
+    try:
+        source_root = validate_source_root(source_root)
+        token = load_token(source_root)
+        commit = clone_sidecar(target)
+        target_created = True
+        env = os.environ.copy()
+        env["GITHUB_TOKEN"] = token
+        env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        activation = run(
+            [sys.executable, "-B", str(target / "scripts" / "activate_bridge_v3_sidecar.py")],
+            cwd=target, env=env, timeout=240,
+        )
+        activation_exit = str(activation.returncode)
+        if activation.returncode != 0:
+            raise BootstrapError("SIDECAR_ACTIVATION_FAILED")
+        result, reason = "PASS", "SIDECAR_ACTIVE_HEALTH_VERIFIED"
+    except Exception as exc:
+        reason = str(exc)[:160] if isinstance(exc, BootstrapError) else type(exc).__name__
+        if target_created:
+            reason = "SIDECAR_RETAINED_FOR_DIAGNOSTICS;" + reason
+    finally:
+        if token:
+            body = "\n".join([
+                "BRIDGE_V3_SIDECAR_BOOTSTRAP",
+                "RESULT=" + result,
+                "REASON=" + reason,
+                "SOURCE_WORKSPACE=" + str(source_root),
+                "SIDECAR_PATH=" + str(target),
+                "SIDECAR_COMMIT=" + commit,
+                "ACTIVATOR_EXIT_CODE=" + activation_exit,
+                "EXISTING_CHECKOUT_MODIFIED=NO",
+                "BRIDGE_V2_OR_LAUNCHER_TOUCHED=NO",
+                "LOCAL_REPOSITORY_TASKS_EXECUTED=NO",
+                "DEVICE_GESTURES_EXECUTED=NO",
+            ])
+            try:
+                report_id = post_report(token, body)
+            except Exception as exc:
+                reason = reason + ";REPORT_FAILED_" + (
+                    str(exc)[:80] if isinstance(exc, BootstrapError) else type(exc).__name__
+                )
+    print("TASK=bridge_v3_sidecar_bootstrap")
+    print("RESULT=" + result)
+    print("REASON=" + reason)
+    print("SIDECAR_PATH=" + str(target))
+    print("SIDECAR_COMMIT=" + commit)
+    print("ACTIVATOR_EXIT_CODE=" + activation_exit)
+    print("ISSUE_112_REPORT=" + ("VERIFIED" if report_id else "FAILED_OR_TOKEN_UNAVAILABLE"))
+    if report_id:
+        print("ISSUE_112_COMMENT_ID=" + str(report_id))
+    return 0 if result == "PASS" and report_id else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
