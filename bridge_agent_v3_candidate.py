@@ -361,10 +361,10 @@ def get_comments(after_id=None):
     return sorted(result, key=lambda x: x["id"])
 
 def bootstrap_cursor(comments):
-    """Start immediately before the oldest item in the fetched page.
+    """Start at the newest existing comment so activation never replays history.
 
-    This lets the first poll process commands already present at startup instead
-    of silently treating the entire newest page as previously consumed.
+    The first poll is an activation boundary, not a backlog replay. Only comments
+    created after this cursor may become commands for the newly started monitor.
     """
     if not isinstance(comments, list):
         raise ValueError("Daftar komentar bootstrap tidak valid")
@@ -373,7 +373,7 @@ def bootstrap_cursor(comments):
     ids = [item.get("id") for item in comments if isinstance(item, dict)]
     if len(ids) != len(comments) or any(type(value) is not int or value <= 0 for value in ids):
         raise ValueError("ID komentar bootstrap tidak valid")
-    return min(ids) - 1
+    return max(ids)
 
 
 def _bounded_report_body(message, delivery_marker, source_id, task_id):
