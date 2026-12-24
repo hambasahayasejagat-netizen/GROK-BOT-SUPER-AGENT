@@ -43,7 +43,7 @@ The Flask receiver, pairing flow, and native Android companion source are now me
 - Model default vision: `qwen/qwen3.8-27b`; dapat diubah melalui `GROQ_VISION_MODEL`. Model chat utama tetap `GROQ_MODEL`.
 - Hasil analisis disimpan lokal di `game_vision/history.json`, maksimal 100 entri.
 - Dua hasil analisis Game Vision terbaru dapat dipakai chat sebagai konteks historis bertimestamp; model diarahkan agar tidak menganggap data lama sebagai kondisi live.
-- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung memerlukan Android companion dan belum termasuk dalam fitur ini.
+- Fitur ini hanya observasi dan analisis. Tidak ada klik otomatis, taruhan, transaksi, atau kendali perangkat. Observasi layar langsung sudah tersedia melalui Android Companion dan receiver Flask yang terintegrasi di `main`; fitur ini baru dapat dipakai setelah checkout Termux diperbarui ke versi yang memuat endpoint pairing/live-frame dan APK companion dipasang. Ikuti `docs/ANDROID_COMPANION_DEVICE_VALIDATION.md` sebelum penggunaan.
 - Pemrosesan gambar memerlukan Pillow 13 atau lebih baru; versi CI dipatok pada `Pillow==13.0.0` karena audit dependensi menolak versi sebelumnya yang rentan.
 
 ## Riset web dan pembelajaran otomatis
