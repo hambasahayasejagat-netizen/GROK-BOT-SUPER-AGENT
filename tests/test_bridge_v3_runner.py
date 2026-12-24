@@ -27,6 +27,18 @@ class RunnerValidationTests(unittest.TestCase):
         with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
             bridge_v3_runner._validate(payload, 0)
 
+    def test_rejects_git_invalid_ref_components(self):
+        for ref in (".hidden", "feature/.hidden", "feature/branch.lock", "feature/"):
+            payload = {
+                "task": "python_tests",
+                "id": "safe-1",
+                "ref": ref,
+                "target_sha": "a" * 40,
+            }
+            with self.subTest(ref=ref):
+                with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+                    bridge_v3_runner._validate(payload, 123)
+
     def test_dispatch_requires_http_204(self):
         response = Mock(status_code=204)
         post = Mock(return_value=response)
