@@ -1,0 +1,168 @@
+name: Pillow Termux ARM64 build
+
+on:
+  pull_request:
+    paths:
+      - "requirements.txt"
+      - "constraints-ci.txt"
+      - "game_vision_service.py"
+      - "tests/test_pillow_cve_2026_137940.py"
+      - ".github/workflows/pillow-termux-aarch64.yml"
+  push:
+    branches: [main]
+    paths:
+      - "requirements.txt"
+      - "constraints-ci.txt"
+      - "game_vision_service.py"
+      - "tests/test_pillow_cve_2026_137940.py"
+      - ".github/workflows/pillow-termux-aarch64.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  termux-aarch64:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout application repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout v4
+
+      - name: Checkout pinned official Termux build system
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout v4
+        with:
+          repository: termux/termux-packages
+          ref: cb0c515d3eda23204bed794ed82e080b57abc5ee
+          path: termux-packages
+          persist-credentials: false
+
+      - name: Pin Pillow recipe to the exact upstream security-fix commit
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("packages/python-pillow/build.sh")
+          text = path.read_text()
+          replacements = {
+              'TERMUX_PKG_VERSION="13.0.0"':
+                  'TERMUX_PKG_VERSION="13.1.0.dev0"',
+              'TERMUX_PKG_SRCURL="https://github.com/python-pillow/Pillow/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz"':
+                  'TERMUX_PKG_SRCURL="git+https://github.com/python-pillow/Pillow.git"\n'
+                  'TERMUX_PKG_GIT_BRANCH="main"\n'
+                  'TERMUX_PKG_GIT_COMMIT="f1d7ae17507a9131ee5f7599dd045a6ef4d40e08"\n'
+                  'TERMUX_PKG_GIT_COMMIT_DATE="2026.11.27"\n'
+                  'TERMUX_PKG_GIT_SHA256_CHECK=false',
+              'TERMUX_PKG_SHA256=edf59ba26a21ea6d7e6a3755fe139a57297704591c4113ad470dac9ac2ccaf5e':
+                  'TERMUX_PKG_SHA256=""',
+              'TERMUX_PKG_AUTO_UPDATE=true':
+                  'TERMUX_PKG_AUTO_UPDATE=false',
+          }
+          for old, new in replacements.items():
+              if old not in text:
+                  raise SystemExit(f"Expected upstream recipe line not found: {old}")
+              text = text.replace(old, new, 1)
+          path.write_text(text)
+          PY
+          grep -F 'TERMUX_PKG_GIT_COMMIT="f1d7ae17507a9131ee5f7599dd045a6ef4d40e08"' packages/python-pillow/build.sh
+          grep -F 'TERMUX_PKG_VERSION="13.1.0.dev0"' packages/python-pillow/build.sh
+
+          # Pillow's pinned security-fix commit added a guard around the
+          # Python-prefix include/library directories. Adapt only the first
+          # Termux patch hunk to that exact upstream source layout.
+          python - <<'PY'
+          from pathlib import Path
+
+          patch = Path("packages/python-pillow/setup.py.patch")
+          lines = patch.read_text().splitlines(keepends=True)
+          hunks = [i for i, line in enumerate(lines) if line.startswith("@@ ")]
+          if len(hunks) != 4:
+              raise SystemExit(f"Expected four upstream patch hunks, found {len(hunks)}")
+          # The pinned Pillow commit wraps these directories in
+          # sysconfig.is_python_build(); use a no-context hunk so only the
+          # exact old block is replaced and the remaining Termux hunks stay intact.
+          first_hunk = """@@ -555,14 +555,2 @@
+          -        if not sysconfig.is_python_build():
+          -            _add_directory(
+          -                library_dirs,
+          -                (sys.prefix == sys.base_prefix and sysconfig.get_config_var("LIBDIR"))
+          -                or os.path.join(sys.prefix, "lib"),
+          -            )
+          -            _add_directory(
+          -                include_dirs,
+          -                (
+          -                    sys.prefix == sys.base_prefix
+          -                    and sysconfig.get_config_var("INCLUDEDIR")
+          -                )
+          -                or os.path.join(sys.prefix, "include"),
+          -            )
+          +        _add_directory(library_dirs, os.path.join("@TERMUX_PREFIX@", "lib"))
+          +        _add_directory(include_dirs, os.path.join("@TERMUX_PREFIX@", "include"))
+          """
+          lines[hunks[0]:hunks[1]] = first_hunk.splitlines(keepends=True)
+          patch.write_text("".join(lines))
+          PY
+
+      - name: Build the official Termux package-builder image
+        working-directory: termux-packages
+        run: docker build --pull -t ghcr.io/termux/package-builder:pillow-ci scripts/
+
+      - name: Build Pillow for Termux Android aarch64
+        working-directory: termux-packages
+        env:
+          TERMUX_BUILDER_IMAGE_NAME: ghcr.io/termux/package-builder:pillow-ci
+        run: |
+          set -euo pipefail
+          ./scripts/run-docker.sh ./build-package.sh -I -f -a aarch64 python-pillow
+
+      - name: Verify package metadata and Android ARM64 extension binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-report extracted
+          mapfile -t packages < <(find termux-packages/output -maxdepth 1 -type f -name 'python-pillow_*.deb' -print)
+          if (( ${#packages[@]} != 1 )); then
+            printf 'Expected exactly one Pillow .deb; found %s\n' "${#packages[@]}" >&2
+            find termux-packages/output -maxdepth 1 -type f -print >&2
+            exit 1
+          fi
+          deb="${packages[0]}"
+          package_name="$(dpkg-deb -f "$deb" Package)"
+          package_version="$(dpkg-deb -f "$deb" Version)"
+          package_arch="$(dpkg-deb -f "$deb" Architecture)"
+          printf 'Package: %s\nVersion: %s\nArchitecture: %s\n' \
+            "$package_name" "$package_version" "$package_arch" | tee build-report/package-metadata.txt
+          test "$package_name" = "python-pillow"
+          test "$package_version" = "13.1.0.dev0"
+          test "$package_arch" = "aarch64"
+
+          dpkg-deb -x "$deb" extracted/
+          mapfile -t extensions < <(find extracted -type f -name '*.so' -print)
+          if (( ${#extensions[@]} == 0 )); then
+            echo "No compiled Pillow extension modules found." >&2
+            exit 1
+          fi
+          : > build-report/elf-verification.txt
+          for extension in "${extensions[@]}"; do
+            readelf -h "$extension" > build-report/elf-header.txt
+            if ! grep -Fq 'AArch64' build-report/elf-header.txt; then
+              echo "Non-AArch64 extension found: $extension" >&2
+              cat build-report/elf-header.txt >&2
+              exit 1
+            fi
+            printf 'AArch64: %s\n' "$extension" | tee -a build-report/elf-verification.txt
+            readelf -d "$extension" | grep -E 'NEEDED|SONAME' >> build-report/elf-verification.txt || true
+          done
+          sha256sum "$deb" | tee build-report/package-sha256.txt
+          cp "$deb" build-report/
+
+      - name: Upload build evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact v4.6.2
+        with:
+          name: pillow-termux-aarch64-security-build
+          path: build-report/
+          if-no-files-found: error
+          retention-days: 14

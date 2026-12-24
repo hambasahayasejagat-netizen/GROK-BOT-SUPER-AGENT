@@ -14,24 +14,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        python-version: ["3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # refs/tags/v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # refs/tags/v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install Pillow native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libjpeg-dev zlib1g-dev libwebp-dev
       - name: Install pinned runtime dependencies
         run: python -m pip install -r requirements.txt -c constraints-ci.txt
-      - name: Audit pinned runtime dependency set
+      - name: Audit resolved runtime dependency set
         uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # refs/tags/v1.1.0
         with:
-          inputs: constraints-ci.txt
-          no-deps: true
+          inputs: requirements.txt
           vulnerability-service: osv
       - name: Check Termux updater shell syntax
         run: bash -n scripts/update_termux_safe.sh
       - name: Check Python syntax
-        run: python -m compileall -q app.py agent_core.py agent_api.py approval_security.py dashboard_auth.py dashboard_auth_setup.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py bridge_runtime_diagnostic.py bridge_v2_install.py termux_preflight_stage68C.py providers services tests
+        run: python -m compileall -q app.py agent_core.py agent_api.py approval_security.py dashboard_auth.py dashboard_auth_setup.py bridge_task_ledger_stage68B_candidate.py bridge_agent_v2_stage68C_candidate.py bridge_v3_workspace.py bridge_agent_v3_candidate.py bridge_update.py bridge_approval.py bridge_local_approve.py bridge_runtime_diagnostic.py bridge_v2_install.py termux_preflight_stage68C.py providers services tests
       - name: Run every test module in an isolated process
         shell: bash
         run: |
