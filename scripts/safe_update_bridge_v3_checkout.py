@@ -123,6 +123,7 @@ def main():
     args = parser.parse_args()
     root = Path(args.repo).expanduser().resolve()
     token = None
+    report_verified = False
     result = "BLOCKED"
     reason = "NOT_STARTED"
     local_sha = "UNKNOWN"
@@ -175,6 +176,7 @@ def main():
             ]
             body_lines.extend("DIRTY_PATH=" + item for item in dirty_paths)
             report_id = github_comment(token, "\n".join(body_lines))
+            report_verified = True
             print("ISSUE_112_REPORT_ID=" + str(report_id))
         except Exception as exc:
             print("ISSUE_112_REPORT=FAILED")
@@ -182,7 +184,8 @@ def main():
     print("CHECKOUT_SYNC=" + result)
     print("REASON=" + reason)
     print("LOCAL_CHANGES_PRESERVED=YES")
-    return 0 if result == "PASS" else 1
+    print("ISSUE_112_REPORT_VERIFIED=" + ("YES" if report_verified else "NO"))
+    return 0 if result == "PASS" and report_verified else 1
 
 
 if __name__ == "__main__":
