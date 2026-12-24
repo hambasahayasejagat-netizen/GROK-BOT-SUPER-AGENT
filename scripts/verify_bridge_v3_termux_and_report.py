@@ -152,8 +152,15 @@ def send_comment(token, body):
             data = json.loads(response.read(65536).decode("utf-8"))
             if response.status not in (200, 201):
                 raise RuntimeError("GITHUB_RESPONSE_INVALID")
-            if not isinstance(data.get("id"), int):
-                raise RuntimeError("GITHUB_COMMENT_ID_MISSING")
+            if (
+                not isinstance(data, dict)
+                or type(data.get("id")) is not int
+                or data["id"] <= 0
+                or data.get("body") != body
+                or not isinstance(data.get("user"), dict)
+                or data["user"].get("login") != "hambasahayasejagat-netizen"
+            ):
+                raise RuntimeError("GITHUB_COMMENT_RESPONSE_NOT_VERIFIED")
             return data["id"]
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
