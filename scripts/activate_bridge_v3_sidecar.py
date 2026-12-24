@@ -32,6 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
 LOCK = ROOT / ".bridge-v3-monitor.lock"
 HEALTH = ROOT / "bridge_v3_health.json"
+STATE = ROOT / "bridge_v3_last_comment.txt"
+LEDGER = ROOT / "bridge_v3_task_ledger.json"
+SPOOL = ROOT / "bridge_v3_quarantine_spool.json"
 LOG = ROOT / "bridge_v3.log"
 LAUNCHER = Path.home() / ".termux" / "boot" / "start-grok-bridge"
 USER_AGENT = "Bridge-V3-Termux-Sidecar-Activator"
@@ -184,6 +187,12 @@ def monitor_lock_is_free():
         return True
     finally:
         os.close(fd)
+
+
+def ensure_no_stale_state():
+    for path in (STATE, LEDGER, SPOOL):
+        if path.exists() or path.is_symlink():
+            raise RuntimeError("EXISTING_V3_STATE_REQUIRES_RECONCILIATION")
 
 
 def fresh_healthy(started):
