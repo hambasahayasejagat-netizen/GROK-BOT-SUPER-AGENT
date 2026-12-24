@@ -12,6 +12,8 @@ import stat
 import subprocess
 import selectors
 import time
+import tempfile
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -481,51 +483,59 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
     }
 
 
+def _git_executable() -> str:
+    """Resolve Git only from fixed system/runtime locations, never inherited PATH."""
+    candidates = (
+        Path(sys.executable).resolve().parent / "git",
+        Path("/usr/bin/git"),
+        Path("/bin/git"),
+    )
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve(strict=True)
+            info = resolved.stat()
+        except (OSError, RuntimeError):
+            continue
+        if stat.S_ISREG(info.st_mode) and os.access(resolved, os.X_OK):
+            return str(resolved)
+    raise WorkspaceError("Executable Git tepercaya tidak ditemukan")
+
 def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
     base = _root(root)
+    git = _git_executable()
+    # Use a minimal environment: inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG_*
+    # variables can redirect repository selection or alter Git's behavior.
     result = _run_bounded_process(
-        ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+        [git, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "-C", str(base), "status", "--short", "--branch"],
         base, 15,
-        {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        {"PATH": str(Path(git).parent),
          "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
-         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull},
+         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+         "LC_ALL": "C"},
     )
     return result
 
 
 def run_task(root: str | os.PathLike[str] | None, task: str,
              timeout: int = 120) -> dict[str, Any]:
-    base = _root(root)
-    # Running tests/builds executes repository-controlled code as the Termux user.
-    # Require an explicit local opt-in; remote workspace payloads cannot enable it.
-    if os.environ.get(ALLOW_TASK_EXECUTION_ENV) != "1":
-        raise WorkspaceError("Eksekusi task dinonaktifkan; aktifkan melalui konfigurasi lokal perangkat")
+    _root(root)
     if not isinstance(task, str) or task not in TASKS:
         raise WorkspaceError("Task tidak diizinkan")
     if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
         raise WorkspaceError("Timeout di luar batas")
-    command = TASKS[task]
-    if task in _TASKS_WITH_GRADLEW:
-        wrapper = base / "gradlew"
-        if not wrapper.is_file() or wrapper.is_symlink():
-            raise WorkspaceError("Gradle wrapper tidak ditemukan sebagai file biasa")
-        if not os.access(wrapper, os.X_OK):
-            raise WorkspaceError("Gradle wrapper tidak executable")
-    safe_env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", str(base)),
-        "CI": "1",
-        "GIT_TERMINAL_PROMPT": "0",
-        "GRADLE_USER_HOME": os.environ.get("GRADLE_USER_HOME", str(base / ".gradle")),
-    }
-    # Pass only build-tool configuration; never inherit tokens or arbitrary secrets.
-    for key in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "TMPDIR", "LANG", "LC_ALL"):
-        value = os.environ.get(key)
-        if value:
-            safe_env[key] = value
-    result = _run_bounded_process(list(command), base, timeout, safe_env)
-    return {"task": task, **result}
+    prefix = os.environ.get("PREFIX", "")
+    if os.environ.get("TERMUX_VERSION") or prefix.startswith("/data/data/com.termux/"):
+        raise WorkspaceError(
+            "Eksekusi task lokal Termux dinonaktifkan: gunakan runner CI/container terisolasi"
+        )
+    # There is no kernel-enforced workspace sandbox in this bridge process.
+    # Do not run repository-controlled build/test code as the local user on
+    # any host, even with the legacy opt-in. A separately provisioned,
+    # ephemeral CI/container/VM runner must own task execution.
+    raise WorkspaceError(
+        "Eksekusi task lokal dinonaktifkan; gunakan runner CI/container/VM terisolasi"
+    )
 
 
 def handle_workspace(payload: dict[str, Any], workspace_root: str | os.PathLike[str] | None = None) -> dict[str, Any]:

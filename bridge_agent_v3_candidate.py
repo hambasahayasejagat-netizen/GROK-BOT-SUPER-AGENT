@@ -1,4 +1,5 @@
 import os
+import signal
 import stat
 import fcntl
 import contextlib
@@ -14,7 +15,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from dotenv import dotenv_values
 import bridge_task_ledger_stage68B_candidate as bridge_task_ledger
+import bridge_v3_quarantine_spool
+import bridge_v3_health
 import bridge_v3_workspace
+import bridge_v3_runner
 import hashlib
 
 BASE = "https://api.github.com"
@@ -43,6 +47,32 @@ def log(message):
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "bridge_v3_last_comment.txt"
+HEALTH_STATE = ROOT / "bridge_v3_health.json"
+
+
+def _write_health(state, poll_ok, last_error=None, last_comment_id=None):
+    """Persist a bounded, secret-free monitor heartbeat; diagnostics never authorize work."""
+    try:
+        bridge_v3_health.write_snapshot(
+            HEALTH_STATE, state=state, poll_ok=poll_ok,
+            last_error=last_error, last_comment_id=last_comment_id,
+        )
+    except (OSError, ValueError) as exc:
+        log(f"Health snapshot gagal ditulis: {type(exc).__name__}")
+
+
+def _health_check_result(task_id):
+    try:
+        snapshot = bridge_v3_health.read_snapshot(HEALTH_STATE)
+        view = bridge_v3_health.health_view(snapshot)
+    except (OSError, ValueError, KeyError, TypeError):
+        return f"ID: {task_id}\nHEALTH: UNKNOWN\nDETAIL: snapshot tidak tersedia atau tidak valid"
+    return (
+        f"ID: {task_id}\nHEALTH: {view['status']}\n"
+        f"AGE_SECONDS: {view['age_seconds']}\n"
+        f"LAST_ERROR: {view['last_error'] or 'NONE'}\n"
+        f"LAST_COMMENT_ID: {view['last_comment_id'] if view['last_comment_id'] is not None else 'NONE'}"
+    )
 
 
 def _read_bounded_regular_file(path, max_bytes=200000):
@@ -412,9 +442,26 @@ def handle(payload, ledger_context=None):
     if not isinstance(action, str):
         return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
 
-    if action == "health_check":
-        return f"ID: {task_id}\nSTATUS: Bridge V3 candidate aktif"
+    if action == "isolated_task":
+        source_comment_id = (
+            ledger_context.get("comment_id")
+            if isinstance(ledger_context, dict) else None
+        )
+        try:
+            dispatched = bridge_v3_runner.dispatch_task(
+                payload, source_comment_id, _github_headers
+            )
+            encoded = json.dumps(dispatched, ensure_ascii=False, separators=(",", ":"))
+            return (
+                f"ID: {task_id}\nRUNNER: DISPATCHED\n"
+                "RESULT_PENDING: laporan hasil runner akan dikirim terpisah ke Issue #112\n"
+                f"DISPATCH_JSON: {encoded}"
+            )
+        except bridge_v3_runner.RunnerDispatchError as exc:
+            return f"ID: {task_id}\nDITOLAK: isolated runner: {exc}"
 
+    if action == "health_check":
+        return _health_check_result(task_id)
     if action == "workspace":
         try:
             result = bridge_v3_workspace.handle_workspace(payload, _workspace_root())
@@ -514,15 +561,29 @@ def classify_result(action, result):
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
+    if action == "isolated_task":
+        markers = [line for line in lines if line == "RUNNER: DISPATCHED"]
+        pending = [line for line in lines if line.startswith("RESULT_PENDING: ")]
+        payloads = [line for line in lines if line.startswith("DISPATCH_JSON: ")]
+        if len(markers) == len(pending) == len(payloads) == 1:
+            try:
+                value = json.loads(payloads[0][len("DISPATCH_JSON: "):])
+            except (ValueError, TypeError):
+                return "NEEDS_REVIEW"
+            if (
+                isinstance(value, dict)
+                and value.get("status") == "DISPATCHED"
+                and value.get("task_id") == lines[0][4:]
+            ):
+                return "SUCCEEDED"
+        return "NEEDS_REVIEW"
+
     if action == "health_check":
-        status_lines = [
+        health_lines = [
             line for line in lines
-            if line.startswith("STATUS:")
+            if line.startswith("HEALTH:")
         ]
-        if (
-            len(status_lines) == 1
-            and status_lines[0] == "STATUS: Bridge V3 candidate aktif"
-        ):
+        if len(health_lines) == 1 and health_lines[0] == "HEALTH: HEALTHY":
             return "SUCCEEDED"
         return "NEEDS_REVIEW"
 
@@ -727,6 +788,10 @@ def reconcile_pending_reports(ledger_path):
             ):
                 raise RuntimeError("Status laporan belum terkonfirmasi")
 
+        except bridge_task_ledger.LockTimeoutError:
+            # A bounded lock timeout is a monitor-level stop condition, not a
+            # per-record delivery failure.
+            raise
         except Exception as exc:
             # Keep the ledger item PENDING. A bad or temporarily unavailable
             # report must not prevent later pending items or new comments
@@ -774,36 +839,59 @@ def _is_quarantinable_ledger_admission_error(exc):
 
 
 def _report_unledgered_needs_review(cid, task_id, action, error):
-    """Best-effort, idempotent quarantine report when ledger admission is impossible.
-
-    This degraded path must never classify the command as successful or hold
-    the polling cursor hostage. The stable marker allows a later retry to
-    discover a report that GitHub accepted before a connection failure.
-    """
-    marker = hashlib.sha256(
-        f"bridge-v3-quarantine:{cid}:{task_id}".encode("utf-8")
-    ).hexdigest()
-    result = (
-        "GROK-REPORT: BRIDGE-V3\n"
-        f"ID: {task_id}\n"
-        "STATUS: NEEDS_REVIEW\n"
-        f"ACTION: {action}\n"
-        "DETAIL: Ledger menolak pencatatan tugas; perintah tidak dijalankan.\n"
-        f"REASON: {type(error).__name__}"
+    """Persist quarantine locally; never wait for the external report sink."""
+    spool_path = ROOT / "bridge_v3_quarantine_spool.json"
+    item = bridge_v3_quarantine_spool.enqueue(
+        spool_path, cid, task_id, action, str(error)[:500]
     )
+    log(
+        f"Komentar {cid} tersimpan pada quarantine spool "
+        f"(spool_id={item['spool_id'][:12]}); laporan eksternal tertunda."
+    )
+    return True
+
+
+def reconcile_quarantine_spool():
+    """Retry external quarantine reports independently of the command cursor."""
+    spool_path = ROOT / "bridge_v3_quarantine_spool.json"
     try:
-        existing = find_existing_report(marker, str(cid), task_id)
-        if existing is None:
-            report(result, marker, str(cid), task_id)
-        return True
-    except Exception as exc:
-        # The cursor is still allowed to advance: a single poison comment
-        # must not prevent later commands from being examined.
-        log(
-            f"Komentar {cid} dikarantina tanpa ledger; "
-            f"laporan belum terkonfirmasi ({type(exc).__name__})."
-        )
-        return False
+        due = bridge_v3_quarantine_spool.list_due(spool_path)
+    except FileNotFoundError:
+        return
+    for item in due:
+        try:
+            cid = item["comment_id"]
+            task_id = item["task_id"]
+            marker = item["spool_id"]
+            existing = find_existing_report(marker, cid, task_id)
+            if existing is None:
+                report(
+                    "GROK-REPORT: BRIDGE-V3\n"
+                    f"ID: {task_id}\nSTATUS: NEEDS_REVIEW\n"
+                    f"ACTION: {item['action']}\n"
+                    "DETAIL: Perintah ditolak dan tersimpan dalam karantina lokal.\n"
+                    f"REASON: {item['reason']}\nSPOOL_ID: {marker}",
+                    marker, cid, task_id,
+                )
+            bridge_v3_quarantine_spool.mark_delivered(spool_path, marker)
+        except bridge_v3_quarantine_spool.SpoolLockTimeout:
+            # Do not hide a bounded lock timeout as an ordinary delivery error.
+            raise
+        except Exception as exc:
+            try:
+                failed_item = bridge_v3_quarantine_spool.mark_failed(
+                    spool_path, item["spool_id"]
+                )
+                if failed_item.get("retry_exhausted"):
+                    log(
+                        f"Laporan karantina {failed_item['spool_id'][:12]} "
+                        "mencapai batas retry; perlu pemeriksaan manual."
+                    )
+            except bridge_v3_quarantine_spool.SpoolLockTimeout:
+                raise
+            except Exception as spool_exc:
+                log(f"Gagal memperbarui retry spool: {type(spool_exc).__name__}")
+            log(f"Retry laporan karantina tertunda: {type(exc).__name__}")
 
 
 def _is_owner_command(comment):
@@ -822,6 +910,7 @@ def _is_owner_command(comment):
 
 def _monitor_loop():
     ledger_path = ROOT / "bridge_v3_task_ledger.json"
+    _write_health("STARTING", None)
 
     # Recovery and cursor bootstrap retry on transient network/server errors.
     # The exclusive instance lock is already held before stale RUNNING tasks are recovered.
@@ -830,6 +919,7 @@ def _monitor_loop():
     while True:
         try:
             reconcile_pending_reports(ledger_path)
+            reconcile_quarantine_spool()
 
             if STATE.exists() or STATE.is_symlink():
                 last_id = _read_cursor(STATE)
@@ -839,6 +929,7 @@ def _monitor_loop():
                     raise RuntimeError("Daftar komentar awal tidak valid")
                 last_id = bootstrap_cursor(initial_comments)
                 _save_cursor(STATE, last_id)
+            _write_health("HEALTHY", True, last_comment_id=last_id)
             break
         except requests.RequestException as exc:
             response = getattr(exc, "response", None)
@@ -850,6 +941,7 @@ def _monitor_loop():
             )
             if not transient:
                 raise
+            _write_health("DEGRADED", False, "BOOTSTRAP_NETWORK_ERROR")
             log(
                 f"Gangguan sementara saat bootstrap: {type(exc).__name__}; "
                 "akan mencoba lagi."
@@ -862,9 +954,11 @@ def _monitor_loop():
     while True:
         try:
             reconcile_pending_reports(ledger_path)
+            reconcile_quarantine_spool()
             comments = get_comments(after_id=last_id)
             if not isinstance(comments, list):
                 raise RuntimeError("Daftar komentar baru tidak valid")
+            _write_health("HEALTHY", True, last_comment_id=last_id)
 
             for c in comments:
                 if not isinstance(c, dict) or type(c.get("id")) is not int:
@@ -928,13 +1022,10 @@ def _monitor_loop():
                     # A duplicate task ID or exhausted ledger must not pin
                     # the global cursor. Quarantine as NEEDS_REVIEW, never run
                     # the rejected command, then continue with the next comment.
-                    if not _report_unledgered_needs_review(cid, task_id, action, exc):
-                        # Do not lose an unledgered command when its quarantine
-                        # report could not be confirmed. Keep the cursor before
-                        # this comment so the next poll retries the same item.
-                        raise RuntimeError(
-                            "Laporan karantina belum terkonfirmasi; cursor tidak dimajukan"
-                        )
+                    # Durable local quarantine is the cursor gate. External
+                    # GitHub reporting is retried independently and cannot pin
+                    # later commands behind a network outage.
+                    _report_unledgered_needs_review(cid, task_id, action, exc)
                     last_id = cid
                     _save_cursor(STATE, last_id)
                     continue
@@ -972,18 +1063,19 @@ def _monitor_loop():
                                     "DITOLAK: JSON perintah tidak valid"
                                 )
                             else:
-                                if action == "apply_update":
-                                    result = handle(payload, {
-                                        "ledger_path": ledger_path,
-                                        "comment_id": cid,
-                                    })
-                                else:
-                                    result = handle(payload)
+                                result = handle(payload, {
+                                    "ledger_path": ledger_path,
+                                    "comment_id": cid,
+                                })
 
                             status = classify_result(action, result)
                             bridge_task_ledger.complete(
                                 ledger_path, cid, task_id, status, result
                             )
+                        except bridge_task_ledger.LockTimeoutError:
+                            # A bounded ledger lock timeout is a monitor-level
+                            # stop condition. Never downgrade it to NEEDS_REVIEW.
+                            raise
                         except Exception as exc:
                             result = (
                                 f"ID: {task_id}\n"
@@ -1041,9 +1133,19 @@ def _monitor_loop():
 
             log("Pemeriksaan komentar selesai")
 
+        except bridge_task_ledger.LockTimeoutError as exc:
+            _write_health("STOPPED", False, "LEDGER_LOCK_TIMEOUT", last_id)
+            log(f"Ledger lock timeout; monitor dihentikan secara fail-bounded: {exc}")
+            raise
+        except bridge_v3_quarantine_spool.SpoolLockTimeout as exc:
+            _write_health("STOPPED", False, "QUARANTINE_LOCK_TIMEOUT", last_id)
+            log(f"Quarantine spool lock timeout; monitor dihentikan secara fail-bounded: {exc}")
+            raise
         except requests.RequestException as exc:
+            _write_health("DEGRADED", False, "NETWORK_ERROR", last_id)
             log(f"Gangguan jaringan: {type(exc).__name__}")
         except Exception as exc:
+            _write_health("DEGRADED", False, "MONITOR_ERROR", last_id)
             log(f"Kesalahan monitor: {type(exc).__name__}")
 
         time.sleep(INTERVAL)
@@ -1054,9 +1156,18 @@ def monitor():
 
 
 if __name__ == "__main__":
+    def _terminate_cleanly(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _terminate_cleanly)
     try:
         monitor()
     except KeyboardInterrupt:
+        _write_health("STOPPED", False, "INTERRUPTED")
         log("Bridge V3 candidate dihentikan dengan aman.")
+    except bridge_task_ledger.LockTimeoutError as exc:
+        log(f"Bridge V3 candidate dihentikan karena ledger lock timeout: {exc}")
+    except bridge_v3_quarantine_spool.SpoolLockTimeout as exc:
+        log(f"Bridge V3 candidate dihentikan karena quarantine spool lock timeout: {exc}")
 
 
