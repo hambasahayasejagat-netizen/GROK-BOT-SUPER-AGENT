@@ -302,12 +302,14 @@ def get_comments(after_id=None):
         # to rel=last; a descending page is already the newest page.
         if not first_page_seen and ordering == "asc":
             first_page_seen = True
-            last_url = links.get("last", {}).get("url")
-            if last_url is None or last_url == url:
-                raise RuntimeError(
-                    "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
-                )
-            if last_url is not None and last_url != url:
+            # With no next page, this is the only page and therefore already
+            # contains the newest comments; rel=last is unnecessary.
+            if has_next_page:
+                last_url = links.get("last", {}).get("url")
+                if last_url is None or last_url == url:
+                    raise RuntimeError(
+                        "Pagination bootstrap GitHub tidak menyediakan halaman terbaru"
+                    )
                 if not _is_trusted_pagination_url(last_url):
                     raise RuntimeError("URL pagination GitHub tidak tepercaya")
                 url = last_url
