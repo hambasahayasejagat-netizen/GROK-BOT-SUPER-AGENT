@@ -120,6 +120,21 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
         self.assertEqual(request.call_count, 1)
 
+    def test_bootstrap_single_comment_with_next_link_fails_closed_without_last(self):
+        get_comments, request = load_get_comments()
+        next_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=2"
+        request.return_value = FakeResponse(
+            [{"id": 7, "body": "possibly not newest"}],
+            {"next": {"url": next_url}},
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError, "bootstrap GitHub tidak menyediakan halaman terbaru"
+        ):
+            get_comments()
+
+        self.assertEqual(request.call_count, 1)
+
     def test_bootstrap_ascending_pagination_last_link_must_advance(self):
         get_comments, request = load_get_comments()
         current_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
