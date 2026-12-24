@@ -47,6 +47,11 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -eu
+          test "$GITHUB_ACTOR" = "hambasahayasejagat-netizen"
+          case "$GITHUB_REF" in
+            refs/heads/*) ;;
+            *) echo "Runner hanya menerima ref branch" >&2; exit 2 ;;
+          esac
           case "$TASK" in
             python_syntax|python_tests|gradle_test|gradle_debug_assemble) ;;
             *) echo "Task tidak diizinkan" >&2; exit 2 ;;
