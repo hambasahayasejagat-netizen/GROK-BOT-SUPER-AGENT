@@ -285,6 +285,9 @@ def main():
             "target_sha": commit,
         }
         task_comment = post_verified(token, "GROK-CMD: " + json.dumps(task_command, separators=(",", ":")))
+        dispatch_report = wait_for_report(token, task_id, 120, "GROK-DELIVERY-ID:")
+        if "RUNNER: DISPATCHED" not in dispatch_report.splitlines():
+            raise RuntimeError("ISOLATED_RUNNER_DISPATCH_NOT_ACCEPTED")
         runner_report = wait_for_report(
             token, task_id, 1800, "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER"
         )
