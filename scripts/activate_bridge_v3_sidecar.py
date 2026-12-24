@@ -156,7 +156,7 @@ def check_environment(token):
         raise RuntimeError("WRONG_GIT_REMOTE")
     if git("branch", "--show-current") != "main":
         raise RuntimeError("LOCAL_BRANCH_NOT_MAIN")
-    if git("status", "--porcelain", "--untracked-files=no"):
+    if git("status", "--porcelain=v1", "--untracked-files=all"):
         raise RuntimeError("TRACKED_WORKTREE_NOT_CLEAN")
     local_sha = git("rev-parse", "HEAD")
     status, ref = api(token, "GET", f"/repos/{REPO}/git/ref/heads/main")

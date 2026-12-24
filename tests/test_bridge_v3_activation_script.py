@@ -85,6 +85,7 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
         self.assertIn('result.get("body") != body', self.source)
         self.assertIn('result["user"].get("login")', self.source)
         self.assertIn("GITHUB_TOKEN_NOT_FOUND_OR_INVALID", self.source)
+        self.assertIn("--untracked-files=all", self.source)
         self.assertNotIn("print(token)", self.source)
         self.assertNotIn('print(os.environ["GITHUB_TOKEN"])', self.source)
 
