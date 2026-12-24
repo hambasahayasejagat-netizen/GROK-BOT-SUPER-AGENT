@@ -2,7 +2,7 @@ name: Bridge V3 Scheduled Owner Comment Task Runner
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2/5 * * * *"
 
 permissions: {}
 
