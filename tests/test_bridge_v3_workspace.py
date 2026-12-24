@@ -349,10 +349,13 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
-        self.assertTrue(Path(args[0]).is_absolute())
-        self.assertEqual(args[0], workspace._git_executable())
-        self.assertIn("core.fsmonitor=false", args[0])
-        self.assertIn("core.hooksPath=/dev/null", args[0])
+        command = args[0]
+        self.assertIsInstance(command, list)
+        self.assertTrue(Path(command[0]).is_absolute())
+        self.assertEqual(command[0], workspace._git_executable())
+        self.assertIn("core.fsmonitor=false", command)
+        self.assertIn("core.hooksPath=/dev/null", command)
+        self.assertEqual(command[command.index("-C") + 1], str(self.root))
         self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
         self.assertEqual(kwargs["env"]["PATH"], str(Path(args[0]).parent))
