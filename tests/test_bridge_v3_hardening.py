@@ -311,3 +311,50 @@ class TermuxTaskBoundaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TermuxReporterVerificationTests(unittest.TestCase):
+    @staticmethod
+    def _response(payload):
+        class Response:
+            status = 201
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, limit):
+                return json.dumps(payload).encode("utf-8")
+
+        return Response()
+
+    def test_reporter_verifies_created_comment_body_author_and_id(self):
+        import importlib.util
+
+        script = Path(__file__).resolve().parents[1] / "scripts" / "verify_bridge_v3_termux_and_report.py"
+        spec = importlib.util.spec_from_file_location("bridge_v3_termux_reporter_test", script)
+        reporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reporter)
+
+        body = "TASK=reporter-verification\\nRESULT=PASS"
+        token = "ghp_" + ("a" * 30)
+        valid = {
+            "id": 123456,
+            "body": body,
+            "user": {"login": "hambasahayasejagat-netizen"},
+        }
+        with patch.object(reporter.urllib.request, "urlopen", return_value=self._response(valid)):
+            self.assertEqual(reporter.send_comment(token, body), 123456)
+
+        invalid_responses = (
+            {**valid, "body": body + "\\nALTERED"},
+            {**valid, "user": {"login": "untrusted-user"}},
+            {**valid, "id": 0},
+        )
+        for payload in invalid_responses:
+            with self.subTest(payload=payload):
+                with patch.object(reporter.urllib.request, "urlopen", return_value=self._response(payload)):
+                    with self.assertRaisesRegex(RuntimeError, "GITHUB_COMMENT_RESPONSE_NOT_VERIFIED"):
+                        reporter.send_comment(token, body)
