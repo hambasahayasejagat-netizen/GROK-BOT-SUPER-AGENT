@@ -1,0 +1,57 @@
+import unittest
+from unittest.mock import Mock
+
+import bridge_v3_runner
+
+
+class RunnerValidationTests(unittest.TestCase):
+    def test_rejects_unknown_task(self):
+        with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+            bridge_v3_runner._validate(
+                {"task": "shell", "id": "safe-1", "ref": "main", "target_sha": "a" * 40},
+                123,
+            )
+
+    def test_rejects_non_sha_target(self):
+        with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+            bridge_v3_runner._validate(
+                {"task": "python_tests", "id": "safe-1", "ref": "main", "target_sha": "main"},
+                123,
+            )
+
+    def test_rejects_invalid_ref_and_comment_id(self):
+        payload = {"task": "python_tests", "id": "safe-1", "ref": "../main", "target_sha": "a" * 40}
+        with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+            bridge_v3_runner._validate(payload, 123)
+        payload["ref"] = "main"
+        with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+            bridge_v3_runner._validate(payload, 0)
+
+    def test_dispatch_requires_http_204(self):
+        response = Mock(status_code=204)
+        post = Mock(return_value=response)
+        result = bridge_v3_runner.dispatch_task(
+            {"task": "python_tests", "id": "safe-1", "ref": "main", "target_sha": "a" * 40},
+            123, lambda: {"Authorization": "Bearer secret"}, post=post,
+        )
+        self.assertEqual(result["status"], "DISPATCHED")
+        self.assertEqual(post.call_args.kwargs["json"]["inputs"]["source_comment_id"], "123")
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+
+    def test_dispatch_rejects_redirect(self):
+        with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
+            bridge_v3_runner.dispatch_task(
+                {"task": "python_tests", "id": "safe-1", "ref": "main", "target_sha": "a" * 40},
+                123, lambda: {}, post=Mock(return_value=Mock(status_code=302)),
+            )
+
+    def test_dispatch_rejects_permission_failure_without_response_body(self):
+        with self.assertRaisesRegex(bridge_v3_runner.RunnerDispatchError, "HTTP 403"):
+            bridge_v3_runner.dispatch_task(
+                {"task": "python_tests", "id": "safe-1", "ref": "main", "target_sha": "a" * 40},
+                123, lambda: {}, post=Mock(return_value=Mock(status_code=403)),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
