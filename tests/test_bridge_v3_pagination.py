@@ -155,6 +155,15 @@ class BridgeV3PaginationTests(unittest.TestCase):
 
         self.assertEqual(request.call_count, 1)
 
+    def test_bootstrap_ascending_single_page_needs_no_last_link(self):
+        get_comments, request = load_get_comments()
+        request.return_value = FakeResponse(comments(range(1, 51)))
+
+        result = get_comments()
+
+        self.assertEqual([item["id"] for item in result], list(range(1, 51)))
+        self.assertEqual(request.call_count, 1)
+
     def test_bootstrap_descending_pages_keep_the_newest_first_page(self):
         get_comments, request = load_get_comments()
         older_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=2"
