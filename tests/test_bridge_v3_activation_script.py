@@ -44,10 +44,11 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
         self.assertIn('"ref": "main"', self.source)
         self.assertIn('"target_sha": commit', self.source)
         self.assertNotIn('"task": "python_tests"', self.source)
+        self.assertIn('"RUNNER: DISPATCHED" not in dispatch_report.splitlines()', self.source)
 
     def test_v2_launcher_is_only_hashed_and_never_modified(self):
         self.assertIn('Path.home() / ".termux" / "boot" / "start-grok-bridge"', self.source)
-        self.assertIn("hashlib.sha256(LAUNCHER.read_bytes())", self.source)
+        self.assertIn("hashlib.sha256(content)", self.source)
         forbidden = ("write_text(", "unlink(", "chmod(", "replace(", "rename(")
         for marker in forbidden:
             self.assertNotIn("LAUNCHER." + marker, self.source)
