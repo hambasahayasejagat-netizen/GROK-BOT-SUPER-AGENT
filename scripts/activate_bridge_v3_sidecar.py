@@ -285,7 +285,10 @@ def main():
         health_id = "v3_activation_health_" + str(int(time.time()))
         health_comment = post_verified(token, 'GROK-CMD: {"id":"' + health_id + '","action":"health_check"}')
         health_report = wait_for_report(token, health_id, 120, "GROK-DELIVERY-ID:")
-        if "HEALTH: HEALTHY" not in health_report.splitlines():
+        if (
+            "HEALTH: HEALTHY" not in health_report.splitlines()
+            or f"SOURCE_COMMENT_ID: {health_comment}" not in health_report.splitlines()
+        ):
             raise RuntimeError("V3_HEALTH_COMMAND_NOT_HEALTHY")
 
         task_command = {
@@ -303,8 +306,13 @@ def main():
             token, task_id, 1800, "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER"
         )
         status_line = next((line for line in runner_report.splitlines() if line.startswith("STATUS: ")), "")
-        if status_line != "STATUS: PASS":
-            raise RuntimeError("ISOLATED_RUNNER_" + (status_line or "STATUS_MISSING"))
+        if (
+            status_line != "STATUS: PASS"
+            or f"SOURCE_COMMENT_ID: {task_comment}" not in runner_report.splitlines()
+            or f"TARGET_SHA: {commit}" not in runner_report.splitlines()
+            or "TASK: python_syntax" not in runner_report.splitlines()
+        ):
+            raise RuntimeError("ISOLATED_RUNNER_" + (status_line or "IDENTITY_MISMATCH"))
 
         final_body = "\n".join([
             "BRIDGE_V3_ACTIVATION_RESULT",
