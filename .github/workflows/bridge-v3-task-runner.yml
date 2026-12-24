@@ -25,9 +25,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 concurrency:
   group: bridge-v3-task-${{ inputs.task_id }}
@@ -37,9 +35,10 @@ jobs:
   isolated-task:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     steps:
-      - name: Validate dispatch metadata
-        id: validate
+      - name: Validate dispatch metadata and initialize bounded log
         env:
           TASK: ${{ inputs.task }}
           TASK_ID: ${{ inputs.task_id }}
@@ -47,6 +46,7 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -eu
+          : > task.log
           test "$GITHUB_ACTOR" = "hambasahayasejagat-netizen"
           case "$GITHUB_REF" in
             refs/heads/*) ;;
@@ -86,26 +86,27 @@ jobs:
           git fetch --no-tags origin "$GITHUB_REF"
           git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD
 
-      - name: Execute fixed task on ephemeral runner
-        id: task
+      - name: Execute fixed task on isolated runner
         env:
           TASK: ${{ inputs.task }}
+        shell: bash
         run: |
           set +e
+          set -o pipefail
           case "$TASK" in
             python_syntax)
-              python -m compileall -q . > task.log 2>&1
+              python -m compileall -q . 2>&1 | tail -c 12000 > task.log
               ;;
             python_tests)
-              python -m unittest discover -s tests -v > task.log 2>&1
+              python -m unittest discover -s tests -v 2>&1 | tail -c 12000 > task.log
               ;;
             gradle_test)
               chmod +x ./gradlew
-              ./gradlew --no-daemon test > task.log 2>&1
+              ./gradlew --no-daemon test 2>&1 | tail -c 12000 > task.log
               ;;
             gradle_debug_assemble)
               chmod +x ./gradlew
-              ./gradlew --no-daemon assembleDebug > task.log 2>&1
+              ./gradlew --no-daemon assembleDebug 2>&1 | tail -c 12000 > task.log
               ;;
             *)
               echo "Task tidak diizinkan" > task.log
@@ -113,41 +114,104 @@ jobs:
               ;;
           esac
           code=$?
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          tail -c 12000 task.log
-          exit 0
+          echo "Task exit code: $code"
+          exit "$code"
 
-      - name: Report result to Bridge V3 inbox
+      # This artifact is untrusted task output. It is data only; the report job
+      # never checks out the target repository or executes anything from it.
+      - name: Upload bounded task log
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bridge-v3-task-${{ github.run_id }}
+          path: task.log
+          if-no-files-found: warn
+          retention-days: 1
+
+  report-result:
+    if: ${{ always() && github.actor == 'hambasahayasejagat-netizen' }}
+    needs: isolated-task
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Download task output as data only
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bridge-v3-task-${{ github.run_id }}
+          path: report-input
+
+      - name: Report isolated task result
         env:
           GH_TOKEN: ${{ github.token }}
           TASK_ID: ${{ inputs.task_id }}
           SOURCE_COMMENT_ID: ${{ inputs.source_comment_id }}
           TARGET_SHA: ${{ inputs.target_sha }}
           TASK: ${{ inputs.task }}
-          EXIT_CODE: ${{ steps.task.outputs.exit_code }}
+          TASK_JOB_RESULT: ${{ needs.isolated-task.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
-          import json, os, pathlib, urllib.request
-          log = pathlib.Path("task.log")
-          detail = log.read_text(encoding="utf-8", errors="replace")[-12000:] if log.exists() else "Task did not start."
-          code = os.environ.get("EXIT_CODE", "")
-          status = "PASS" if code == "0" else "FAIL_OR_NOT_STARTED"
+          import json, os, re, stat, urllib.request
+
+          task_id = os.environ.get("TASK_ID", "")
+          source_id = os.environ.get("SOURCE_COMMENT_ID", "")
+          target_sha = os.environ.get("TARGET_SHA", "")
+          task = os.environ.get("TASK", "")
+          job_result = os.environ.get("TASK_JOB_RESULT", "unknown")
+          run_url = os.environ["RUN_URL"]
+
+          if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id):
+              raise SystemExit("Invalid task identifier; report suppressed")
+          if not re.fullmatch(r"[1-9][0-9]{0,19}", source_id):
+              raise SystemExit("Invalid source comment ID; report suppressed")
+          if not re.fullmatch(r"[0-9a-f]{40}", target_sha):
+              raise SystemExit("Invalid target SHA; report suppressed")
+          if task not in {"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"}:
+              raise SystemExit("Invalid task name; report suppressed")
+
+          log_path = "report-input/task.log"
+          detail = "Task log artifact unavailable."
+          try:
+              # The artifact is untrusted: reject symlinks, special files, and
+              # non-regular paths before reading anything into the token-bearing job.
+              fd = os.open(
+                  log_path,
+                  os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+              )
+              try:
+                  metadata = os.fstat(fd)
+                  if stat.S_ISREG(metadata.st_mode):
+                      os.lseek(fd, max(0, metadata.st_size - 12000), os.SEEK_SET)
+                      raw = os.read(fd, 12000)
+                      detail = raw.decode("utf-8", errors="replace")
+              finally:
+                  os.close(fd)
+          except OSError:
+              pass
+          detail = "".join(
+              char for char in detail
+              if char in "\n\r\t" or (ord(char) >= 32 and ord(char) != 127)
+          )[-9000:]
+
+          status = "PASS" if job_result == "success" else "FAIL_OR_NOT_STARTED"
           body = "\n".join([
               "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER",
-              "TASK_ID: " + os.environ["TASK_ID"],
-              "SOURCE_COMMENT_ID: " + os.environ["SOURCE_COMMENT_ID"],
-              "TASK: " + os.environ["TASK"],
-              "TARGET_SHA: " + os.environ["TARGET_SHA"],
+              "TASK_ID: " + task_id,
+              "SOURCE_COMMENT_ID: " + source_id,
+              "TASK: " + task,
+              "TARGET_SHA: " + target_sha,
               "STATUS: " + status,
-              "EXIT_CODE: " + (code or "UNKNOWN"),
-              "RUN_URL: " + os.environ["RUN_URL"],
-              "OUTPUT_TAIL_BEGIN",
+              "TASK_JOB_RESULT: " + job_result,
+              "RUN_URL: " + run_url,
+              "UNTRUSTED_OUTPUT_TAIL_BEGIN",
               detail,
-              "OUTPUT_TAIL_END",
+              "UNTRUSTED_OUTPUT_TAIL_END",
           ])
-          data = json.dumps({"body": body}).encode()
+          data = json.dumps({"body": body}).encode("utf-8")
           request = urllib.request.Request(
               "https://api.github.com/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/112/comments",
               data=data, method="POST",
@@ -166,13 +230,3 @@ jobs:
                   raise SystemExit("GitHub report body mismatch")
               print("REPORT_COMMENT_ID=" + str(result["id"]))
           PY
-
-      - name: Fail workflow when task failed
-        if: always()
-        env:
-          EXIT_CODE: ${{ steps.task.outputs.exit_code }}
-        run: |
-          if [ "$EXIT_CODE" != "0" ]; then
-            echo "Isolated task did not pass (exit_code=${EXIT_CODE:-UNKNOWN})." >&2
-            exit 1
-          fi
