@@ -13,6 +13,7 @@ import subprocess
 import selectors
 import time
 import tempfile
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -482,10 +483,27 @@ def _run_bounded_process(command: list[str], cwd: Path, timeout: int,
     }
 
 
+def _git_executable() -> str:
+    """Resolve Git only from fixed system/runtime locations, never inherited PATH."""
+    candidates = (
+        Path(sys.executable).resolve().parent / "git",
+        Path("/usr/bin/git"),
+        Path("/bin/git"),
+    )
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve(strict=True)
+            info = resolved.stat()
+        except (OSError, RuntimeError):
+            continue
+        if stat.S_ISREG(info.st_mode) and os.access(resolved, os.X_OK):
+            return str(resolved)
+    raise WorkspaceError("Executable Git tepercaya tidak ditemukan")
+
 def git_status(root: str | os.PathLike[str] | None) -> dict[str, Any]:
     base = _root(root)
     result = _run_bounded_process(
-        ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+        [_git_executable(), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "-C", str(base), "status", "--short", "--branch"],
         base, 15,
         {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
