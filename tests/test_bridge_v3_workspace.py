@@ -358,7 +358,7 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         self.assertEqual(command[command.index("-C") + 1], str(self.root))
         self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
-        self.assertEqual(kwargs["env"]["PATH"], str(Path(args[0]).parent))
+        self.assertEqual(kwargs["env"]["PATH"], str(Path(command[0]).parent))
         self.assertNotIn("GIT_DIR", kwargs["env"])
         self.assertNotIn("GIT_WORK_TREE", kwargs["env"])
         self.assertNotIn("GIT_INDEX_FILE", kwargs["env"])
