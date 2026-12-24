@@ -14,6 +14,7 @@ import platform
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -119,11 +120,22 @@ def post_verified(token, body):
 
 
 def launcher_hash():
+    if LAUNCHER.is_symlink():
+        raise RuntimeError("V2_LAUNCHER_PATH_NOT_REGULAR")
     if not LAUNCHER.exists():
         return "ABSENT"
-    if LAUNCHER.is_symlink() or not LAUNCHER.is_file():
-        raise RuntimeError("V2_LAUNCHER_PATH_NOT_REGULAR")
-    return hashlib.sha256(LAUNCHER.read_bytes()).hexdigest()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(LAUNCHER, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            raise RuntimeError("V2_LAUNCHER_PATH_NOT_REGULAR")
+        content = os.read(fd, 65537)
+        if len(content) > 65536:
+            raise RuntimeError("V2_LAUNCHER_TOO_LARGE")
+        return hashlib.sha256(content).hexdigest()
+    finally:
+        os.close(fd)
 
 
 def check_environment(token):
@@ -251,7 +263,7 @@ def main():
         else:
             child = None
 
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + 120
         while time.monotonic() < deadline and not fresh_healthy(started):
             if child is not None and child.poll() is not None:
                 raise RuntimeError("V3_MONITOR_EXITED_" + str(child.returncode))
@@ -274,7 +286,7 @@ def main():
         }
         task_comment = post_verified(token, "GROK-CMD: " + json.dumps(task_command, separators=(",", ":")))
         runner_report = wait_for_report(
-            token, task_id, 900, "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER"
+            token, task_id, 1800, "GROK-REPORT: BRIDGE-V3-ISOLATED-RUNNER"
         )
         status_line = next((line for line in runner_report.splitlines() if line.startswith("STATUS: ")), "")
         if status_line != "STATUS: PASS":
