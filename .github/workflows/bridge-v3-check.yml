@@ -7,6 +7,7 @@ on:
       - "bridge_agent_v3_candidate.py"
       - "bridge_v3_workspace.py"
       - "tests/test_bridge_v3_*.py"
+      - "scripts/activate_bridge_v3_sidecar.py"
       - ".github/workflows/bridge-v3-check.yml"
       - ".github/workflows/bridge-v3-task-runner.yml"
 
