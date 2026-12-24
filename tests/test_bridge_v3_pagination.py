@@ -87,6 +87,24 @@ def comments(ids):
 
 
 class BridgeV3PaginationTests(unittest.TestCase):
+    def test_bootstrap_cursor_skips_all_existing_comments(self):
+        bootstrap = source_function("bootstrap_cursor", {})
+        # GitHub normally returns the newest comments first; startup must skip
+        # every existing command rather than replaying the oldest page.
+        self.assertEqual(
+            bootstrap([{"id": 900, "body": "new"}, {"id": 850, "body": "old"}]),
+            900,
+        )
+
+    def test_bootstrap_cursor_accepts_empty_history(self):
+        bootstrap = source_function("bootstrap_cursor", {})
+        self.assertEqual(bootstrap([]), 0)
+
+    def test_bootstrap_cursor_rejects_invalid_comment_ids(self):
+        bootstrap = source_function("bootstrap_cursor", {})
+        with self.assertRaisesRegex(ValueError, "ID komentar bootstrap"):
+            bootstrap([{"id": True, "body": "invalid"}])
+
     def test_ascending_api_pages_walk_back_from_last_page_to_cursor(self):
         get_comments, request = load_get_comments()
         first_url = "https://api.github.com/repos/owner/repo/issues/112/comments?page=1"
