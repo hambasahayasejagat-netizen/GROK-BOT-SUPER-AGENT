@@ -37,7 +37,7 @@ That script is designed to:
 6. Wait for a fresh `HEALTHY` snapshot, then post a read-only health command and verify its owner-authored report.
 7. Post a final read-only activation report to Issue #112. No isolated runner task is dispatched.
 
-The script does not install packages, read or print secrets to the terminal, edit the V2 launcher, or execute build/test tasks locally. It requires a token that can read/write Issue #112 and dispatch GitHub Actions. A failed permission check or missing report remains fail-closed.
+The script does not install packages, read or print secrets to the terminal, edit the V2 launcher, or execute build/test tasks locally. It requires a token that can read and write Issue #112. A failed permission check or missing report remains fail-closed.
 
 ## Acceptance criteria
 
