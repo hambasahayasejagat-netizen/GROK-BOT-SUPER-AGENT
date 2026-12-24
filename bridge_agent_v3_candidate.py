@@ -436,7 +436,7 @@ def report(message, delivery_marker, source_id, task_id):
         raise RuntimeError("Respons komentar GitHub tidak cocok dengan laporan yang dikirim")
     log(f"Laporan terverifikasi di GitHub (comment_id={created['id']})")
 
-INITIAL_ALLOWED_ACTIONS = frozenset({"health_check", "workspace"})
+INITIAL_ALLOWED_ACTIONS = frozenset({"health_check", "workspace", "isolated_task"})
 INITIAL_ALLOWED_WORKSPACE_OPERATIONS = frozenset({"list", "read", "hash", "search"})
 
 

@@ -20,7 +20,6 @@ ALLOWED_TASKS = {
 }
 _TASK_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _SHA = re.compile(r"[0-9a-f]{40}")
-_BRANCH = re.compile(r"(?!/)(?!.*//)(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/-]{1,200}")
 
 
 class RunnerDispatchError(ValueError):
@@ -38,20 +37,10 @@ def _validate(payload: dict, source_comment_id: int) -> tuple[str, str, str]:
         raise RunnerDispatchError("Task runner tidak diizinkan")
     if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id):
         raise RunnerDispatchError("ID tugas runner tidak valid")
-    if not isinstance(ref, str) or not _BRANCH.fullmatch(ref):
-        raise RunnerDispatchError("Ref branch runner tidak valid")
-    if (
-        ref.endswith(("/", ".", ".lock"))
-        or ref.startswith("-")
-        or any(
-            not part
-            or part.startswith(".")
-            or part.endswith(".")
-            or part.endswith(".lock")
-            for part in ref.split("/")
-        )
-    ):
-        raise RunnerDispatchError("Ref branch runner tidak valid")
+    # The workflow definition itself must come from trusted default-branch main.
+    # The exact target SHA is separately checked as an ancestor of main by the worker.
+    if ref != "main":
+        raise RunnerDispatchError("Runner hanya menerima ref main yang tepercaya")
     if not isinstance(target_sha, str) or not _SHA.fullmatch(target_sha):
         raise RunnerDispatchError("Target SHA runner harus berupa commit SHA penuh")
     if type(source_comment_id) is not int or source_comment_id <= 0:

@@ -19,8 +19,8 @@ class RunnerValidationTests(unittest.TestCase):
                 123,
             )
 
-    def test_rejects_invalid_ref_and_comment_id(self):
-        payload = {"task": "python_tests", "id": "safe-1", "ref": "../main", "target_sha": "a" * 40}
+    def test_rejects_non_main_ref_and_invalid_comment_id(self):
+        payload = {"task": "python_tests", "id": "safe-1", "ref": "feature/test", "target_sha": "a" * 40}
         with self.assertRaises(bridge_v3_runner.RunnerDispatchError):
             bridge_v3_runner._validate(payload, 123)
         payload["ref"] = "main"
@@ -44,6 +44,7 @@ class RunnerValidationTests(unittest.TestCase):
 
         workflow = Path(".github/workflows/bridge-v3-task-runner.yml").read_text()
         self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn('test "$GITHUB_REF" = "refs/heads/main"', workflow)
         self.assertIn("test \"$GITHUB_ACTOR\" = \"hambasahayasejagat-netizen\"", workflow)
         self.assertIn("permissions: {}", workflow)
         task_job = workflow.split("  isolated-task:\n", 1)[1].split(

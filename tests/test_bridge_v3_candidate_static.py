@@ -99,8 +99,8 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
             for node in ast.walk(handler)
         ))
 
-    def test_initial_protocol_allows_only_read_only_health_and_workspace_ops(self):
-        self.assertIn('INITIAL_ALLOWED_ACTIONS = frozenset({"health_check", "workspace"})', self.source)
+    def test_initial_protocol_allows_health_workspace_and_controlled_isolated_runner(self):
+        self.assertIn('INITIAL_ALLOWED_ACTIONS = frozenset({"health_check", "workspace", "isolated_task"})', self.source)
         self.assertIn('INITIAL_ALLOWED_WORKSPACE_OPERATIONS = frozenset({"list", "read", "hash", "search"})', self.source)
         handler = next(
             node for node in self.tree.body
