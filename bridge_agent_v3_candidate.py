@@ -436,6 +436,10 @@ def report(message, delivery_marker, source_id, task_id):
         raise RuntimeError("Respons komentar GitHub tidak cocok dengan laporan yang dikirim")
     log(f"Laporan terverifikasi di GitHub (comment_id={created['id']})")
 
+INITIAL_ALLOWED_ACTIONS = frozenset({"health_check", "workspace"})
+INITIAL_ALLOWED_WORKSPACE_OPERATIONS = frozenset({"list", "read", "hash", "search"})
+
+
 def handle(payload, ledger_context=None):
     if not isinstance(payload, dict):
         return "DITOLAK: format perintah tidak valid"
@@ -449,6 +453,11 @@ def handle(payload, ledger_context=None):
     action = payload.get("action")
     if not isinstance(action, str):
         return f"ID: {task_id}\nDITOLAK: tindakan tidak valid"
+
+    if action not in INITIAL_ALLOWED_ACTIONS:
+        return f"ID: {task_id}\nDITOLAK: tindakan di luar protokol read-only awal"
+    if action == "workspace" and payload.get("operation") not in INITIAL_ALLOWED_WORKSPACE_OPERATIONS:
+        return f"ID: {task_id}\nDITOLAK: operasi workspace di luar protokol read-only awal"
 
     if action == "isolated_task":
         source_comment_id = (
