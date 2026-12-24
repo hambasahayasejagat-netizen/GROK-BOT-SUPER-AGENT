@@ -1,0 +1,71 @@
+import unittest
+from pathlib import Path
+
+
+class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = Path(
+            ".github/workflows/bridge-v3-scheduled-comment-task-runner.yml"
+        ).read_text(encoding="utf-8")
+
+    def test_schedule_is_the_only_trigger(self):
+        self.assertIn('    - cron: "*/5 * * * *"', self.workflow)
+        self.assertNotIn("issue_comment:", self.workflow)
+        self.assertNotIn("workflow_dispatch:", self.workflow)
+
+    def test_owner_command_is_polled_and_strictly_validated(self):
+        for expected in (
+            "/issues/112/comments?per_page=100",
+            'comment.get("user", {}).get("login") != "hambasahayasejagat-netizen"',
+            'body.startswith("GROK-CMD: ")',
+            'object_pairs_hook=reject_duplicate_keys',
+            'parse_constant=reject_constant',
+            '{"action", "id", "ref", "target_sha", "task"}',
+            '"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"',
+            'payload.get("ref") != "main"',
+            're.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id)',
+            're.fullmatch(r"[0-9a-f]{40}", target_sha)',
+            'processed.add(match.group(1))',
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.workflow)
+
+    def test_permissions_are_isolated_by_job(self):
+        validate = self.workflow.split("  validate-command:\n", 1)[1].split(
+            "\n  isolated-task:\n", 1
+        )[0]
+        task = self.workflow.split("  isolated-task:\n", 1)[1].split(
+            "\n  report-result:\n", 1
+        )[0]
+        report = self.workflow.split("  report-result:\n", 1)[1]
+        self.assertIn("      issues: read", validate)
+        self.assertIn("      contents: read", task)
+        self.assertNotIn("issues: write", task)
+        self.assertNotIn("GH_TOKEN", task)
+        self.assertIn("      issues: write", report)
+        self.assertNotIn("contents: write", report)
+        self.assertNotIn("actions/checkout", report)
+
+    def test_task_is_pinned_to_an_ancestor_of_main(self):
+        self.assertIn("persist-credentials: false", self.workflow)
+        self.assertIn('git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD', self.workflow)
+        self.assertIn("python -m compileall -q .", self.workflow)
+        self.assertIn("python -m unittest discover -s tests -v", self.workflow)
+        self.assertIn("./gradlew --no-daemon test", self.workflow)
+        self.assertIn("./gradlew --no-daemon assembleDebug", self.workflow)
+
+    def test_artifact_is_bounded_and_untrusted(self):
+        self.assertIn("os.O_NOFOLLOW", self.workflow)
+        self.assertIn("stat.S_ISREG(metadata.st_mode)", self.workflow)
+        self.assertIn("metadata.st_size <= 12000", self.workflow)
+        self.assertIn("UNTRUSTED_OUTPUT_TAIL_BEGIN", self.workflow)
+        self.assertIn('result.get("body") != body', self.workflow)
+
+    def test_no_device_or_termux_execution(self):
+        self.assertNotIn("adb ", self.workflow)
+        self.assertNotIn("termux", self.workflow.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
