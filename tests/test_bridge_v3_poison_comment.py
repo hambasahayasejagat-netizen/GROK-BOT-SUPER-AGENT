@@ -1,8 +1,12 @@
 import ast
 import hashlib
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
+
+import bridge_v3_quarantine_spool
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +30,7 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
             raise AssertionError("Poison-comment helpers are missing")
         cls.namespace = {
             "hashlib": hashlib,
-            "find_existing_report": Mock(return_value=None),
-            "report": Mock(),
+            "bridge_v3_quarantine_spool": bridge_v3_quarantine_spool,
             "log": Mock(),
         }
         exec(
@@ -36,11 +39,13 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         )
 
     def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
         self.namespace = type(self).namespace
-        self.namespace["find_existing_report"] = Mock(return_value=None)
-        self.namespace["report"] = Mock()
+        self.namespace["ROOT"] = Path(self.temp.name)
         self.namespace["log"] = Mock()
 
+    def tearDown(self):
+        self.temp.cleanup()
 
     def test_missing_or_malformed_author_is_never_a_command(self):
         is_command = self.namespace["_is_owner_command"]
@@ -75,35 +80,45 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
         self.assertFalse(classify(ValueError("JSON ledger rusak")))
         self.assertFalse(classify(OSError("disk unavailable")))
 
-    def test_quarantine_posts_needs_review_with_stable_marker(self):
+    def test_quarantine_is_persisted_locally_with_stable_marker(self):
         quarantine = self.namespace["_report_unledgered_needs_review"]
-        self.assertTrue(quarantine(123, "task-123", "workspace", ValueError("Ledger penuh; perlu retensi terencana")))
-        args, kwargs = self.namespace["report"].call_args
-        self.assertIn("STATUS: NEEDS_REVIEW", args[0])
-        self.assertIn("perintah tidak dijalankan", args[0])
-        self.assertEqual(args[2:], ("123", "task-123"))
+        self.assertTrue(quarantine(
+            123, "task-123", "workspace",
+            ValueError("Ledger penuh; perlu retensi terencana")
+        ))
+        path = Path(self.temp.name) / "bridge_v3_quarantine_spool.json"
+        items = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual(item["comment_id"], "123")
+        self.assertEqual(item["task_id"], "task-123")
+        self.assertEqual(item["status"], "NEEDS_REVIEW")
+        self.assertEqual(item["reason"], "Ledger penuh; perlu retensi terencana")
+        self.assertFalse(item["report_delivered"])
         self.assertEqual(
-            args[1],
+            item["spool_id"],
             hashlib.sha256(b"bridge-v3-quarantine:123:task-123").hexdigest(),
         )
 
-    def test_existing_quarantine_report_is_not_duplicated(self):
-        self.namespace["find_existing_report"].return_value = {"id": 999}
-        result = self.namespace["_report_unledgered_needs_review"](
-            123, "task-123", "workspace", ValueError("Ledger penuh; perlu retensi terencana")
-        )
-        self.assertTrue(result)
-        self.namespace["report"].assert_not_called()
+    def test_duplicate_quarantine_is_idempotent(self):
+        quarantine = self.namespace["_report_unledgered_needs_review"]
+        error = ValueError("Ledger penuh; perlu retensi terencana")
+        self.assertTrue(quarantine(123, "task-123", "workspace", error))
+        self.assertTrue(quarantine(123, "task-123", "workspace", error))
+        path = Path(self.temp.name) / "bridge_v3_quarantine_spool.json"
+        self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))), 1)
 
-    def test_report_failure_is_not_treated_as_completed_quarantine(self):
-        self.namespace["report"].side_effect = RuntimeError("network failure")
-        result = self.namespace["_report_unledgered_needs_review"](
-            123, "task-123", "workspace", ValueError("Ledger penuh; perlu retensi terencana")
-        )
-        self.assertFalse(result)
+    def test_external_reporting_is_not_performed_during_quarantine_persistence(self):
+        quarantine = self.namespace["_report_unledgered_needs_review"]
+        self.assertTrue(quarantine(
+            123, "task-123", "workspace",
+            ValueError("Ledger penuh; perlu retensi terencana")
+        ))
+        # The helper performs only durable local persistence. Reporter retries
+        # are handled by the monitor's independent reconciliation loop.
         self.namespace["log"].assert_called_once()
 
-    def test_monitor_advances_cursor_after_expected_admission_failure(self):
+    def test_monitor_advances_cursor_after_local_quarantine_persistence(self):
         tree = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
         monitor = next(
             node for node in tree.body
@@ -116,17 +131,13 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
             for handler in node.handlers
             if isinstance(handler.type, ast.Name) and handler.type.id == "ValueError"
         ]
-        self.assertTrue(handlers, "Expected per-comment ValueError handler")
         handler = next(
-            (
-                candidate for candidate in handlers
-                if any(
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Name)
-                    and node.func.id == "_is_quarantinable_ledger_admission_error"
-                    for node in ast.walk(candidate)
-                )
-            ),
+            (candidate for candidate in handlers if any(
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "_is_quarantinable_ledger_admission_error"
+                for node in ast.walk(candidate)
+            )),
             None,
         )
         self.assertIsNotNone(handler, "Ledger admission handler was not found")
@@ -134,36 +145,56 @@ class BridgeV3PoisonCommentTests(unittest.TestCase):
             node.func.id for node in ast.walk(handler)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
         ]
-        self.assertIn("_is_quarantinable_ledger_admission_error", calls)
         self.assertIn("_report_unledgered_needs_review", calls)
         self.assertIn("_save_cursor", calls)
         self.assertTrue(any(isinstance(node, ast.Continue) for node in ast.walk(handler)))
-
-        # A failed best-effort report must raise before the cursor write.
-        guarded = [
-            node for node in ast.walk(handler)
-            if isinstance(node, ast.If)
+        self.assertFalse(any(
+            isinstance(node, ast.If)
             and isinstance(node.test, ast.UnaryOp)
             and isinstance(node.test.op, ast.Not)
             and isinstance(node.test.operand, ast.Call)
             and isinstance(node.test.operand.func, ast.Name)
             and node.test.operand.func.id == "_report_unledgered_needs_review"
-        ]
-        self.assertEqual(len(guarded), 1)
-        self.assertTrue(any(isinstance(node, ast.Raise) for node in ast.walk(guarded[0])))
-        handler_body = handler.body
-        guard_index = handler_body.index(guarded[0])
-        cursor_indices = [
-            index for index, node in enumerate(handler_body)
-            if isinstance(node, ast.Assign)
-            and any(
-                isinstance(target, ast.Name) and target.id == "last_id"
-                for target in node.targets
-            )
-        ]
-        self.assertTrue(cursor_indices)
-        self.assertGreater(cursor_indices[0], guard_index)
+            for node in ast.walk(handler)
+        ))
 
+
+    def test_untrusted_comments_advance_poll_cursor_without_touching_task_ledger(self):
+        """Ignored comments move the polling cursor, not the task ledger."""
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
+        monitor = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_monitor_loop"
+        )
+        ignored_branch = next(
+            (
+                node for node in ast.walk(monitor)
+                if isinstance(node, ast.If)
+                and isinstance(node.test, ast.UnaryOp)
+                and isinstance(node.test.op, ast.Not)
+                and isinstance(node.test.operand, ast.Name)
+                and node.test.operand.id == "is_command"
+            ),
+            None,
+        )
+        self.assertIsNotNone(ignored_branch, "Untrusted-comment branch was not found")
+        calls = [
+            node for node in ast.walk(ignored_branch)
+            if isinstance(node, ast.Call)
+        ]
+        saved_cursor = any(
+            isinstance(node.func, ast.Name) and node.func.id == "_save_cursor"
+            for node in calls
+        )
+        ledger_begin = any(
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "begin"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "bridge_task_ledger"
+            for node in calls
+        )
+        self.assertTrue(saved_cursor, "Ignored comments must advance the polling cursor")
+        self.assertFalse(ledger_begin, "Ignored comments must not create task-ledger records")
 
 
 if __name__ == "__main__":

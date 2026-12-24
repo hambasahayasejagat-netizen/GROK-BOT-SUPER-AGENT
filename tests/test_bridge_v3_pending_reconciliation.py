@@ -33,6 +33,9 @@ class PendingReportReconciliationTests(unittest.TestCase):
             "report": Mock(),
             "log": Mock(),
         }
+        namespace["bridge_task_ledger"].LockTimeoutError = type(
+            "LockTimeoutError", (TimeoutError,), {}
+        )
         namespace["bridge_task_ledger"].list_pending.return_value = pending
         namespace["bridge_task_ledger"].get.return_value = {
             "report_status": "SENT"

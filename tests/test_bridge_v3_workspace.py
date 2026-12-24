@@ -170,55 +170,27 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             workspace.run_task(self.root, "python_tests", timeout=9999)
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_uses_fixed_argv_and_no_shell(self, popen, killpg):
-        fake = SimpleNamespace(
-            stdout=_pipe_stream(b"ok")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
-        result = workspace.run_task(self.root, "python_tests", timeout=30)
-        args, kwargs = popen.call_args
-        self.assertEqual(args[0], list(workspace.TASKS["python_tests"]))
-        self.assertIs(kwargs["shell"], False)
-        self.assertIs(kwargs["start_new_session"], True)
-        killpg.assert_not_called()
-        self.assertEqual(result["exit_code"], 0)
-        self.assertEqual(kwargs["cwd"], self.root)
+    def test_task_execution_remains_disabled_even_with_legacy_opt_in(self, popen):
+        with patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"}):
+            with self.assertRaisesRegex(
+                workspace.WorkspaceError, "Eksekusi task lokal dinonaktifkan"
+            ):
+                workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_output_is_bounded_during_streaming(self, popen, killpg):
-        payload = b"x" * 64
-        stdout, _ = _pipe_stream(payload)
-        stderr, _ = _pipe_stream(payload)
-        fake = SimpleNamespace(
-            stdout=stdout, stderr=stderr,
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
+    def test_task_output_is_not_streamed_when_execution_is_disabled(self, popen):
         with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
-            result = workspace.run_task(self.root, "python_tests", timeout=30)
-        self.assertEqual(len(result["stdout"].encode()), 16)
-        self.assertEqual(len(result["stderr"].encode()), 16)
-        self.assertTrue(result["stdout_truncated"])
-        self.assertTrue(result["stderr_truncated"])
+            with self.assertRaises(workspace.WorkspaceError):
+                workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
-    @patch.dict(os.environ, {"BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION": "1"})
-    @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
-    def test_task_output_reports_when_not_truncated(self, popen, killpg):
-        fake = SimpleNamespace(
-            stdout=_pipe_stream(b"short output")[0], stderr=_pipe_stream(b"")[0],
-            pid=1234, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0, kill=lambda: None,
-        )
-        popen.return_value = fake
-        result = workspace.run_task(self.root, "python_tests", timeout=30)
-        self.assertFalse(result["stdout_truncated"])
-        self.assertFalse(result["stderr_truncated"])
+    def test_task_execution_never_spawns_local_process(self, popen):
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.run_task(self.root, "python_tests", timeout=30)
+        popen.assert_not_called()
 
     def test_listing_and_search_do_not_follow_symlink_directories(self):
         outside = self.root.parent / (self.root.name + "-walk-outside")
@@ -335,6 +307,21 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             result = workspace.search_text(self.root, "absent")
         self.assertTrue(result["truncated"])
 
+    def test_git_executable_resolution_ignores_inherited_path(self):
+        runtime_bin = self.root / "runtime" / "bin"
+        runtime_bin.mkdir(parents=True)
+        interpreter = runtime_bin / "python"
+        interpreter.write_text("", encoding="utf-8")
+        git = runtime_bin / "git"
+        git.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+        git.chmod(0o755)
+        hostile = self.root / "hostile"
+        hostile.mkdir()
+        (hostile / "git").write_text("not an executable", encoding="utf-8")
+        with patch.object(workspace.sys, "executable", str(interpreter)):
+            with patch.dict(os.environ, {"PATH": str(hostile)}):
+                self.assertEqual(workspace._git_executable(), str(git.resolve()))
+
     @patch("bridge_v3_workspace.os.killpg")
     @patch("bridge_v3_workspace.subprocess.Popen")
     def test_git_status_output_is_bounded_during_streaming(self, popen, killpg):
@@ -346,17 +333,37 @@ class BridgeV3WorkspaceTests(unittest.TestCase):
             pid=4321, poll=lambda: 0, wait=lambda timeout=None: 0, returncode=0,
         )
         popen.return_value = fake
-        with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
-            result = workspace.git_status(self.root)
+        with patch.dict(os.environ, {
+            "PATH": str(self.root / "hostile"),
+            "GIT_DIR": str(self.root / "outside.git"),
+            "GIT_WORK_TREE": str(self.root / "outside"),
+            "GIT_INDEX_FILE": str(self.root / "outside.index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.fsmonitor",
+            "GIT_CONFIG_VALUE_0": "true",
+        }):
+            with patch.object(workspace, "MAX_OUTPUT_BYTES", 16):
+                result = workspace.git_status(self.root)
         self.assertEqual(len(result["stdout"].encode()), 16)
         self.assertEqual(len(result["stderr"].encode()), 16)
         self.assertTrue(result["stdout_truncated"])
         self.assertTrue(result["stderr_truncated"])
         args, kwargs = popen.call_args
-        self.assertIn("core.fsmonitor=false", args[0])
-        self.assertIn("core.hooksPath=/dev/null", args[0])
+        command = args[0]
+        self.assertIsInstance(command, list)
+        self.assertTrue(Path(command[0]).is_absolute())
+        self.assertEqual(command[0], workspace._git_executable())
+        self.assertIn("core.fsmonitor=false", command)
+        self.assertIn("core.hooksPath=/dev/null", command)
+        self.assertEqual(command[command.index("-C") + 1], str(self.root))
         self.assertEqual(kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
+        self.assertEqual(kwargs["env"]["PATH"], str(Path(command[0]).parent))
+        self.assertNotIn("GIT_DIR", kwargs["env"])
+        self.assertNotIn("GIT_WORK_TREE", kwargs["env"])
+        self.assertNotIn("GIT_INDEX_FILE", kwargs["env"])
+        self.assertNotIn("GIT_CONFIG_COUNT", kwargs["env"])
+        self.assertEqual(kwargs["env"]["LC_ALL"], "C")
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["start_new_session"], True)
         killpg.assert_not_called()

@@ -17,7 +17,7 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - Never return environment variables, `.env`, tokens, credentials or arbitrary process environments.
 - Never interpolate user strings into shell commands; use fixed argv task definitions and `shell=False`.
 - Bound file sizes, search bytes, output bytes and task timeouts.
-- Keep build/test separate from install/sign/publish/deploy. Task execution is denied by default and requires the local device environment variable `BRIDGE_WORKSPACE_ALLOW_TASK_EXECUTION=1`; a remote workspace payload cannot enable it. This is not an OS sandbox: opted-in tasks still execute repository code with the Termux user permissions.
+- Keep build/test separate from install/sign/publish/deploy. Local task execution is unconditionally denied on every host until a separately provisioned isolated runner is integrated. The legacy opt-in variable cannot enable execution.
 - All commands retain task IDs, source comment IDs, timestamps, operation names, exit codes and bounded output in the Bridge audit ledger.
 
 ## Rollout
@@ -38,3 +38,13 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - The Bridge V3 candidate is pinned to Issue #112 for commands and reports, so both processes cannot execute the same incoming command.
 - V3 delivery markers, cursor, task ledger, and process lock use V3-specific names.
 - Initial V3 testing is limited to health and read-only workspace operations. The V3 candidate rejects `apply_update`.
+
+
+## Bounded lock and quarantine delivery
+- Ledger sidecar locking uses non-blocking acquisition with a monotonic deadline (default 0.5 seconds), bounded retry sleeps, and a typed timeout. Timeout diagnostics include holder PID, recorded acquisition age and wait duration.
+- The lock sidecar retains the last holder metadata (PID, wall-clock acquisition time, host label and optional session label). A stale age is diagnostic only: the process never breaks a lock based on age or PID heuristics.
+- A rejected command that cannot be admitted to the main task ledger is first persisted idempotently in `bridge_v3_quarantine_spool.json` using a separate lock, bounded size, fsync and atomic replacement. The polling cursor may advance only after this local persistence succeeds.
+- GitHub quarantine reporting is a separate retry queue with exponential backoff and a hard cap of 12 attempts; exhausted items remain in the spool for manual review. A network/reporting failure does not block subsequent commands; local spool corruption, capacity exhaustion or lock timeout still fails closed and prevents cursor advancement.
+- The main task ledger and quarantine spool each use same-directory temporary files, fsync and atomic replacement. They are not a cross-file transaction; startup reconciliation and stable spool IDs provide idempotence across crash windows.
+- Comments that fail the exact owner-and-prefix check are ignored as commands: they do not call `bridge_task_ledger.begin()` or create task records. The polling cursor (`STATE`) still advances over these comments so the monitor does not repeatedly fetch the same untrusted input; this cursor is distinct from the task ledger and is not a task-execution cursor.
+- Local task execution is explicitly refused on every host, even when the legacy local opt-in variable is set. The bridge has no kernel-enforced workspace sandbox, path confinement, or resource isolation. Task execution must move to a separately provisioned ephemeral CI/container/VM runner before being enabled.
