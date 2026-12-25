@@ -47,6 +47,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":', self.workflow)
         self.assertNotIn('elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":', self.workflow)
         self.assertIn('print("NO_VALID_OWNER_COMMAND=YES")', self.workflow)
+        self.assertIn('elif not found:', self.workflow)
         self.assertLess(
             self.workflow.index("found = False"),
             self.workflow.index('if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":'),
