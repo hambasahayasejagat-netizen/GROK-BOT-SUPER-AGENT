@@ -43,11 +43,13 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('TASK_JOB_RESULT', self.workflow)
 
     def test_fallback_is_schedule_only_and_ordinary_owner_comments_are_ignored(self):
-        self.assertIn('elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":', self.workflow)
+        self.assertIn("found = False", self.workflow)
+        self.assertIn('if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":', self.workflow)
+        self.assertNotIn('elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":', self.workflow)
         self.assertIn('print("NO_VALID_OWNER_COMMAND=YES")', self.workflow)
         self.assertLess(
-            self.workflow.index('elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":'),
-            self.workflow.index('task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]'),
+            self.workflow.index("found = False"),
+            self.workflow.index('if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":'),
         )
 
     def test_permissions_are_isolated_by_job(self):
