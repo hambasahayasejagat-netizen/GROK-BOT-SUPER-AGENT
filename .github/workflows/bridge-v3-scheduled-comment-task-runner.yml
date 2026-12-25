@@ -274,7 +274,7 @@ jobs:
               fd = os.open("report-input/task.log", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
               try:
                   metadata = os.fstat(fd)
-                  if stat.S_ISREG(metadata.st_mode) and metadata.st_size <= 12000:
+                  if stat.S_ISREG(metadata.st_mode) and metadata.st_size <= 20000:
                       detail = os.read(fd, 12000).decode("utf-8", errors="replace")
               finally:
                   os.close(fd)
