@@ -1,4 +1,5 @@
-bridge-v3-trigger=owner-command-poller-20261225-05
-source=issue-112-comment-8067105786
-task=v3-manual-retest-20261225-03
-retry=2026-12-25T21:35:00+07:00
+bridge-v3-trigger=syntax-repaired-owner-command-retest-20261225-06
+source=issue-112-comment-8066433504
+task=v3-operational-smoke-20261225-01
+retry=2026-12-25T21:42:00+07:00
+workflow_fix=quote-task-log-redirection
