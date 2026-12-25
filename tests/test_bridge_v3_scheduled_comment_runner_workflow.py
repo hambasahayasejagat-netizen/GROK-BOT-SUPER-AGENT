@@ -1,3 +1,4 @@
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -51,6 +52,12 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             self.workflow.index("found = False"),
             self.workflow.index('if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":'),
         )
+
+    def test_inline_validation_python_is_syntactically_valid(self):
+        marker = "          python - <<'PY'\\n"
+        self.assertIn(marker, self.workflow)
+        script = self.workflow.split(marker, 1)[1].split("\\n          PY", 1)[0]
+        compile(textwrap.dedent(script), "<scheduled-runner-validation>", "exec")
 
     def test_permissions_are_isolated_by_job(self):
         validate = self.workflow.split("  validate-command:\n", 1)[1].split(
