@@ -16,7 +16,7 @@ concurrency:
 jobs:
   validate-command:
     if: >-
-      ${{ github.event_name == 'schedule' || (github.event_name == 'issue_comment' && github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
+      ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -126,7 +126,7 @@ jobs:
               print("VALIDATED_TASK_ID=" + task_id)
               found = True
               break
-          if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+          if not found and os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}:
               # Scheduled runs must make autonomous progress even when no owner
               # command is waiting. Keep the fallback fixed and read-only.
               task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]
