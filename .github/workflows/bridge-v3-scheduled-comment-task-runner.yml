@@ -159,7 +159,7 @@ jobs:
           fetch-depth: 0
 
       - name: Initialize bounded task log
-        run: : > task.log
+        run: ": > task.log"
 
       - name: Set up Python
         if: needs.validate-command.outputs.task == 'python_syntax' || needs.validate-command.outputs.task == 'python_tests'
