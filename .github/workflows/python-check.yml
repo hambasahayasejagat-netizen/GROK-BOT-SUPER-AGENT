@@ -18,6 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # refs/tags/v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # refs/tags/v5
+      - name: Validate all GitHub Actions workflows with pinned actionlint
+        if: matrix.python-version == '3.12'
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          curl -fsSL -o "${RUNNER_TEMP}/${archive}" "${base}/${archive}"
+          echo "${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" actionlint
+          "${RUNNER_TEMP}/actionlint" -color -shellcheck= .github/workflows/*.yml
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Pillow native build dependencies
