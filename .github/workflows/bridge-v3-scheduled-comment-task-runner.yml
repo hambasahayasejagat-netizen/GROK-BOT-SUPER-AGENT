@@ -136,7 +136,7 @@ jobs:
                   output.write("target_sha=" + target_sha + "\n")
                   output.write("source_comment_id=SCHEDULED\n")
               print("AUTONOMOUS_FALLBACK_TASK_ID=" + task_id)
-          else:
+          elif not found:
               # Ignore ordinary owner comments that contain no valid command.
               print("NO_VALID_OWNER_COMMAND=YES")
 
