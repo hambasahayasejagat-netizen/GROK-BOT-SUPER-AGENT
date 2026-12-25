@@ -7,7 +7,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: bridge-v3-comment-task-${{ github.event.comment.id }}
+  group: bridge-v3-owner-command-processor
   cancel-in-progress: false
 
 jobs:
