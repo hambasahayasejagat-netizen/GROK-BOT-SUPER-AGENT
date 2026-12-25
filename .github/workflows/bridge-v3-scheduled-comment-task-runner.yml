@@ -2,6 +2,9 @@ name: Bridge V3 Scheduled Owner Comment Task Runner
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".bridge-v3/trigger.txt"
   schedule:
     - cron: "2/5 * * * *"
   issue_comment:
@@ -16,7 +19,7 @@ concurrency:
 jobs:
   validate-command:
     if: >-
-      ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
+      ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'issue_comment' && github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
