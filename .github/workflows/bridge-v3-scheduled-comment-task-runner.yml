@@ -123,7 +123,7 @@ jobs:
                   output.write("source_comment_id=" + str(comment_id) + "\n")
               print("VALIDATED_TASK_ID=" + task_id)
               break
-          else:
+          elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":
               # Scheduled runs must make autonomous progress even when no owner
               # command is waiting. Keep the fallback fixed and read-only.
               task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]
@@ -134,6 +134,9 @@ jobs:
                   output.write("target_sha=" + target_sha + "\n")
                   output.write("source_comment_id=SCHEDULED\n")
               print("AUTONOMOUS_FALLBACK_TASK_ID=" + task_id)
+          else:
+              # Ignore ordinary owner comments that contain no valid command.
+              print("NO_VALID_OWNER_COMMAND=YES")
 
   isolated-task:
     needs: validate-command
