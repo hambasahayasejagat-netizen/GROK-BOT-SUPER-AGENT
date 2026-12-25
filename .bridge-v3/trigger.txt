@@ -1,5 +1,5 @@
-bridge-v3-trigger=pillow-native-deps-retest-20261225-07
-source=issue-112-comment-8066678819
-task=v3-retest-20261225-02
-retry=2026-12-25T21:44:00+07:00
-workflow_fix=pillow-native-dependencies
+bridge-v3-trigger=report-size-retest-20261225-08
+source=issue-112-comment-8067105786
+task=v3-manual-retest-20261225-03
+retry=2026-12-25T21:46:00+07:00
+workflow_fix=report-artifact-size-guard
