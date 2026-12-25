@@ -93,7 +93,8 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
     def test_artifact_is_bounded_and_untrusted(self):
         self.assertIn("os.O_NOFOLLOW", self.workflow)
         self.assertIn("stat.S_ISREG(metadata.st_mode)", self.workflow)
-        self.assertIn("metadata.st_size <= 12000", self.workflow)
+        self.assertIn("metadata.st_size <= 20000", self.workflow)
+        self.assertIn("os.read(fd, 12000)", self.workflow)
         self.assertIn("UNTRUSTED_OUTPUT_TAIL_BEGIN", self.workflow)
         self.assertIn('result.get("body") != body', self.workflow)
 
