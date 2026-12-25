@@ -64,6 +64,7 @@ jobs:
               url = next_url
 
           processed = set()
+          found = False
           for comment in comments:
               body = comment.get("body", "")
               match = re.search(r"^SOURCE_COMMENT_ID: ([1-9][0-9]{0,19})$", body, re.M)
@@ -122,8 +123,9 @@ jobs:
                   output.write("target_sha=" + target_sha + "\n")
                   output.write("source_comment_id=" + str(comment_id) + "\n")
               print("VALIDATED_TASK_ID=" + task_id)
+              found = True
               break
-          elif os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+          if not found and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
               # Scheduled runs must make autonomous progress even when no owner
               # command is waiting. Keep the fallback fixed and read-only.
               task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]
