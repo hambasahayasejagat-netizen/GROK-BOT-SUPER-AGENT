@@ -237,7 +237,7 @@ jobs:
               )
               try:
                   metadata = os.fstat(fd)
-                  if stat.S_ISREG(metadata.st_mode) and metadata.st_size <= 12000:
+                  if stat.S_ISREG(metadata.st_mode) and metadata.st_size <= 20000:
                       raw = os.read(fd, 12000)
                       detail = raw.decode("utf-8", errors="replace")
               finally:
