@@ -13,7 +13,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: bridge-v3-owner-command-processor
+  group: bridge-v3-scheduled-comment-poller
   cancel-in-progress: false
 
 jobs:
