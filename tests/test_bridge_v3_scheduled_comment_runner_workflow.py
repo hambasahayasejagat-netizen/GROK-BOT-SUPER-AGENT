@@ -10,10 +10,10 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
     def test_only_scoped_push_schedule_owner_comment_and_manual_triggers_exist(self):
-        self.assertIn("  workflow_dispatch:\\n", self.workflow)
-        self.assertIn('  push:\\n    paths:\\n      - ".bridge-v3/trigger.txt"', self.workflow)
+        self.assertIn("  workflow_dispatch:" + chr(10), self.workflow)
+        self.assertIn("  push:" + chr(10) + "    paths:" + chr(10) + '      - ".bridge-v3/trigger.txt"', self.workflow)
         self.assertIn('    - cron: "2/5 * * * *"', self.workflow)
-        self.assertIn("  issue_comment:\\n    types: [created]", self.workflow)
+        self.assertIn("  issue_comment:" + chr(10) + "    types: [created]", self.workflow)
         self.assertIn("github.event.issue.number == 112", self.workflow)
         self.assertIn("github.event.comment.user.login == 'hambasahayasejagat-netizen'", self.workflow)
 
