@@ -54,9 +54,9 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         )
 
     def test_inline_validation_python_is_syntactically_valid(self):
-        marker = "          python - <<'PY'\\n"
+        marker = "          python - <<'PY'\n"
         self.assertIn(marker, self.workflow)
-        script = self.workflow.split(marker, 1)[1].split("\\n          PY", 1)[0]
+        script = self.workflow.split(marker, 1)[1].split("\n          PY", 1)[0]
         compile(textwrap.dedent(script), "<scheduled-runner-validation>", "exec")
 
     def test_permissions_are_isolated_by_job(self):
