@@ -1,3 +1,4 @@
 bridge-v3-trigger=manual-retest-20261225-04
 source=issue-112-comment-8067105786
 task=v3-manual-retest-20261225-03
+retry=2026-12-25T20:20:00+07:00
