@@ -139,6 +139,7 @@ jobs:
           elif not found:
               # Ignore ordinary owner comments that contain no valid command.
               print("NO_VALID_OWNER_COMMAND=YES")
+          PY
 
   isolated-task:
     needs: validate-command
