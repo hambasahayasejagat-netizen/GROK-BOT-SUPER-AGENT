@@ -42,9 +42,10 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
             "\n  report-result:\n", 1
         )[0]
         report_job = self.workflow.split("  report-result:\n", 1)[1]
-        self.assertIn("    permissions: {}", validate_job)
+        self.assertIn("      issues: read", validate_job)
+        self.assertNotIn("issues: write", validate_job)
         self.assertIn("      contents: read", task_job)
-        self.assertNotIn("issues: write", task_job)
+        self.assertNotIn("issues:", task_job)
         self.assertNotIn("GH_TOKEN", task_job)
         self.assertIn("      issues: write", report_job)
         self.assertNotIn("contents: write", report_job)
@@ -63,9 +64,10 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
         self.assertIn("actions/download-artifact@", self.workflow)
         self.assertIn("os.O_NOFOLLOW", self.workflow)
         self.assertIn("stat.S_ISREG(metadata.st_mode)", self.workflow)
-        self.assertIn("metadata.st_size <= 12000", self.workflow)
+        self.assertIn("metadata.st_size <= 20000", self.workflow)
+        self.assertIn("os.read(fd, 12000)", self.workflow)
         self.assertIn("UNTRUSTED_OUTPUT_TAIL_BEGIN", self.workflow)
-        self.assertIn("result.get(\"body\") != body", self.workflow)
+        self.assertIn('result.get("body") != body', self.workflow)
 
     def test_no_termux_or_device_execution_is_added(self):
         self.assertNotIn("adb ", self.workflow)
