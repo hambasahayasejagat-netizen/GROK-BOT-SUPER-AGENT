@@ -225,6 +225,31 @@ def _request_stop(signum, frame):
     _STOP.set()
 
 
+def _wake_lock_command(name):
+    """Resolve Termux's supported wake-lock helper without installing packages."""
+    command = shutil.which(name)
+    if not command:
+        raise RuntimeError("TERMUX_WAKE_LOCK_COMMAND_UNAVAILABLE")
+    return command
+
+
+def _run_wake_lock(name):
+    command = _wake_lock_command(name)
+    try:
+        result = subprocess.run(
+            [command],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("TERMUX_WAKE_LOCK_COMMAND_FAILED") from None
+    if result.returncode != 0:
+        raise RuntimeError("TERMUX_WAKE_LOCK_COMMAND_FAILED")
+
+
 def main():
     if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
         print("SUPERVISOR=BLOCKED", flush=True)
@@ -236,12 +261,23 @@ def main():
         return 2
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, _request_stop)
+    wake_lock_acquired = False
     try:
+        _run_wake_lock("termux-wake-lock")
+        wake_lock_acquired = True
+        print("DEVICE_WAKE_LOCK=ACQUIRED", flush=True)
         return supervise()
     except Exception as exc:
         print("SUPERVISOR=BLOCKED", flush=True)
         print("REASON=" + type(exc).__name__ + ":" + str(exc)[:160], flush=True)
         return 1
+    finally:
+        if wake_lock_acquired:
+            try:
+                _run_wake_lock("termux-wake-unlock")
+                print("DEVICE_WAKE_LOCK=RELEASED", flush=True)
+            except Exception:
+                print("DEVICE_WAKE_LOCK=RELEASE_FAILED", flush=True)
 
 
 if __name__ == "__main__":
