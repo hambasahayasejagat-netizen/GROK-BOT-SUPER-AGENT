@@ -128,7 +128,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 patch.object(managed_stop, "_supervisor_is_running", return_value=True),
             ):
                 self.assertEqual(managed_stop._request_stop(), "REQUESTED")
-                self.assertEqual(marker.read_bytes(), b"STOP\\n")
+                self.assertEqual(marker.read_bytes(), b"STOP\n")
                 self.assertTrue(supervisor._clear_stale_stop_request())
                 self.assertFalse(marker.exists())
 
