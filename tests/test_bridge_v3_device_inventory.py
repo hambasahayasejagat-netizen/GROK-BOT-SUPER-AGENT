@@ -150,6 +150,7 @@ class DeviceInventoryTests(unittest.TestCase):
         self.assertIn("DISTRO=", text)
         self.assertIn("DPKG_ARCH=arm64", text)
         self.assertIn("GNOME_KEYRING_DAEMON=AVAILABLE", text)
+        self.assertIn("GH=2.108.0", text)
         self.assertIn("GH_VERSION=2.108.0", text)
         self.assertIn("GH_VERSION_OK=YES", text)
         self.assertIn("COMMAND_AM=AVAILABLE", text)
