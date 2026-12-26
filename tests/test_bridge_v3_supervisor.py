@@ -1,4 +1,5 @@
 import ast
+import base64
 import inspect
 import tempfile
 import time
@@ -242,6 +243,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             patch.object(managed_start.shutil, "which", return_value="/system/bin/am"),
             patch.object(managed_start.Path, "is_file", return_value=True),
             patch.object(managed_start.subprocess, "run", side_effect=fake_run),
+            patch.object(managed_start.bridge_v3_github_auth, "fresh_github_token", return_value="token"),
             patch.object(managed_start, "_post_report", return_value=126),
             patch("builtins.print"),
         ):
@@ -257,6 +259,126 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         ):
             self.assertNotIn(key, captured["env"])
 
+    def test_managed_start_requires_both_wake_lock_helpers(self):
+        with (
+            patch.dict(managed_start.os.environ, {
+                "ANDROID_ROOT": "/system",
+                "PREFIX": "/data/data/com.termux/files/usr",
+            }),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(
+                managed_start.shutil, "which",
+                side_effect=lambda name: (
+                    "/system/bin/am" if name == "am"
+                    else "/usr/bin/termux-wake-lock" if name == "termux-wake-lock"
+                    else None
+                ),
+            ),
+            patch.object(managed_start, "_post_report", return_value=125) as report,
+            patch.object(managed_start.Path, "is_file", return_value=True),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 2)
+            report.assert_called_once_with(
+                "REQUEST_BLOCKED", "TERMUX_WAKE_LOCK_HELPER_UNAVAILABLE"
+            )
+
+    def test_managed_start_blocks_before_submit_when_keyring_is_unavailable(self):
+        with (
+            patch.dict(managed_start.os.environ, {
+                "ANDROID_ROOT": "/system",
+                "PREFIX": "/data/data/com.termux/files/usr",
+            }),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(managed_start.shutil, "which", return_value="/usr/bin/helper"),
+            patch.object(managed_start.Path, "is_file", return_value=True),
+            patch.object(
+                managed_start.bridge_v3_github_auth, "fresh_github_token",
+                side_effect=RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED"),
+            ),
+            patch.object(managed_start.subprocess, "run") as run,
+            patch.object(managed_start, "_post_report", return_value=127) as report,
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 2)
+            run.assert_not_called()
+            report.assert_called_once_with(
+                "REQUEST_BLOCKED", "GITHUB_CLI_KEYRING_UNAVAILABLE"
+            )
+
+    def test_managed_start_forwards_only_allowlisted_runtime_environment(self):
+        captured = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            return type("Result", (), {"returncode": 0})()
+
+        environment = {
+            "ANDROID_ROOT": "/system",
+            "ANDROID_DATA": "/data",
+            "PREFIX": "/data/data/com.termux/files/usr",
+            "PATH": "/bin",
+            "HOME": "/home/test",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/dbus,guid=abc",
+            "GNOME_KEYRING_CONTROL": "/tmp/keyring-ctl",
+            "BRIDGE_WORKSPACE_ROOT": "/home/test/workspace",
+            "GH_TOKEN": "must-not-copy",
+            "GROQ_API_KEY": "must-not-copy",
+        }
+        with (
+            patch.dict(managed_start.os.environ, environment, clear=True),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(managed_start.shutil, "which", return_value="/usr/bin/helper"),
+            patch.object(managed_start.Path, "is_file", return_value=True),
+            patch.object(managed_start.bridge_v3_github_auth, "fresh_github_token", return_value="token"),
+            patch.object(managed_start.subprocess, "run", side_effect=fake_run),
+            patch.object(managed_start, "_post_report", return_value=128),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 0)
+        arguments = captured["command"][captured["command"].index(
+            "com.termux.RUN_COMMAND_ARGUMENTS"
+        ) + 1]
+        tokens = arguments.split(",")
+        self.assertEqual(tokens[:2], ["-B", str(ROOT / "bridge_v3_supervisor.py")])
+        self.assertNotIn("GH_TOKEN", arguments)
+        self.assertNotIn("GROQ_API_KEY", arguments)
+        forwarded = {
+            tokens[i + 1].split("=", 1)[0]: base64.urlsafe_b64decode(
+                tokens[i + 1].split("=", 1)[1].encode("ascii")
+                + b"=" * (-len(tokens[i + 1].split("=", 1)[1]) % 4)
+            ).decode("utf-8")
+            for i in range(2, len(tokens), 2)
+            if tokens[i] == "--runtime-env"
+        }
+        self.assertEqual(
+            forwarded,
+            {
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/dbus,guid=abc",
+                "GNOME_KEYRING_CONTROL": "/tmp/keyring-ctl",
+                "BRIDGE_WORKSPACE_ROOT": "/home/test/workspace",
+            },
+        )
+
+    def test_supervisor_applies_only_allowlisted_runtime_arguments(self):
+        encoded = base64.urlsafe_b64encode(b"unix:path=/tmp/dbus").decode("ascii")
+        with patch.dict(supervisor.os.environ, {}, clear=True):
+            supervisor._apply_runtime_arguments(
+                ["--runtime-env", "DBUS_SESSION_BUS_ADDRESS=" + encoded]
+            )
+            self.assertEqual(
+                supervisor.os.environ["DBUS_SESSION_BUS_ADDRESS"],
+                "unix:path=/tmp/dbus",
+            )
+            with self.assertRaisesRegex(RuntimeError, "V3_RUNTIME_ENV_KEY_NOT_ALLOWED"):
+                supervisor._apply_runtime_arguments(
+                    ["--runtime-env", "GH_TOKEN=" + encoded]
+                )
+            with self.assertRaisesRegex(RuntimeError, "V3_RUNTIME_ENV_VALUE_INVALID"):
+                supervisor._apply_runtime_arguments(
+                    ["--runtime-env", "DBUS_SESSION_BUS_ADDRESS=not-base64!"]
+                )
+
     def test_managed_helpers_fail_when_issue_report_fails(self):
         with (
             patch.dict(managed_start.os.environ, {
@@ -267,6 +389,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             patch.object(managed_start.subprocess, "run", return_value=type(
                 "Result", (), {"returncode": 0}
             )()),
+            patch.object(managed_start.bridge_v3_github_auth, "fresh_github_token", return_value="token"),
             patch.object(managed_start, "_post_report", side_effect=RuntimeError("offline")),
             patch("builtins.print"),
         ):

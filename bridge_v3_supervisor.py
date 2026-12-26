@@ -7,6 +7,7 @@ the foreground task owner and keeps the monitor as its direct child.
 """
 from __future__ import annotations
 
+import base64
 import fcntl
 import math
 import os
@@ -31,7 +32,61 @@ STARTUP_GRACE_SECONDS = 180
 MAX_RESTARTS = 3
 STOP_GRACE_SECONDS = 10
 
+# Non-secret runtime settings forwarded from the managed launcher shell to the
+# Termux RUN_COMMAND app-shell task. The app-shell environment is built by the
+# Termux app, so exported shell variables such as the D-Bus session address do
+# not propagate to the supervisor unless the launcher passes them explicitly.
+RUNTIME_ENV_KEYS = (
+    "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+    "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
+    "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "LANG", "TMPDIR",
+)
+
 _STOP = threading.Event()
+
+
+def runtime_environment_arguments(source=None):
+    """Encode allowlisted non-secret runtime settings as argv tokens."""
+    source = os.environ if source is None else source
+    arguments = []
+    for key in RUNTIME_ENV_KEYS:
+        value = source.get(key)
+        if not value:
+            continue
+        if (
+            not isinstance(value, str)
+            or len(value) > 2048
+            or any(character in value for character in "\x00\r\n")
+        ):
+            raise ValueError("V3_RUNTIME_ENV_VALUE_INVALID")
+        encoded = base64.urlsafe_b64encode(value.encode("utf-8")).decode("ascii")
+        arguments.extend(["--runtime-env", key + "=" + encoded])
+    return arguments
+
+
+def _apply_runtime_arguments(argv=None):
+    """Apply launcher-supplied runtime settings without accepting token keys."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) % 2:
+        raise RuntimeError("V3_RUNTIME_ENV_ARGUMENT_INVALID")
+    for index in range(0, len(argv), 2):
+        if argv[index] != "--runtime-env":
+            raise RuntimeError("V3_RUNTIME_ENV_ARGUMENT_INVALID")
+        item = argv[index + 1]
+        if "=" not in item:
+            raise RuntimeError("V3_RUNTIME_ENV_ARGUMENT_INVALID")
+        key, encoded = item.split("=", 1)
+        if key not in RUNTIME_ENV_KEYS:
+            raise RuntimeError("V3_RUNTIME_ENV_KEY_NOT_ALLOWED")
+        try:
+            value = base64.b64decode(
+                encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True
+            ).decode("utf-8")
+        except Exception:
+            raise RuntimeError("V3_RUNTIME_ENV_VALUE_INVALID") from None
+        if len(value) > 2048 or any(character in value for character in "\x00\r\n"):
+            raise RuntimeError("V3_RUNTIME_ENV_VALUE_INVALID")
+        os.environ[key] = value
 
 
 def monitor_environment(source=None):
@@ -41,7 +96,7 @@ def monitor_environment(source=None):
         "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
         "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
         "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
-        "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
+        "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
     )
     env = {key: source[key] for key in allowed if key in source}
     env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"
@@ -282,4 +337,10 @@ def main():
 
 
 if __name__ == "__main__":
+    try:
+        _apply_runtime_arguments()
+    except RuntimeError as exc:
+        print("SUPERVISOR=BLOCKED", flush=True)
+        print("REASON=" + str(exc), flush=True)
+        raise SystemExit(2)
     raise SystemExit(main())

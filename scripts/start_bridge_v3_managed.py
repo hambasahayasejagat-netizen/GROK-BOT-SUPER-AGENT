@@ -20,6 +20,7 @@ ISSUE = 112
 API = "https://api.github.com"
 sys.path.insert(0, str(ROOT))
 import bridge_v3_github_auth
+import bridge_v3_supervisor
 
 
 def _post_report(result, detail):
@@ -113,15 +114,16 @@ def _blocked(reason):
         print("ISSUE_112_REPORT_ID=" + str(report_id))
     except Exception:
         print("ISSUE_112_REPORT=FAILED")
-        print("TASK=bridge_v3_managed_start")
-        print("RESULT=BLOCKED")
-        print("REASON=ISSUE_112_REPORT_FAILED")
-        print("V2_LAUNCHER=UNTOUCHED")
-        return 1
+        report_failed = True
+    else:
+        report_failed = False
     print("TASK=bridge_v3_managed_start")
     print("RESULT=BLOCKED")
     print("REASON=" + reason)
     print("V2_LAUNCHER=UNTOUCHED")
+    if report_failed:
+        print("REPORT_REASON=ISSUE_112_REPORT_FAILED")
+        return 1
     return 2
 
 def main():
@@ -135,25 +137,24 @@ def main():
     python = Path(sys.executable)
     am = shutil.which("am")
     wake_lock = shutil.which("termux-wake-lock")
+    wake_unlock = shutil.which("termux-wake-unlock")
     if not _run_command_enabled():
-        try:
-            report_id = _post_report("REQUEST_BLOCKED", "TERMUX_RUN_COMMAND_NOT_ENABLED")
-            print("ISSUE_112_REPORT=PASS")
-            print("ISSUE_112_REPORT_ID=" + str(report_id))
-        except Exception:
-            print("ISSUE_112_REPORT=FAILED")
-        print("TASK=bridge_v3_managed_start")
-        print("RESULT=BLOCKED")
-        print("REASON=TERMUX_RUN_COMMAND_NOT_ENABLED")
-        print("V2_LAUNCHER=UNTOUCHED")
-        return 2
-    if not wake_lock:
+        return _blocked("TERMUX_RUN_COMMAND_NOT_ENABLED")
+    if not wake_lock or not wake_unlock:
         return _blocked("TERMUX_WAKE_LOCK_HELPER_UNAVAILABLE")
     if (
         not supervisor.is_file() or supervisor.is_symlink()
         or not python.is_file() or not am
     ):
         return _blocked("V3_RUNTIME_FILES_UNAVAILABLE")
+    try:
+        bridge_v3_github_auth.fresh_github_token()
+    except Exception:
+        return _blocked("GITHUB_CLI_KEYRING_UNAVAILABLE")
+    try:
+        runtime_arguments = bridge_v3_supervisor.runtime_environment_arguments(os.environ)
+    except ValueError:
+        return _blocked("RUNTIME_ENVIRONMENT_INVALID")
 
     command = [
         am, "startservice",
@@ -161,7 +162,7 @@ def main():
         "-a", "com.termux.RUN_COMMAND",
         "--es", "com.termux.RUN_COMMAND_PATH", str(python),
         "--esa", "com.termux.RUN_COMMAND_ARGUMENTS",
-        "-B," + str(supervisor),
+        ",".join(["-B", str(supervisor), *runtime_arguments]),
         "--es", "com.termux.RUN_COMMAND_WORKDIR", str(ROOT),
         "--es", "com.termux.RUN_COMMAND_RUNNER", "app-shell",
         "--ez", "com.termux.RUN_COMMAND_BACKGROUND", "true",
