@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "bridge_agent_v3_candidate.py"
+      - "bridge_v3_github_auth.py"
       - "bridge_v3_workspace.py"
       - "tests/test_bridge_v3_*.py"
       - "scripts/activate_bridge_v3_sidecar.py"
@@ -27,6 +28,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile candidate without importing it
-        run: python -m py_compile bridge_agent_v3_candidate.py bridge_v3_workspace.py tests/test_bridge_v3_workspace.py tests/test_bridge_v3_candidate_static.py
+        run: python -m py_compile bridge_agent_v3_candidate.py bridge_v3_github_auth.py bridge_v3_workspace.py tests/test_bridge_v3_workspace.py tests/test_bridge_v3_candidate_static.py
       - name: Run isolated V3 safety and workspace tests
         run: python -m unittest discover -s tests -p 'test_bridge_v3_*.py' -v
