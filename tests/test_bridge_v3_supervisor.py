@@ -1,9 +1,13 @@
 import ast
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import bridge_v3_supervisor as supervisor
+import start_bridge_v3_managed as managed_start
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +58,43 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         self.assertIn("V2_LAUNCHER=UNTOUCHED", request_source)
         self.assertIn("_post_report", request_source)
         self.assertIn("fresh_github_token()", request_source)
+
+    def test_run_command_requires_explicit_termux_property(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            config = home / ".termux"
+            config.mkdir()
+            (config / "termux.properties").write_text(
+                "allow-external-apps = true\\n", encoding="utf-8"
+            )
+            with patch.object(Path, "home", return_value=home):
+                self.assertTrue(managed_start._run_command_enabled())
+            (config / "termux.properties").write_text(
+                "allow-external-apps = false\\n", encoding="utf-8"
+            )
+            with patch.object(Path, "home", return_value=home):
+                self.assertFalse(managed_start._run_command_enabled())
+
+    def test_stop_marker_is_consumed_and_symlinks_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "stop"
+            marker.write_bytes(b"STOP\\n")
+            with patch.object(supervisor, "STOP_REQUEST", marker):
+                self.assertTrue(supervisor._consume_stop_request())
+                self.assertFalse(marker.exists())
+                target = Path(directory) / "target"
+                target.write_bytes(b"STOP\\n")
+                marker.symlink_to(target)
+                with self.assertRaises(RuntimeError):
+                    supervisor._consume_stop_request()
+
+    def test_stop_helper_never_stops_termux_globally(self):
+        source = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
+        self.assertIn("V3_SUPERVISOR_ONLY", source)
+        self.assertIn("_request_stop()", source)
+        self.assertNotIn("service_stop", source)
+        self.assertNotIn("force-stop", source)
+        self.assertNotIn("killAllTermuxExecutionCommands", source)
 
     def test_restart_budget_is_bounded(self):
         self.assertEqual(supervisor.MAX_RESTARTS, 3)
