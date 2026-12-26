@@ -51,14 +51,14 @@ def _request_stop():
         try:
             info = os.fstat(fd)
             value = os.read(fd, 17)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\\n":
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\n":
                 raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
         finally:
             os.close(fd)
         return "ALREADY_REQUESTED"
     try:
         os.fchmod(fd, 0o600)
-        os.write(fd, b"STOP\\n")
+        os.write(fd, b"STOP\n")
         os.fsync(fd)
     finally:
         os.close(fd)
@@ -66,7 +66,7 @@ def _request_stop():
 
 
 def _report(result):
-    body = "\\n".join([
+    body = "\n".join([
         "BRIDGE_V3_MANAGED_TASK_STOP",
         "RESULT=" + result,
         "TARGET=BRIDGE_V3_SUPERVISOR_ONLY",
