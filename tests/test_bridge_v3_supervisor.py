@@ -103,6 +103,44 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 )
                 self.assertIsNone(supervisor._heartbeat_epoch())
 
+    def test_supervisor_stops_child_if_heartbeat_is_lost_after_being_seen(self):
+        class FakeChild:
+            returncode = None
+            terminated = False
+
+            def poll(self):
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = -15
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+            def kill(self):
+                self.returncode = -9
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            candidate = root / "candidate.py"
+            candidate.write_text("# test\\n", encoding="utf-8")
+            child = FakeChild()
+            with (
+                patch.object(supervisor, "CANDIDATE", candidate),
+                patch.object(supervisor, "LOG", root / "monitor.log"),
+                patch.object(supervisor, "_consume_stop_request", return_value=False),
+                patch.object(supervisor, "_heartbeat_epoch", side_effect=[1000.0, None]),
+                patch.object(supervisor.time, "time", return_value=1000.0),
+            ):
+                result = supervisor._run_once(
+                    popen_factory=lambda *args, **kwargs: child,
+                    clock=lambda: 10.0,
+                    sleep=lambda _: None,
+                )
+            self.assertEqual(result[1], "HEARTBEAT_INVALID")
+            self.assertTrue(child.terminated)
+
     def test_supervisor_reaps_child_if_heartbeat_validation_raises(self):
         class FakeChild:
             returncode = None
