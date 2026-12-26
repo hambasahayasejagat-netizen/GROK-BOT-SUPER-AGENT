@@ -102,6 +102,8 @@ def _consume_stop_request():
         fd = os.open(STOP_REQUEST, flags)
     except FileNotFoundError:
         return False
+    except OSError:
+        raise RuntimeError("V3_STOP_REQUEST_UNSAFE") from None
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
