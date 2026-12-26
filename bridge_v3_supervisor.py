@@ -131,7 +131,7 @@ def _consume_stop_request():
     return True
 
 
-def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep):
+def _run_once(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
     if _consume_stop_request():
         _STOP.set()
         return None, "STOP_REQUESTED"
@@ -158,6 +158,7 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep)
         os.close(log_fd)
 
     started = clock()
+    started_epoch = time.time()
     heartbeat_seen = False
     try:
         while not _STOP.is_set():
@@ -168,13 +169,18 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep)
             if code is not None:
                 return code, "CHILD_EXITED"
             heartbeat = _heartbeat_epoch()
-            now = clock()
-            if heartbeat is not None and heartbeat >= started:
+            elapsed = clock() - started
+            if heartbeat is not None and heartbeat >= started_epoch:
                 heartbeat_seen = True
-                if now - heartbeat > HEARTBEAT_STALE_SECONDS:
+                if time.time() - heartbeat > HEARTBEAT_STALE_SECONDS:
                     _stop_child(child)
                     return child.returncode, "HEARTBEAT_STALE"
-            elif not heartbeat_seen and now - started > STARTUP_GRACE_SECONDS:
+            elif heartbeat_seen:
+                # A previously valid heartbeat disappearing or becoming
+                # invalid (including a wall-clock rollback) is not healthy.
+                _stop_child(child)
+                return child.returncode, "HEARTBEAT_INVALID"
+            elif elapsed > STARTUP_GRACE_SECONDS:
                 _stop_child(child)
                 return child.returncode, "HEARTBEAT_START_TIMEOUT"
             sleep(POLL_SECONDS)
