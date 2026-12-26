@@ -10,7 +10,7 @@ Aturan keras:
 - Tahap 5 dan seterusnya hanya boleh dijalankan setelah owner menyetujui aktivasi.
 - Jangan menjalankan `force-stop` Termux atau menghentikan layanan Termux global.
 
-Setiap tahap yang ditandai **LAPOR OTOMATIS** mengirim komentar berisi `KEY=VALUE` ke Issue #112 dan memverifikasi HTTP 201, ID bilangan bulat positif, isi, serta penulis komentar. Tidak ada token yang dicetak atau dilampirkan. Jika pengiriman gagal, skrip mencetak `ISSUE_112_REPORT=FAILED` atau `REPORT_DELIVERY=FAILED`, tidak mencetak `PASS`, dan keluar dengan kode bukan nol; berhenti dan catat pesan itu.
+Setiap tahap yang ditandai **LAPOR OTOMATIS** mengirim komentar berisi `KEY=VALUE` ke Issue #112 dan memverifikasi HTTP 201, ID bilangan bulat positif, isi, serta penulis komentar. Tidak ada token yang dicetak atau dilampirkan. Jika pengiriman gagal, skrip inventaris Tahap 1 tetap mencetak hasil lokal `INVENTORY=PASS` atau `INCOMPLETE`, lalu mencetak `ISSUE_112_REPORT=FAILED`, `REPORT_DELIVERY=FAILED`, dan `ISSUE_112_REPORT_VERIFIED=NO`; status inventaris lokal tidak berarti laporan terkirim. Tahap lain memakai kode kegagalannya masing-masing. Berhenti jika laporan tidak terverifikasi.
 
 ## Kondisi STOP wajib
 
