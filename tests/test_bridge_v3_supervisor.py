@@ -217,6 +217,46 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 "REQUEST_BLOCKED", "TERMUX_WAKE_LOCK_HELPER_UNAVAILABLE"
             )
 
+    def test_managed_start_passes_restricted_environment_to_am(self):
+        captured = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            captured["env"] = kwargs.get("env")
+            return type("Result", (), {"returncode": 0})()
+
+        environment = {
+            "ANDROID_ROOT": "/system",
+            "ANDROID_DATA": "/data",
+            "PREFIX": "/data/data/com.termux/files/usr",
+            "PATH": "/bin",
+            "HOME": "/home/test",
+            "GH_TOKEN": "must-not-copy",
+            "GITHUB_TOKEN": "must-not-copy",
+            "GITHUB_ENTERPRISE_TOKEN": "must-not-copy",
+            "GROQ_API_KEY": "must-not-copy",
+        }
+        with (
+            patch.dict(managed_start.os.environ, environment, clear=True),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(managed_start.shutil, "which", return_value="/system/bin/am"),
+            patch.object(managed_start.Path, "is_file", return_value=True),
+            patch.object(managed_start.subprocess, "run", side_effect=fake_run),
+            patch.object(managed_start, "_post_report", return_value=126),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 0)
+        self.assertIn(
+            ["--ez", "com.termux.RUN_COMMAND_BACKGROUND", "true"],
+            [captured["command"][i:i + 3] for i in range(len(captured["command"]) - 2)],
+        )
+        for key in ("PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA"):
+            self.assertEqual(captured["env"][key], environment[key])
+        for key in (
+            "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GROQ_API_KEY"
+        ):
+            self.assertNotIn(key, captured["env"])
+
     def test_managed_helpers_fail_when_issue_report_fails(self):
         with (
             patch.dict(managed_start.os.environ, {

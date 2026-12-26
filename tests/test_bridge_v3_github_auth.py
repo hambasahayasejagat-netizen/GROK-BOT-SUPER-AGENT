@@ -70,7 +70,11 @@ class FreshGitHubTokenTests(unittest.TestCase):
                 "GH_TOKEN": "must-not-be-forwarded",
                 "GITHUB_TOKEN": "must-not-be-forwarded",
                 "GH_ENTERPRISE_TOKEN": "must-not-be-forwarded",
+                "GITHUB_ENTERPRISE_TOKEN": "must-not-be-forwarded",
                 "GH_HOST": "attacker.invalid",
+                "GROQ_API_KEY": "must-not-be-forwarded",
+                "BRAVE_SEARCH_API_KEY": "must-not-be-forwarded",
+                "UNRELATED_SECRET": "must-not-be-forwarded",
             },
         )
         self.assertEqual(len(captured), 2)
@@ -78,7 +82,11 @@ class FreshGitHubTokenTests(unittest.TestCase):
             self.assertEqual(env["GH_CONFIG_DIR"], "/safe/gh-config")
             self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/dbus-test")
             self.assertEqual(env["GNOME_KEYRING_CONTROL"], "/tmp/keyring-test")
-            for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+            for key in (
+                "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
+                "GITHUB_ENTERPRISE_TOKEN", "GH_HOST", "GROQ_API_KEY",
+                "BRAVE_SEARCH_API_KEY", "UNRELATED_SECRET",
+            ):
                 self.assertNotIn(key, env)
             self.assertEqual(env["GH_PROMPT_DISABLED"], "1")
 

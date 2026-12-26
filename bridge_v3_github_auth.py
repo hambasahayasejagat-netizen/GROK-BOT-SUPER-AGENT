@@ -14,7 +14,21 @@ import subprocess
 # (GitHub App user token, expires after 8 hours) or ghs_ (installation token,
 # expires after 1 hour): this provider cannot refresh either token family.
 _TOKEN = re.compile(r"^(?:ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,4096}$")
-_ENV_TOKEN_KEYS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")
+_ENV_TOKEN_KEYS = (
+    "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
+)
+_ENV_ALLOWED = (
+    "PATH", "HOME", "TMPDIR", "TEMP", "TMP",
+    "LANG", "LC_ALL", "LC_CTYPE", "TERM",
+    "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "GH_CONFIG_DIR",
+    "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
+    "SSH_AUTH_SOCK", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
+    "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+    "ANDROID_ROOT", "ANDROID_DATA", "PREFIX",
+)
 
 
 def _run_cli(run, binary, args, child_env, error_code):
@@ -79,10 +93,14 @@ def fresh_github_token(*, run=None, which=None, environ=None):
     if not binary:
         raise RuntimeError("GITHUB_CLI_NOT_AVAILABLE")
 
-    child_env = dict(os.environ if environ is None else environ)
+    source_env = os.environ if environ is None else environ
+    child_env = {
+        key: source_env[key]
+        for key in _ENV_ALLOWED
+        if key in source_env
+    }
     for key in _ENV_TOKEN_KEYS:
         child_env.pop(key, None)
-    child_env.pop("GH_HOST", None)
     child_env["GH_PROMPT_DISABLED"] = "1"
 
     # Intentionally no timeout: killing gh during a rotating-token refresh can

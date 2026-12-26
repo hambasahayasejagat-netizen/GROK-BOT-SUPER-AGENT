@@ -60,6 +60,14 @@ def _post_report(result, detail):
 
 
 
+def android_command_environment():
+    """Pass only non-secret runtime settings to the Android `am` helper."""
+    allowed = (
+        "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA", "TMPDIR",
+    )
+    return {key: os.environ[key] for key in allowed if key in os.environ}
+
+
 def _run_command_enabled():
     """Fail closed unless Termux explicitly enables its RUN_COMMAND service."""
     home = Path.home()
@@ -160,7 +168,8 @@ def main():
     ]
     try:
         result = subprocess.run(
-            command, cwd=ROOT, stdin=subprocess.DEVNULL,
+            command, cwd=ROOT, env=android_command_environment(),
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, timeout=20, check=False,
         )

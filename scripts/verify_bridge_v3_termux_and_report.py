@@ -84,6 +84,11 @@ def run_tests(root):
         return 127, 0.0, "TEST_FILE_NOT_FOUND"
 
     env = os.environ.copy()
+    for key in (
+        "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
+    ):
+        env.pop(key, None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     args = [
         sys.executable, "-B", "-m", "unittest",

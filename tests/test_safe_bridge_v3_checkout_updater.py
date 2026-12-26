@@ -49,6 +49,8 @@ class SafeCheckoutUpdaterTests(unittest.TestCase):
         verify = (ROOT / "scripts" / "verify_bridge_v3_termux_and_report.py").read_text(encoding="utf-8")
         self.assertIn("bridge_v3_github_auth.fresh_github_token()", verify)
         self.assertNotIn("GITHUB_TOKEN_NOT_FOUND_OR_INVALID", verify)
+        self.assertIn("GITHUB_ENTERPRISE_TOKEN", verify)
+        self.assertIn("env.pop(key, None)", verify)
 
     def test_updater_requires_verified_report_for_success(self):
         self.assertIn("report_verified = False", self.source)

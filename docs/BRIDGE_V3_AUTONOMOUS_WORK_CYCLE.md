@@ -6,8 +6,8 @@ Bridge V3 is a controller and durable command inbox. It polls only Issue #112 an
 
 Repository integration status (2026-12-26):
 - PR #116 (bootstrap cursor) and PR #118 (separate task/report jobs) are already on `main`.
-- PR #126 (partial sidecar bootstrap reporting and exact remote validation), PR #127 (reject expiring static tokens), PR #128 (GitHub CLI refresh per request, foreground supervisor, managed start/stop), and PR #129 (owner-only `issue_comment` event gate) are open draft PRs. An integration draft branch combines them for review and CI.
-- `main` contains a broken `tests/test_bridge_v3_supervisor.py` from commits `7d21aaa` and `d8615d1`. A separate hotfix draft PR removes that accidental file so `main` CI can pass before the supervisor module lands.
+- PR #126 (partial sidecar bootstrap reporting and exact remote validation), PR #127 (reject expiring static tokens), PR #128 (GitHub CLI refresh per request, foreground supervisor, managed start/stop), and PR #129 (owner-only `issue_comment` event gate) are open draft PRs. Integration draft PR #131 combines them for review and CI.
+- `main` contains a broken `tests/test_bridge_v3_supervisor.py` from commits `7d21aaa` and `d8615d1`. Hotfix draft PR #132 is a clean single commit that removes that accidental file so `main` CI can pass. Merge order: #132 first, then #131; PR #131 already contains the #132 merge with the corrected supervisor test retained. PR #130 is a duplicate draft with integration commits in its history and must not be merged.
 - These repository facts do not prove the Termux monitor is running or that the end-to-end cycle is operational.
 
 ## Command contract
@@ -28,11 +28,11 @@ Only owner-authored `GROK-CMD:` comments on Issue #112 are commands. The monitor
 ## GitHub authentication
 
 - Bridge V3 uses GitHub CLI managed credentials in `gh_cli_refresh` mode (`BRIDGE_GITHUB_AUTH_MODE=gh_cli_refresh`). Each GitHub API request obtains a fresh token through `bridge_v3_github_auth.fresh_github_token()`.
-- `fresh_github_token()` strips `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and `GH_HOST` from the `gh` subprocess environment, then checks `gh auth status --json hosts --hostname github.com --active`. The active credential must report `state: success` and `tokenSource: keyring`.
+- `fresh_github_token()` builds a minimal allowlist environment for the `gh` subprocess, strips `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, and `GH_HOST`, and does not copy unrelated secrets such as provider API keys. It then checks `gh auth status --json hosts --hostname github.com --active`. The active credential must report `state: success` and `tokenSource: keyring`.
 - Accepted token families are `gho_` (refreshable OAuth), `ghp_`, and `github_pat_`. Tokens `ghs_` (installation, 1 hour), `ghu_` (GitHub App user, 8 hours), and `ghr_` (refresh token) are rejected.
 - `ghp_` and `github_pat_` are accepted for compatibility, but GitHub CLI does not rotate them automatically. An expiring PAT still requires manual replacement.
 - `gh auth token` runs without a short timeout on purpose: stopping `gh` during a rotating refresh can invalidate the stored refresh credential and force an interactive login.
-- The supervisor and bootstrap pass only a restricted environment to child processes. Bearer-token environment variables are not copied.
+- The supervisor, bootstrap, managed starter, and Termux verification test runner pass only restricted environments to child processes. Bearer-token environment variables are not copied, and the managed starter passes only non-secret runtime settings to `am`.
 - The safe checkout updater, checkout diagnostics reporter, Termux verification reporter, managed starter, and managed stop helper also obtain a fresh GitHub CLI keyring token per report instead of reading static `GITHUB_TOKEN` values from the environment or `.env`.
 - GitHub CLI can use plaintext configuration when no keyring is available, so the keyring check fails closed. GNOME Keyring/D-Bus availability and unlock behavior in Termux are still unverified on the device.
 
