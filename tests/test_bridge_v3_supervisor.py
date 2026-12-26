@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import bridge_v3_supervisor as supervisor
 import start_bridge_v3_managed as managed_start
+import stop_bridge_v3_managed as managed_stop
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,12 +127,31 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                     )
             self.assertTrue(child.terminated)
     def test_managed_helpers_fail_when_issue_report_fails(self):
-        start = (ROOT / "scripts" / "start_bridge_v3_managed.py").read_text(encoding="utf-8")
-        stop = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
-        self.assertIn("report_failed = True", start)
-        self.assertIn("REASON=ISSUE_112_REPORT_FAILED", start)
-        self.assertIn("report_failed = True", stop)
-        self.assertIn("REASON=ISSUE_112_REPORT_FAILED", stop)
+        with (
+            patch.dict(managed_start.os.environ, {
+                "ANDROID_ROOT": "/system", "PREFIX": "/data/data/com.termux/files/usr"
+            }),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(managed_start, "shutil") as shutil_mock,
+            patch.object(managed_start.subprocess, "run", return_value=type(
+                "Result", (), {"returncode": 0}
+            )()),
+            patch.object(managed_start, "_post_report", side_effect=RuntimeError("offline")),
+            patch.object(managed_start, "print", create=True) if False else patch(
+                "builtins.print"
+            ),
+        ):
+            shutil_mock.which.return_value = "/system/bin/am"
+            with patch.object(managed_start.Path, "is_file", return_value=True):
+                self.assertEqual(managed_start.main(), 1)
+
+        with (
+            patch.object(managed_stop, "_supervisor_is_running", return_value=True),
+            patch.object(managed_stop, "_request_stop", return_value="REQUESTED"),
+            patch.object(managed_stop, "_report", side_effect=RuntimeError("offline")),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_stop.main(), 1)
 
     def test_stop_helper_never_stops_termux_globally(self):
         source = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
