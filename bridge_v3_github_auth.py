@@ -72,19 +72,19 @@ def _require_secure_keyring(run, binary, child_env, no_refresh=False):
     hosts = payload.get("hosts") if isinstance(payload, dict) else None
     entries = hosts.get("github.com") if isinstance(hosts, dict) else None
     if not isinstance(entries, list) or len(entries) != 1:
-        raise RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")
+        raise RuntimeError("GITHUB_CLI_GITHUB_HOST_NOT_UNIQUE")
     active = entries[0]
     if not isinstance(active, dict):
-        raise RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")
+        raise RuntimeError("GITHUB_CLI_AUTH_ENTRY_INVALID")
+    if active.get("active") is not True:
+        raise RuntimeError("GITHUB_CLI_GITHUB_HOST_NOT_ACTIVE")
+    if active.get("state") != "success":
+        raise RuntimeError("GITHUB_CLI_AUTH_STATE_NOT_SUCCESS")
+    if active.get("tokenSource") != "keyring":
+        raise RuntimeError("GITHUB_CLI_TOKEN_SOURCE_NOT_KEYRING")
     username = active.get("login")
-    if (
-        active.get("active") is not True
-        or active.get("state") != "success"
-        or active.get("tokenSource") != "keyring"
-        or not isinstance(username, str)
-        or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", username)
-    ):
-        raise RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", username):
+        raise RuntimeError("GITHUB_CLI_LOGIN_INVALID")
     return username
 
 
