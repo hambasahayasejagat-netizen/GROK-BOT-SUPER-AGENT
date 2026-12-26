@@ -33,6 +33,18 @@ def git(root, *args):
     return p.stdout.strip()
 
 
+def is_expected_remote(value):
+    """Accept only canonical GitHub remotes for this exact repository."""
+    return isinstance(value, str) and value.strip() in {
+        "https://github.com/" + REPO,
+        "https://github.com/" + REPO + ".git",
+        "ssh://git@github.com/" + REPO,
+        "ssh://git@github.com/" + REPO + ".git",
+        "git@github.com:" + REPO,
+        "git@github.com:" + REPO + ".git",
+    }
+
+
 def safe_path(path):
     if SENSITIVE.search(path):
         return "<redacted:" + hashlib.sha256(path.encode()).hexdigest()[:12] + ">"
@@ -46,7 +58,7 @@ def main():
         if not (root / ".git").exists():
             raise RuntimeError("GIT_REPOSITORY_NOT_FOUND")
         remote = git(root, "remote", "get-url", "origin")
-        if REPO not in remote:
+        if not is_expected_remote(remote):
             raise RuntimeError("WRONG_GIT_REMOTE")
         branch = git(root, "branch", "--show-current")
         local = git(root, "rev-parse", "HEAD")
