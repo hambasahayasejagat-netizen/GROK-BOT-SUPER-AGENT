@@ -77,20 +77,30 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
                 self.assertNotIn("unittest", source)
                 self.assertNotIn("gradlew", source)
 
-    def test_only_long_lived_api_credentials_are_accepted(self):
-        self.assertIn("gh[po]_", self.source)
-        self.assertIn("github_pat_", self.source)
-        self.assertIn("GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED", self.source)
-        self.assertNotIn("gh[pousr]_", self.source)
+    def test_cli_expiring_access_tokens_are_supported_without_accepting_refresh_tokens(self):
+        self.assertIn("ghu_[A-Za-z0-9_]{20,}", self.source)
+        self.assertIn("gh[po]_[A-Za-z0-9_]{20,}", self.source)
+        self.assertNotIn("GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED", self.source)
         token_pattern = re.compile(
-            r"^(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$"
+            r"^(?:gh[po]_[A-Za-z0-9_]{20,}|ghu_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$"
         )
-        self.assertTrue(token_pattern.fullmatch("ghp_" + "a" * 24))
-        self.assertTrue(token_pattern.fullmatch("gho_" + "a" * 24))
-        self.assertTrue(token_pattern.fullmatch("github_pat_" + "a" * 24))
-        for prefix in ("ghs_", "ghu_", "ghr_"):
+        for prefix in ("ghp_", "gho_", "ghu_", "github_pat_"):
+            with self.subTest(prefix=prefix):
+                self.assertTrue(token_pattern.fullmatch(prefix + "a" * 24))
+        for prefix in ("ghs_", "ghr_"):
             with self.subTest(prefix=prefix):
                 self.assertFalse(token_pattern.fullmatch(prefix + "a" * 24))
+
+    def test_monitor_receives_cli_auth_mode_and_never_receives_a_bearer_token(self):
+        helper = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "monitor_environment"
+        )
+        source = ast.get_source_segment(self.source, helper)
+        self.assertIn('env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"', source)
+        self.assertNotIn('env["GITHUB_TOKEN"]', source)
+        self.assertIn('"GH_CONFIG_DIR"', source)
+        self.assertIn('"XDG_CONFIG_HOME"', source)
 
     def test_reports_are_verified_and_credentials_are_not_printed(self):
         self.assertIn("def post_verified", self.source)
