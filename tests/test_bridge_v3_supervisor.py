@@ -112,10 +112,10 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             candidate.write_text("# test\\n", encoding="utf-8")
             log = root / "monitor.log"
             child = FakeChild()
-            with (
-                patch.object(supervisor, "CANDIDATE", candidate),
-                patch.object(supervisor, "LOG", log),
-                patch.object(supervisor, "_heartbeat_epoch", side_effect=RuntimeError("bad health")),
+            with patch.object(supervisor, "CANDIDATE", candidate), \\
+                 patch.object(supervisor, "LOG", log), \\
+                 patch.object(supervisor, "_heartbeat_epoch", side_effect=RuntimeError("bad health")):
+                with self.assertRaises(RuntimeError):
                     supervisor._run_once(
                         popen_factory=lambda *args, **kwargs: child,
                         clock=lambda: 100.0,
