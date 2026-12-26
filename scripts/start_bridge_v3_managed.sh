@@ -12,9 +12,9 @@ fi
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SUPERVISOR="${ROOT}/bridge_v3_supervisor.py"
 PYTHON="${PREFIX}/bin/python"
-AM="${PREFIX}/bin/am"
+AM="$(command -v am || true)"
 
-if [[ ! -f "${SUPERVISOR}" || -L "${SUPERVISOR}" || ! -x "${PYTHON}" || ! -x "${AM}" ]]; then
+if [[ ! -f "${SUPERVISOR}" || -L "${SUPERVISOR}" || ! -x "${PYTHON}" || -z "${AM}" ]]; then
   echo "TASK=bridge_v3_managed_start"
   echo "RESULT=BLOCKED"
   echo "REASON=V3_RUNTIME_FILES_UNAVAILABLE"
