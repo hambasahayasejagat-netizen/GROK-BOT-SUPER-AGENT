@@ -12,7 +12,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
     def test_only_scoped_push_schedule_owner_comment_and_manual_triggers_exist(self):
         self.assertIn("  workflow_dispatch:" + chr(10), self.workflow)
         self.assertIn("  push:" + chr(10) + "    paths:" + chr(10) + '      - ".bridge-v3/trigger.txt"', self.workflow)
-        self.assertIn('    - cron: "2/5 * * * *"', self.workflow)
+        self.assertIn('    - cron: "3/5 * * * *"', self.workflow)
         self.assertIn("  issue_comment:" + chr(10) + "    types: [created]", self.workflow)
         # The workflow polls issue #112 through the API and validates each
         # comment's author in the parser; no event-context job gate is needed.
@@ -42,13 +42,21 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('target_sha = os.environ["GITHUB_SHA"]', self.workflow)
         self.assertIn('output.write("task=python_tests\\n")', self.workflow)
         self.assertIn('output.write("source_comment_id=SCHEDULED\\n")', self.workflow)
-        self.assertIn('source_id != "SCHEDULED"', self.workflow)
+        self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
         self.assertIn('TASK_JOB_RESULT', self.workflow)
+
+    def test_push_fallback_is_scoped_to_fixed_read_only_diagnostic_task(self):
+        self.assertIn('      - ".bridge-v3/trigger.txt"', self.workflow)
+        self.assertIn('event_name in {"schedule", "workflow_dispatch", "push"}', self.workflow)
+        self.assertIn('"push": "push"', self.workflow)
+        self.assertIn('"push": "PUSH"', self.workflow)
+        self.assertIn('output.write("task=python_tests\\n")', self.workflow)
+        self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
 
     def test_fallback_is_schedule_or_manual_only_and_ordinary_owner_comments_are_ignored(self):
         self.assertIn("found = False", self.workflow)
-        self.assertIn('if not found and os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}:', self.workflow)
-        self.assertNotIn('elif os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}:', self.workflow)
+        self.assertIn('if not found and event_name in {"schedule", "workflow_dispatch", "push"}:', self.workflow)
+        self.assertNotIn('elif event_name in {"schedule", "workflow_dispatch", "push"}:', self.workflow)
         self.assertIn('print("NO_VALID_OWNER_COMMAND=YES")', self.workflow)
         self.assertIn('elif not found:', self.workflow)
         self.assertLess(
