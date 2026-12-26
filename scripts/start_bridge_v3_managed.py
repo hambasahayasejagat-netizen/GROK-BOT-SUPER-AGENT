@@ -7,6 +7,7 @@ task or that Bridge V3 passed runtime health checks.
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import urllib.error
@@ -58,6 +59,44 @@ def _post_report(result, detail):
     return payload["id"]
 
 
+
+def _run_command_enabled():
+    """Fail closed unless Termux explicitly enables its RUN_COMMAND service."""
+    home = Path.home()
+    properties = home / ".termux" / "termux.properties"
+    if not properties.exists():
+        properties = home / ".config" / "termux" / "termux.properties"
+    if properties.is_symlink() or not properties.is_file():
+        return False
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(properties, flags)
+    except OSError:
+        return False
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            return False
+        raw = os.read(fd, 65537)
+    finally:
+        os.close(fd)
+    if len(raw) > 65536:
+        return False
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return False
+    values = []
+    for line in lines:
+        candidate = line.split("#", 1)[0].strip()
+        if "=" not in candidate:
+            continue
+        key, value = candidate.split("=", 1)
+        if key.strip() == "allow-external-apps":
+            values.append(value.strip().lower())
+    return values == ["true"]
+
+
 def main():
     if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
         print("TASK=bridge_v3_managed_start")
@@ -74,6 +113,18 @@ def main():
     supervisor = ROOT / "bridge_v3_supervisor.py"
     python = Path(sys.executable)
     am = shutil.which("am")
+    if not _run_command_enabled():
+        try:
+            report_id = _post_report("REQUEST_BLOCKED", "TERMUX_RUN_COMMAND_NOT_ENABLED")
+            print("ISSUE_112_REPORT=PASS")
+            print("ISSUE_112_REPORT_ID=" + str(report_id))
+        except Exception:
+            print("ISSUE_112_REPORT=FAILED")
+        print("TASK=bridge_v3_managed_start")
+        print("RESULT=BLOCKED")
+        print("REASON=TERMUX_RUN_COMMAND_NOT_ENABLED")
+        print("V2_LAUNCHER=UNTOUCHED")
+        return 2
     if (
         not supervisor.is_file() or supervisor.is_symlink()
         or not python.is_file() or not am
