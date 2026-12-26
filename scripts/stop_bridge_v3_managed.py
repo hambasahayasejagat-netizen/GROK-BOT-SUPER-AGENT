@@ -13,13 +13,14 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCK = ROOT / ".bridge-v3-supervisor.lock"
-STOP_REQUEST = ROOT / ".bridge-v3-supervisor.stop"
+LOCK = bridge_v3_supervisor.LOCK
+STOP_REQUEST = bridge_v3_supervisor.STOP_REQUEST
 REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 112
 API = "https://api.github.com"
 sys.path.insert(0, str(ROOT))
 import bridge_v3_github_auth
+import bridge_v3_supervisor
 
 
 def _supervisor_is_running():
@@ -42,27 +43,34 @@ def _supervisor_is_running():
 
 
 def _request_stop():
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(STOP_REQUEST, flags, 0o600)
-    except FileExistsError:
-        read_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        fd = os.open(STOP_REQUEST, read_flags)
+    with bridge_v3_supervisor._stop_request_guard():
+        # Recheck under the same mutex used by startup cleanup. This prevents
+        # stale-stop cleanup from deleting a newly issued request.
+        if not _supervisor_is_running():
+            return "NOT_RUNNING"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         try:
-            info = os.fstat(fd)
-            value = os.read(fd, 17)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\n":
-                raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
+            fd = os.open(STOP_REQUEST, flags, 0o600)
+        except FileExistsError:
+            read_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(STOP_REQUEST, read_flags)
+            try:
+                info = os.fstat(fd)
+                value = os.read(fd, 17)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\\n":
+                    raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
+            finally:
+                os.close(fd)
+            return "ALREADY_REQUESTED"
+        try:
+            os.fchmod(fd, 0o600)
+            written = os.write(fd, b"STOP\\n")
+            if written != 5:
+                raise RuntimeError("V3_STOP_REQUEST_WRITE_FAILED")
+            os.fsync(fd)
         finally:
             os.close(fd)
-        return "ALREADY_REQUESTED"
-    try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, b"STOP\n")
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    return "REQUESTED"
+        return "REQUESTED"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
