@@ -18,6 +18,39 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source, filename=str(SOURCE))
 
+    def test_source_root_remote_must_match_exact_github_repository(self):
+        accepted = (
+            "https://github.com/" + bootstrap.REPO,
+            "https://github.com/" + bootstrap.REPO + ".git",
+            "ssh://git@github.com/" + bootstrap.REPO,
+            "ssh://git@github.com/" + bootstrap.REPO + ".git",
+            "git@github.com:" + bootstrap.REPO,
+            "git@github.com:" + bootstrap.REPO + ".git",
+        )
+        for remote_url in accepted:
+            with self.subTest(remote_url=remote_url):
+                self.assertTrue(bootstrap.is_expected_remote(remote_url))
+
+        malicious = "https://attacker.invalid/" + bootstrap.REPO + ".git.evil"
+        self.assertFalse(bootstrap.is_expected_remote(malicious))
+        self.assertFalse(bootstrap.is_expected_remote(
+            "https://github.com/" + bootstrap.REPO + ".attacker"
+        ))
+
+    def test_validate_source_root_rejects_remote_that_only_contains_repo_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / ".git").mkdir()
+            fake = SimpleNamespace(
+                returncode=0,
+                stdout="https://attacker.invalid/" + bootstrap.REPO + ".git.evil\n",
+                stderr="",
+            )
+            with patch.object(bootstrap, "run", return_value=fake):
+                with self.assertRaises(bootstrap.BootstrapError) as raised:
+                    bootstrap.validate_source_root(root)
+            self.assertEqual(str(raised.exception), "SOURCE_GIT_REMOTE_MISMATCH")
+
     def test_clone_is_new_main_sidecar_and_never_reuses_existing_path(self):
         self.assertIn('target.mkdir(mode=0o700, parents=False, exist_ok=False)', self.source)
         self.assertIn('"clone", "--branch", "main", "--single-branch"', self.source)
