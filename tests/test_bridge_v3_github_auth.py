@@ -63,6 +63,8 @@ class FreshGitHubTokenTests(unittest.TestCase):
             environ={
                 "HOME": "/data/data/com.termux/files/home",
                 "GH_CONFIG_DIR": "/safe/gh-config",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/dbus-test",
+                "GNOME_KEYRING_CONTROL": "/tmp/keyring-test",
                 "GH_TOKEN": "must-not-be-forwarded",
                 "GITHUB_TOKEN": "must-not-be-forwarded",
                 "GH_ENTERPRISE_TOKEN": "must-not-be-forwarded",
@@ -72,6 +74,8 @@ class FreshGitHubTokenTests(unittest.TestCase):
         self.assertEqual(len(captured), 2)
         for env in captured:
             self.assertEqual(env["GH_CONFIG_DIR"], "/safe/gh-config")
+            self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/dbus-test")
+            self.assertEqual(env["GNOME_KEYRING_CONTROL"], "/tmp/keyring-test")
             for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
                 self.assertNotIn(key, env)
             self.assertEqual(env["GH_PROMPT_DISABLED"], "1")
