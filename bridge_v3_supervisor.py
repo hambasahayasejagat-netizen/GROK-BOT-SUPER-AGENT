@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Foreground-owned supervisor for the Bridge V3 monitor.
+
+Launch this script as a Termux-managed background task (RUN_COMMAND with
+EXTRA_BACKGROUND=true), not as a detached Unix daemon. The supervisor remains
+the foreground task owner and keeps the monitor as its direct child.
+"""
+from __future__ import annotations
+
+import fcntl
+import os
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
+LOCK = ROOT / ".bridge-v3-supervisor.lock"
+LOG = ROOT / "bridge_v3.log"
+HEALTH = ROOT / "bridge_v3_health.json"
+POLL_SECONDS = 2
+HEARTBEAT_STALE_SECONDS = 120
+STARTUP_GRACE_SECONDS = 180
+MAX_RESTARTS = 3
+STOP_GRACE_SECONDS = 10
+
+_STOP = threading.Event()
+
+
+def monitor_environment(source=None):
+    """Build a minimal child environment without bearer-token overrides."""
+    source = os.environ if source is None else source
+    allowed = (
+        "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
+        "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+        "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+        "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
+    )
+    env = {key: source[key] for key in allowed if key in source}
+    env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def _acquire_lock():
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(LOCK, flags, 0o600)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise RuntimeError("V3_SUPERVISOR_LOCK_UNSAFE")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise RuntimeError("V3_SUPERVISOR_ALREADY_RUNNING") from None
+    os.fchmod(fd, 0o600)
+    return fd
+
+
+def _heartbeat_epoch():
+    """Read only the timestamp from a bounded regular health snapshot."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(HEALTH, flags)
+    except FileNotFoundError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise RuntimeError("V3_HEALTH_FILE_UNSAFE")
+        import json
+        data = json.loads(os.read(fd, 4097).decode("utf-8"))
+    finally:
+        os.close(fd)
+    value = data.get("updated_epoch") if isinstance(data, dict) else None
+    if type(value) not in (int, float) or value < 0:
+        return None
+    return float(value)
+
+
+def _stop_child(child):
+    if child.poll() is not None:
+        return
+    child.terminate()
+    try:
+        child.wait(timeout=STOP_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
+def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep):
+    if not CANDIDATE.is_file() or CANDIDATE.is_symlink():
+        raise RuntimeError("V3_CANDIDATE_MISSING_OR_UNSAFE")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    log_fd = os.open(LOG, flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(log_fd).st_mode):
+            raise RuntimeError("V3_LOG_PATH_UNSAFE")
+        os.fchmod(log_fd, 0o600)
+        child = popen_factory(
+            [sys.executable, "-B", str(CANDIDATE)],
+            cwd=ROOT,
+            env=monitor_environment(),
+            stdin=subprocess.DEVNULL,
+            stdout=log_fd,
+            stderr=subprocess.STDOUT,
+            close_fds=True,
+            # Intentionally no start_new_session / daemonization:
+            # the monitor remains a direct child of this managed task.
+        )
+    finally:
+        os.close(log_fd)
+
+    started = clock()
+    heartbeat_seen = False
+    try:
+        while not _STOP.is_set():
+            code = child.poll()
+            if code is not None:
+                return code, "CHILD_EXITED"
+            heartbeat = _heartbeat_epoch()
+            now = clock()
+            if heartbeat is not None and heartbeat >= started:
+                heartbeat_seen = True
+                if now - heartbeat > HEARTBEAT_STALE_SECONDS:
+                    _stop_child(child)
+                    return child.returncode, "HEARTBEAT_STALE"
+            elif not heartbeat_seen and now - started > STARTUP_GRACE_SECONDS:
+                _stop_child(child)
+                return child.returncode, "HEARTBEAT_START_TIMEOUT"
+            sleep(POLL_SECONDS)
+    finally:
+        if _STOP.is_set():
+            _stop_child(child)
+    return child.returncode, "STOP_REQUESTED"
+
+
+def supervise(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep):
+    """Keep the candidate supervised; bound crash restarts and fail closed."""
+    lock_fd = _acquire_lock()
+    try:
+        restarts = 0
+        while not _STOP.is_set():
+            code, reason = _run_once(popen_factory, clock, sleep)
+            if _STOP.is_set():
+                print("SUPERVISOR=STOPPED")
+                return 0
+            print(f"MONITOR_EXIT={code}", flush=True)
+            print(f"MONITOR_EXIT_REASON={reason}", flush=True)
+            if restarts >= MAX_RESTARTS:
+                print("SUPERVISOR=FAILED_RESTART_LIMIT", flush=True)
+                return 1
+            restarts += 1
+            delay = min(30, 2 ** restarts)
+            print(f"MONITOR_RESTART={restarts}", flush=True)
+            for _ in range(delay):
+                if _STOP.is_set():
+                    break
+                sleep(1)
+        print("SUPERVISOR=STOPPED")
+        return 0
+    finally:
+        os.close(lock_fd)
+
+
+def _request_stop(signum, frame):
+    _STOP.set()
+
+
+def main():
+    if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
+        print("SUPERVISOR=BLOCKED", flush=True)
+        print("REASON=ANDROID_ENVIRONMENT_NOT_DETECTED", flush=True)
+        return 2
+    if not str(os.environ.get("PREFIX", "")).startswith("/data/data/com.termux"):
+        print("SUPERVISOR=BLOCKED", flush=True)
+        print("REASON=TERMUX_PREFIX_NOT_DETECTED", flush=True)
+        return 2
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _request_stop)
+    try:
+        return supervise()
+    except Exception as exc:
+        print("SUPERVISOR=BLOCKED", flush=True)
+        print("REASON=" + type(exc).__name__ + ":" + str(exc)[:160], flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
