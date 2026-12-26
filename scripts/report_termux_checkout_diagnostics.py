@@ -85,7 +85,10 @@ def main():
             "STATUS_PATHS_END",
             "NO_FILE_CONTENTS_OR_DIFFS_UPLOADED=YES",
             "NO_WORKTREE_MUTATION=YES",
-            "AUTH_STORE_READ_ONLY=YES",
+            "TOKEN_ACCESSED_VIA_GH_CLI=YES",
+            "TOKEN_PRINTED=NO",
+            "AUTH_STORE_CONTENT_EXPOSED=NO",
+            "AUTH_STORE_MUTATED=NO",
         ])
         request = urllib.request.Request(
             API + f"/repos/{REPO}/issues/{ISSUE}/comments",
