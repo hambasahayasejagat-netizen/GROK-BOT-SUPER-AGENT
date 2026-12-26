@@ -265,7 +265,7 @@ def build_report():
     fields.extend(allow_external_apps_fields())
     fields.append("NO_PACKAGE_INSTALL=YES")
     fields.append("NO_CONFIG_CHANGE=YES")
-    fields.append("TOKEN_ACCESSED_VIA_GH_CLI=YES")
+    fields.append("TOKEN_ACCESS_METHOD=GH_CLI_NO_REFRESH")
     fields.append("TOKEN_PRINTED=NO")
     fields.append("AUTH_STORE_CONTENT_EXPOSED=NO")
     fields.append("AUTH_STORE_MUTATED=NO")
