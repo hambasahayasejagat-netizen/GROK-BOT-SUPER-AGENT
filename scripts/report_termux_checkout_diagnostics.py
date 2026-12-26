@@ -85,7 +85,7 @@ def main():
             "STATUS_PATHS_END",
             "NO_FILE_CONTENTS_OR_DIFFS_UPLOADED=YES",
             "NO_WORKTREE_MUTATION=YES",
-            "TOKEN_ACCESSED_VIA_GH_CLI=YES",
+            "TOKEN_ACCESS_METHOD=GH_CLI_NO_REFRESH",
             "TOKEN_PRINTED=NO",
             "AUTH_STORE_CONTENT_EXPOSED=NO",
             "AUTH_STORE_MUTATED=NO",
