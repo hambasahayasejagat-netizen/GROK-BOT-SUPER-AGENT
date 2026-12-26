@@ -204,7 +204,7 @@ def _clear_stale_stop_request():
         value = os.read(fd, 17)
     finally:
         os.close(fd)
-    if value != b"STOP\\n":
+    if value != b"STOP\n":
         raise RuntimeError("V3_STOP_REQUEST_INVALID")
     STOP_REQUEST.unlink()
     return True
