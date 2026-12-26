@@ -25,7 +25,7 @@ Legenda:
 | Versi minimum untuk `--json hosts` | TERBUKTI | Fitur JSON `gh auth status` tersedia sejak gh 2.81.0; kode V3 memerlukan gh >= 2.81. |
 | Perintah yang dipakai | TERBUKTI | `gh auth status --json hosts --hostname github.com --active`, lalu `gh auth token --hostname github.com --user <login>`. Format JSON `hosts.github.com[].state/tokenSource/login` sesuai manual gh. |
 | Perilaku refresh token | TERBUKTI | `gh auth token` me-refresh token OAuth yang kedaluwarsa kecuali `--no-refresh`; kode sengaja tanpa timeout pendek agar refresh tidak terputus. Token `ghp_`/`github_pat_` tidak dirotasi otomatis. |
-| Environment `gh` | DIPERBAIKI | Allowlist environment sudah mencakup `PATH`, `HOME`, `PREFIX`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `GNOME_KEYRING_CONTROL`, TLS/proxy, dan Android; token env dibuang. |
+| Environment `gh` | DIPERBAIKI | Allowlist environment sudah mencakup `PATH`, `HOME`, `PREFIX`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `GNOME_KEYRING_CONTROL`, konfigurasi TLS dan locale, serta Android; token env dibuang. |
 | Keyring nyata di HP | PERLU UJI PERANGKAT | Perlu login interaktif dengan keyring aktif dan bukti `tokenSource: keyring`. |
 
 ## 3. termux-wake-lock dan termux-wake-unlock
