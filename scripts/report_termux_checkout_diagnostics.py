@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -15,38 +14,23 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 OWNER = "hambasahayasejagat-netizen"
 ISSUE = 112
 API = "https://api.github.com"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 SENSITIVE = re.compile(r"(?:^|[/_.-])(?:\.env|secret|token|credential|keystore|\.jks|\.pem)(?:$|[/_.-])", re.I)
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 
 
 def git(root, *args):
-    p = subprocess.run(["git", *args], cwd=root, text=True, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, timeout=20, check=False)
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    p = subprocess.run(["git", *args], cwd=root, env=env, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=20, check=False)
     if p.returncode:
         raise RuntimeError("GIT_" + str(p.returncode) + "_" + args[0].upper())
     return p.stdout.strip()
-
-
-def token_for(root):
-    value = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not TOKEN_RE.fullmatch(value):
-        try:
-            from dotenv import dotenv_values
-            value = str(dotenv_values(root / ".env").get("GITHUB_TOKEN") or "").strip()
-        except Exception:
-            value = ""
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value and shutil.which("gh"):
-        p = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"], cwd=root,
-                           text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=10, check=False)
-        found = set(re.findall(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})", p.stdout or ""))
-        if p.returncode == 0 and len(found) == 1:
-            value = found.pop()
-    if not TOKEN_RE.fullmatch(value):
-        raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
-    return value
 
 
 def safe_path(path):
@@ -89,12 +73,13 @@ def main():
             "STATUS_PATHS_END",
             "NO_FILE_CONTENTS_OR_DIFFS_UPLOADED=YES",
             "NO_WORKTREE_MUTATION=YES",
+            "AUTH_STORE_READ_ONLY=YES",
         ])
         request = urllib.request.Request(
             API + f"/repos/{REPO}/issues/{ISSUE}/comments",
             data=json.dumps({"body": body}).encode(),
             method="POST",
-            headers={"Authorization": "Bearer " + token_for(root),
+            headers={"Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(no_refresh=True),
                      "Accept": "application/vnd.github+json",
                      "X-GitHub-Api-Version": "2022-11-28",
                      "Content-Type": "application/json",
@@ -103,15 +88,20 @@ def main():
         opener = urllib.request.build_opener(
             type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
                  {"redirect_request": lambda *args: None})())
-        with opener.open(request, timeout=20) as response:
-            data = json.loads(response.read(256001).decode())
-            if (response.status != 201 or not isinstance(data, dict)
-                    or not isinstance(data.get("id"), int) or data.get("body") != body
-                    or not isinstance(data.get("user"), dict)
-                    or data["user"].get("login") != OWNER):
-                raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
-            report_verified = True
-            print("ISSUE_112_REPORT_ID=" + str(data["id"]))
+        try:
+            with opener.open(request, timeout=20) as response:
+                raw = response.read(256001)
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+        if (response.status != 201 or not isinstance(data, dict)
+                or type(data.get("id")) is not int or data["id"] <= 0
+                or data.get("body") != body
+                or not isinstance(data.get("user"), dict)
+                or data["user"].get("login") != OWNER):
+            raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
+        report_verified = True
+        print("ISSUE_112_REPORT_ID=" + str(data["id"]))
         print("DIAGNOSTIC=PASS")
         print("ISSUE_112_REPORT_VERIFIED=YES")
         return 0

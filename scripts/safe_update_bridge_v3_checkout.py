@@ -13,7 +13,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -24,8 +23,11 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 112
 API = "https://api.github.com"
 OWNER = "hambasahayasejagat-netizen"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 SENSITIVE = re.compile(r"(?:^|[/_.-])(?:\.env|secret|token|credential|keystore|\.jks|\.pem)(?:$|[/_.-])", re.I)
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 
 
 def git(root, *args, check=True):
@@ -38,47 +40,18 @@ def git(root, *args, check=True):
     return result
 
 
-def load_token(root):
-    value = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value:
-        try:
-            from dotenv import dotenv_values
-            value = str(dotenv_values(root / ".env").get("GITHUB_TOKEN") or "").strip()
-        except Exception:
-            value = ""
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value and shutil.which("gh"):
-        result = subprocess.run(
-            ["gh", "auth", "token", "--hostname", "github.com"],
-            cwd=root, text=True, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, timeout=10, check=False,
-        )
-        candidates = re.findall(
-            r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
-            result.stdout or "",
-        )
-        if result.returncode == 0 and len(set(candidates)) == 1:
-            value = candidates[0]
-    if not TOKEN_RE.fullmatch(value):
-        raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
-    return value
-
-
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, new_url):
         return None
 
 
-def github_comment(token, body):
+def github_comment(body):
     request = urllib.request.Request(
         API + f"/repos/{REPO}/issues/{ISSUE}/comments",
         data=json.dumps({"body": body}).encode("utf-8"),
         method="POST",
         headers={
-            "Authorization": "Bearer " + token,
+            "Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(),
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
@@ -88,20 +61,25 @@ def github_comment(token, body):
     try:
         opener = urllib.request.build_opener(NoRedirect)
         with opener.open(request, timeout=20) as response:
-            payload = json.loads(response.read(256001).decode("utf-8"))
-            if (
-                response.status != 201 or not isinstance(payload, dict)
-                or not isinstance(payload.get("id"), int)
-                or payload.get("body") != body
-                or not isinstance(payload.get("user"), dict)
-                or payload["user"].get("login") != OWNER
-            ):
-                raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
-            return payload["id"]
+            status = response.status
+            raw = response.read(256001)
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+    if (
+        status != 201 or not isinstance(payload, dict)
+        or type(payload.get("id")) is not int or payload["id"] <= 0
+        or payload.get("body") != body
+        or not isinstance(payload.get("user"), dict)
+        or payload["user"].get("login") != OWNER
+    ):
+        raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
+    return payload["id"]
 
 
 def dirty_summary(status):
@@ -122,7 +100,6 @@ def main():
     parser.add_argument("--repo", default=".", help="repository root (default: current directory)")
     args = parser.parse_args()
     root = Path(args.repo).expanduser().resolve()
-    token = None
     report_verified = False
     result = "BLOCKED"
     reason = "NOT_STARTED"
@@ -162,7 +139,6 @@ def main():
         reason = str(exc)[:160]
     finally:
         try:
-            token = load_token(root)
             body_lines = [
                 "BRIDGE_V3_CHECKOUT_SYNC_REPORT",
                 "RESULT=" + result,
@@ -175,12 +151,14 @@ def main():
                 "RESET_STASH_CLEAN_OR_OVERWRITE=NOT_USED",
             ]
             body_lines.extend("DIRTY_PATH=" + item for item in dirty_paths)
-            report_id = github_comment(token, "\n".join(body_lines))
+            report_id = github_comment("\n".join(body_lines))
             report_verified = True
             print("ISSUE_112_REPORT_ID=" + str(report_id))
         except Exception as exc:
             print("ISSUE_112_REPORT=FAILED")
             print("REPORT_REASON=" + str(exc)[:120])
+    if result == "PASS" and not report_verified:
+        result, reason = "REPORT_FAILED", "ISSUE_112_REPORT_FAILED"
     print("CHECKOUT_SYNC=" + result)
     print("REASON=" + reason)
     print("LOCAL_CHANGES_PRESERVED=YES")

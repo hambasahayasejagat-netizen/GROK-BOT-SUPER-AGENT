@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Safely start Bridge V3 beside V2 and verify read-only health.
+"""Preflight Bridge V3 beside V2 without starting a monitor.
 
 Run from the clean, current main checkout on Termux:
     python scripts/activate_bridge_v3_sidecar.py
 
+Monitor startup is intentionally blocked here; use the separate V3-only
+TermuxService-managed entry point after runtime gates are approved.
 This never edits/stops V2 or its launcher and never runs repository tests locally.
 """
 import fcntl
@@ -27,8 +29,9 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 112
 EXPECTED_INTEGRATION = "8d0e057555d6c46ad5e6f6add0669190de5b86e0"
 API = "https://api.github.com"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
 LOCK = ROOT / ".bridge-v3-monitor.lock"
 HEALTH = ROOT / "bridge_v3_health.json"
@@ -50,37 +53,9 @@ def git(*args):
     return result.stdout.strip()
 
 
-def token_from_output(value):
-    matches = set(re.findall(
-        r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
-        value or "",
-    ))
-    return next(iter(matches)) if len(matches) == 1 else ""
-
-
-def load_token():
-    value = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value:
-        try:
-            from dotenv import dotenv_values
-            value = str(dotenv_values(ROOT / ".env").get("GITHUB_TOKEN") or "").strip()
-        except Exception:
-            value = ""
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value and shutil.which("gh"):
-        result = subprocess.run(
-            ["gh", "auth", "token", "--hostname", "github.com"],
-            cwd=ROOT, text=True, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=10, check=False,
-        )
-        if result.returncode == 0:
-            value = token_from_output(result.stdout)
-    if not TOKEN_RE.fullmatch(value):
-        raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
-    return value
+def ensure_cli_auth():
+    """Verify GitHub CLI can provide a stored credential without refreshing it."""
+    bridge_v3_github_auth.fresh_github_token(no_refresh=True)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -88,12 +63,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def api(token, method, path, body=None):
+def api(method, path, body=None):
     data = None if body is None else json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
         API + path, data=data, method=method,
         headers={
-            "Authorization": "Bearer " + token,
+            "Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(no_refresh=True),
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
@@ -103,20 +78,24 @@ def api(token, method, path, body=None):
     try:
         opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(request, timeout=20) as response:
+            status = response.status
             raw = response.read(1_000_001)
-            if len(raw) > 1_000_000:
-                raise RuntimeError("GITHUB_RESPONSE_TOO_LARGE")
-            if not raw:
-                return response.status, {}
-            return response.status, json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    if len(raw) > 1_000_000:
+        raise RuntimeError("GITHUB_RESPONSE_TOO_LARGE")
+    if not raw:
+        return status, {}
+    try:
+        return status, json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
 
 
-def post_verified(token, body):
-    status, result = api(token, "POST", f"/repos/{REPO}/issues/{ISSUE}/comments", {"body": body})
+def post_verified(body):
+    status, result = api("POST", f"/repos/{REPO}/issues/{ISSUE}/comments", {"body": body})
     if (
         status != 201 or not isinstance(result, dict)
         or type(result.get("id")) is not int or result["id"] <= 0
@@ -147,7 +126,7 @@ def launcher_hash():
         os.close(fd)
 
 
-def check_environment(token):
+def check_environment():
     if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
         raise RuntimeError("ANDROID_ENVIRONMENT_NOT_DETECTED")
     if not str(os.environ.get("PREFIX", "")).startswith("/data/data/com.termux"):
@@ -159,7 +138,7 @@ def check_environment(token):
     if git("status", "--porcelain=v1", "--untracked-files=all"):
         raise RuntimeError("TRACKED_WORKTREE_NOT_CLEAN")
     local_sha = git("rev-parse", "HEAD")
-    status, ref = api(token, "GET", f"/repos/{REPO}/git/ref/heads/main")
+    status, ref = api("GET", f"/repos/{REPO}/git/ref/heads/main")
     remote_sha = ref.get("object", {}).get("sha") if isinstance(ref, dict) else None
     if status != 200 or not isinstance(remote_sha, str) or local_sha != remote_sha:
         raise RuntimeError("LOCAL_MAIN_NOT_CURRENT")
@@ -169,7 +148,7 @@ def check_environment(token):
         raise RuntimeError("V3_CANDIDATE_MISSING_OR_UNSAFE")
     for module in ("requests", "dotenv"):
         __import__(module)
-    status, issue = api(token, "GET", f"/repos/{REPO}/issues/{ISSUE}")
+    status, issue = api("GET", f"/repos/{REPO}/issues/{ISSUE}")
     if status != 200 or issue.get("state") != "open":
         raise RuntimeError("ISSUE_112_UNAVAILABLE")
     return local_sha
@@ -198,14 +177,15 @@ def ensure_no_stale_state():
             raise RuntimeError("EXISTING_V3_STATE_REQUIRES_RECONCILIATION")
 
 
-def monitor_environment(token):
+def monitor_environment():
     allowed = (
         "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
         "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
-        "BRIDGE_WORKSPACE_ROOT",
+        "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+        "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
     )
     env = {key: os.environ[key] for key in allowed if key in os.environ}
-    env["GITHUB_TOKEN"] = token
+    env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
@@ -226,12 +206,12 @@ def fresh_healthy(started):
         return False
 
 
-def wait_for_report(token, task_id, timeout, expected_prefix):
+def wait_for_report(task_id, timeout, expected_prefix):
     deadline = time.monotonic() + timeout
     query = urllib.parse.urlencode({"per_page": 100, "sort": "created", "direction": "desc"})
     allowed_authors = {"hambasahayasejagat-netizen"}
     while time.monotonic() < deadline:
-        _, comments = api(token, "GET", f"/repos/{REPO}/issues/{ISSUE}/comments?{query}")
+        _, comments = api("GET", f"/repos/{REPO}/issues/{ISSUE}/comments?{query}")
         if not isinstance(comments, list):
             raise RuntimeError("GITHUB_COMMENTS_INVALID")
         for comment in comments:
@@ -251,17 +231,19 @@ def wait_for_report(token, task_id, timeout, expected_prefix):
 
 
 def main():
-    started = time.time()
-    token = None
-    child = None
+    """Preflight only; starting the monitor from this short-lived process is forbidden."""
     initial_launcher_hash = None
+    cli_ready = False
     try:
         initial_launcher_hash = launcher_hash()
-        token = load_token()
-        commit = check_environment(token)
-        preflight_id = post_verified(token, "\n".join([
+        ensure_cli_auth()
+        cli_ready = True
+        commit = check_environment()
+        report_id = post_verified("\n".join([
             "BRIDGE_V3_ACTIVATION_PREFLIGHT",
             "RESULT=PASS",
+            "ACTIVATION=BLOCKED",
+            "REASON=V3_MANAGED_SUPERVISOR_REQUIRED",
             "COMMIT=" + commit,
             "DEVICE=" + platform.machine(),
             "PYTHON=" + sys.version.split()[0],
@@ -269,74 +251,19 @@ def main():
             "V2_LAUNCHER=UNCHANGED",
             "LOCAL_TASK_EXECUTION=DISABLED",
         ]))
-
-        if monitor_lock_is_free():
-            ensure_no_stale_state()
-            flags = (
-                os.O_WRONLY | os.O_CREAT | os.O_APPEND
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_NONBLOCK", 0)
-            )
-            log_fd = os.open(LOG, flags, 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(log_fd).st_mode):
-                    raise RuntimeError("V3_LOG_PATH_NOT_REGULAR")
-                os.fchmod(log_fd, 0o600)
-                env = monitor_environment(token)
-                child = subprocess.Popen(
-                    [sys.executable, "-B", str(CANDIDATE)],
-                    cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                    stdout=log_fd, stderr=subprocess.STDOUT,
-                    close_fds=True, start_new_session=True,
-                )
-            finally:
-                os.close(log_fd)
-        else:
-            child = None
-
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline and not fresh_healthy(started):
-            if child is not None and child.poll() is not None:
-                raise RuntimeError("V3_MONITOR_EXITED_" + str(child.returncode))
-            time.sleep(1)
-        if not fresh_healthy(started):
-            raise RuntimeError("V3_HEALTHY_HEARTBEAT_NOT_VERIFIED")
-
-        health_id = "v3_activation_health_" + str(int(time.time()))
-        health_comment = post_verified(token, 'GROK-CMD: {"id":"' + health_id + '","action":"health_check"}')
-        health_report = wait_for_report(token, health_id, 120, "GROK-DELIVERY-ID:")
-        if (
-            "HEALTH: HEALTHY" not in health_report.splitlines()
-            or f"SOURCE_COMMENT_ID: {health_comment}" not in health_report.splitlines()
-        ):
-            raise RuntimeError("V3_HEALTH_COMMAND_NOT_HEALTHY")
-
-        final_body = "\n".join([
-            "BRIDGE_V3_ACTIVATION_RESULT",
-            "RESULT=PASS",
-            "COMMIT=" + commit,
-            "PREFLIGHT_COMMENT_ID=" + str(preflight_id),
-            "HEALTH_COMMAND_COMMENT_ID=" + str(health_comment),
-            "HEALTH_REPORT=PASS",
-            "V3_MONITOR=HEALTHY",
-            "V2_LAUNCHER=UNCHANGED",
-            "LOCAL_TASK_EXECUTION=DISABLED",
-        ])
-        final_id = post_verified(token, final_body)
-        if launcher_hash() != initial_launcher_hash:
-            raise RuntimeError("V2_LAUNCHER_HASH_CHANGED")
-        print("BRIDGE_V3_ACTIVATION=PASS")
-        print("V3_MONITOR=HEALTHY")
-        print("READ_ONLY_HEALTH_CHECK=PASS")
-        print("V2_LAUNCHER=UNCHANGED")
-        print("ISSUE_112_FINAL_REPORT_ID=" + str(final_id))
-        return 0
+        print("BRIDGE_V3_ACTIVATION=BLOCKED")
+        print("REASON=V3_MANAGED_SUPERVISOR_REQUIRED")
+        print("MANAGED_ENTRY=scripts/start_bridge_v3_managed.sh")
+        print("ISSUE_112_PREFLIGHT_REPORT_ID=" + str(report_id))
+        return 2
     except Exception as exc:
         error = type(exc).__name__ + ":" + str(exc)
-        try:
-            if token:
-                report_id = post_verified(token, "\n".join([
-                    "BRIDGE_V3_ACTIVATION_RESULT",
+        if not cli_ready:
+            print("ISSUE_112_REPORT=FAILED")
+        else:
+            try:
+                report_id = post_verified("\n".join([
+                    "BRIDGE_V3_ACTIVATION_PREFLIGHT",
                     "RESULT=BLOCKED_OR_FAILED",
                     "ERROR=" + error[:200],
                     "V2_LAUNCHER=UNCHANGED" if (
@@ -346,14 +273,11 @@ def main():
                     "LOCAL_TASK_EXECUTION=DISABLED",
                 ]))
                 print("ISSUE_112_FAILURE_REPORT_ID=" + str(report_id))
-        except Exception:
-            print("ISSUE_112_REPORT=FAILED")
+            except Exception:
+                print("ISSUE_112_REPORT=FAILED")
         print("BRIDGE_V3_ACTIVATION=BLOCKED_OR_FAILED")
         print("REASON=" + error[:240])
         return 1
-    finally:
-        token = None
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
