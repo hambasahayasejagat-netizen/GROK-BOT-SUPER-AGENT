@@ -88,6 +88,41 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     supervisor._consume_stop_request()
 
+    def test_supervisor_reaps_child_if_heartbeat_validation_raises(self):
+        class FakeChild:
+            returncode = None
+            terminated = False
+
+            def poll(self):
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = -15
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+            def kill(self):
+                self.returncode = -9
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            candidate = root / "candidate.py"
+            candidate.write_text("# test\\n", encoding="utf-8")
+            log = root / "monitor.log"
+            child = FakeChild()
+            with patch.object(supervisor, "CANDIDATE", candidate), \\
+                 patch.object(supervisor, "LOG", log), \\
+                 patch.object(supervisor, "_heartbeat_epoch", side_effect=RuntimeError("bad health")):
+                with self.assertRaises(RuntimeError):
+                    supervisor._run_once(
+                        popen_factory=lambda *args, **kwargs: child,
+                        clock=lambda: 100.0,
+                        sleep=lambda _: None,
+                    )
+            self.assertTrue(child.terminated)
+
     def test_stop_helper_never_stops_termux_globally(self):
         source = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
         self.assertIn("V3_SUPERVISOR_ONLY", source)
