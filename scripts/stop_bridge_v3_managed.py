@@ -115,10 +115,16 @@ def main():
         print("ISSUE_112_REPORT_ID=" + str(report_id))
     except Exception:
         print("ISSUE_112_REPORT=FAILED")
+        report_failed = True
+    else:
+        report_failed = False
     print("TASK=bridge_v3_managed_stop")
     print("RESULT=" + result)
     print("TARGET=BRIDGE_V3_SUPERVISOR_ONLY")
     print("V2_LAUNCHER=UNTOUCHED")
+    if report_failed:
+        print("REASON=ISSUE_112_REPORT_FAILED")
+        return 1
     return 0 if result in {"REQUESTED", "ALREADY_REQUESTED", "NOT_RUNNING"} else 1
 
 
