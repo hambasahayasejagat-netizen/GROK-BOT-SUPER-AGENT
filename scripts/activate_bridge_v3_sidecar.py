@@ -78,7 +78,7 @@ def load_token():
         )
         if result.returncode == 0:
             value = token_from_output(result.stdout)
-            if not value and re.search(r"\\b(?:ghs|ghu)_", result.stdout):
+            if not value and re.search(r"\b(?:ghs|ghu)_", result.stdout):
                 raise RuntimeError(
                     "GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED; "
                     "USE_GH_AUTH_LOGIN_NO_EXPIRING"
