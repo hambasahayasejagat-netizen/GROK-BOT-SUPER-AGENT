@@ -7,20 +7,22 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bridge_v3_supervisor.py"
 
-# The default branch may contain this test before the V3 supervisor source lands.
-# Skip the module there; once the source is present, imports and tests must run.
-if not SOURCE.is_file():
-    raise unittest.SkipTest("Bridge V3 supervisor is not present on this branch")
-
-import sys
-sys.path.insert(0, str(ROOT / "scripts"))
-import bridge_v3_supervisor as supervisor
-import start_bridge_v3_managed as managed_start
+# Keep the test module importable on main before the V3 source lands.
+# The whole class is skipped there; once the source exists, imports/tests run.
+if SOURCE.is_file():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bridge_v3_supervisor as supervisor
+    import start_bridge_v3_managed as managed_start
+else:
+    supervisor = None
+    managed_start = None
 
 
 LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
+@unittest.skipUnless(SOURCE.is_file(), "Bridge V3 supervisor is not present on this branch")
 class BridgeV3SupervisorTests(unittest.TestCase):
     def test_child_environment_strips_all_token_overrides(self):
         env = supervisor.monitor_environment({
