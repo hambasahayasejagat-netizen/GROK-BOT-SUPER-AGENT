@@ -11,6 +11,7 @@ def secure_status():
         "hosts": {
             "github.com": [{
                 "active": True,
+                "state": "success",
                 "tokenSource": "keyring",
                 "login": "owner-account",
                 "refreshable": True,
@@ -92,6 +93,7 @@ class FreshGitHubTokenTests(unittest.TestCase):
                     "hosts": {
                         "github.com": [{
                             "active": True,
+                            "state": "success",
                             "tokenSource": "/data/data/com.termux/files/home/.config/gh/hosts.yml",
                             "login": "owner-account",
                         }]
@@ -105,6 +107,27 @@ class FreshGitHubTokenTests(unittest.TestCase):
             )
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][1:3], ["auth", "status"])
+
+    def test_rejects_keyring_source_when_auth_status_is_not_successful(self):
+        def run(args, **kwargs):
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({
+                    "hosts": {
+                        "github.com": [{
+                            "active": True,
+                            "state": "error",
+                            "tokenSource": "keyring",
+                            "login": "owner-account",
+                        }]
+                    }
+                }),
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_SECURE_KEYRING_REQUIRED"):
+            bridge_v3_github_auth.fresh_github_token(
+                run=run, which=lambda name: "gh", environ={"HOME": "/tmp"}
+            )
 
     def test_fails_closed_when_cli_is_missing_or_secure_status_fails(self):
         with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_NOT_AVAILABLE"):
