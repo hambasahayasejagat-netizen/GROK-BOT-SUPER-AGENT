@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
 LOCK = ROOT / ".bridge-v3-supervisor.lock"
+STOP_REQUEST = ROOT / ".bridge-v3-supervisor.stop"
 LOG = ROOT / "bridge_v3.log"
 HEALTH = ROOT / "bridge_v3_health.json"
 POLL_SECONDS = 2
@@ -93,7 +94,31 @@ def _stop_child(child):
         child.wait()
 
 
+
+def _consume_stop_request():
+    """Consume a bounded, regular V3-only stop marker without following symlinks."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(STOP_REQUEST, flags)
+    except FileNotFoundError:
+        return False
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
+            raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
+        value = os.read(fd, 17)
+    finally:
+        os.close(fd)
+    if value != b"STOP\\n":
+        raise RuntimeError("V3_STOP_REQUEST_INVALID")
+    STOP_REQUEST.unlink()
+    return True
+
+
 def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep):
+    if _consume_stop_request():
+        _STOP.set()
+        return None, "STOP_REQUESTED"
     if not CANDIDATE.is_file() or CANDIDATE.is_symlink():
         raise RuntimeError("V3_CANDIDATE_MISSING_OR_UNSAFE")
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
@@ -120,6 +145,9 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep)
     heartbeat_seen = False
     try:
         while not _STOP.is_set():
+            if _consume_stop_request():
+                _STOP.set()
+                break
             code = child.poll()
             if code is not None:
                 return code, "CHILD_EXITED"
@@ -159,7 +187,8 @@ def supervise(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep)
             delay = min(30, 2 ** restarts)
             print(f"MONITOR_RESTART={restarts}", flush=True)
             for _ in range(delay):
-                if _STOP.is_set():
+                if _STOP.is_set() or _consume_stop_request():
+                    _STOP.set()
                     break
                 sleep(1)
         print("SUPERVISOR=STOPPED")
