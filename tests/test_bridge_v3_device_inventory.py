@@ -457,8 +457,9 @@ class DeviceInventoryTests(unittest.TestCase):
                 code, text, _, _ = self.run_inventory(outcome=responder)
                 self.assertEqual(code, 1)
                 self.assertIn("REASON=RuntimeError:GITHUB_REPORT_NOT_VERIFIED", text)
+                self.assertIn("INVENTORY=PASS", text)
+                self.assertIn("REPORT_DELIVERY=FAILED", text)
                 self.assertIn("ISSUE_112_REPORT_VERIFIED=NO", text)
-                self.assertNotIn("RESULT=PASS", text)
                 self.assertNotIn(TOKEN, text)
 
     def test_script_is_static_read_only_and_never_prints_tokens(self):
