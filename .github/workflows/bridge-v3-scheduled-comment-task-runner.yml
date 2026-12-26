@@ -115,7 +115,7 @@ jobs:
               target_sha = payload.get("target_sha")
               if payload.get("action") != "isolated_task" or payload.get("ref") != "main":
                   continue
-              if task not in {"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"}:
+              if not isinstance(task, str) or task not in {"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"}:
                   continue
               if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id):
                   continue
