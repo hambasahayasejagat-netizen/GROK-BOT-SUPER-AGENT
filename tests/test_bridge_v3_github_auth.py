@@ -12,6 +12,7 @@ def secure_status():
             "github.com": [{
                 "active": True,
                 "tokenSource": "keyring",
+                "login": "owner-account",
                 "refreshable": True,
             }]
         }
@@ -45,7 +46,7 @@ class FreshGitHubTokenTests(unittest.TestCase):
         )
         self.assertEqual(
             calls[1][0],
-            ["/usr/bin/gh", "auth", "token", "--hostname", "github.com"],
+            ["/usr/bin/gh", "auth", "token", "--hostname", "github.com", "--user", "owner-account"],
         )
         self.assertTrue(all("timeout" not in kwargs for _, kwargs in calls))
 
@@ -92,6 +93,7 @@ class FreshGitHubTokenTests(unittest.TestCase):
                         "github.com": [{
                             "active": True,
                             "tokenSource": "/data/data/com.termux/files/home/.config/gh/hosts.yml",
+                            "login": "owner-account",
                         }]
                     }
                 }),
