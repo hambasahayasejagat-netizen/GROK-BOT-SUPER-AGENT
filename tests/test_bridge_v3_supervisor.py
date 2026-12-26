@@ -1,0 +1,75 @@
+import ast
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import bridge_v3_supervisor as supervisor
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "bridge_v3_supervisor.py"
+
+
+class BridgeV3SupervisorTests(unittest.TestCase):
+    def test_child_environment_strips_all_token_overrides(self):
+        env = supervisor.monitor_environment({
+            "PATH": "/bin",
+            "HOME": "/home/test",
+            "GH_CONFIG_DIR": "/private/gh",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/dbus",
+            "GH_TOKEN": "must-not-copy",
+            "GITHUB_TOKEN": "must-not-copy",
+            "GH_ENTERPRISE_TOKEN": "must-not-copy",
+            "GH_HOST": "must-not-copy",
+        })
+        self.assertEqual(env["BRIDGE_GITHUB_AUTH_MODE"], "gh_cli_refresh")
+        self.assertEqual(env["PATH"], "/bin")
+        self.assertEqual(env["GH_CONFIG_DIR"], "/private/gh")
+        self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/dbus")
+        for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+            self.assertNotIn(key, env)
+
+    def test_supervisor_is_foreground_owner_not_a_detached_daemon(self):
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "popen_factory"
+        ]
+        self.assertEqual(len(calls), 1)
+        keywords = {item.arg for item in calls[0].keywords}
+        self.assertIn("close_fds", keywords)
+        self.assertNotIn("start_new_session", keywords)
+        self.assertNotIn("preexec_fn", keywords)
+
+    def test_restart_budget_is_bounded(self):
+        self.assertEqual(supervisor.MAX_RESTARTS, 3)
+        self.assertLessEqual(supervisor.HEARTBEAT_STALE_SECONDS, 180)
+
+    def test_supervisor_stops_after_restart_budget(self):
+        supervisor._STOP.clear()
+        with patch.object(supervisor, "_acquire_lock", return_value=object()), \
+             patch.object(supervisor.os, "close"), \
+             patch.object(
+                 supervisor, "_run_once",
+                 side_effect=[(1, "CHILD_EXITED")] * (supervisor.MAX_RESTARTS + 1),
+             ), \
+             patch.object(supervisor.time, "sleep"):
+            result = supervisor.supervise()
+        self.assertEqual(result, 1)
+        supervisor._STOP.clear()
+
+    def test_stop_request_prevents_monitor_restart(self):
+        supervisor._STOP.set()
+        with patch.object(supervisor, "_acquire_lock", return_value=object()), \
+             patch.object(supervisor.os, "close"), \
+             patch.object(supervisor, "_run_once") as run_once:
+            result = supervisor.supervise()
+        self.assertEqual(result, 0)
+        run_once.assert_not_called()
+        supervisor._STOP.clear()
+
+
+if __name__ == "__main__":
+    unittest.main()
