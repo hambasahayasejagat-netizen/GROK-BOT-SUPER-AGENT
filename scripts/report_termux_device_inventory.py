@@ -256,8 +256,6 @@ def build_report():
         "BRIDGE_V3_TERMUX_DEVICE_INVENTORY",
         "PHASE=1",
         "MODE=READ_ONLY",
-        "AUTH_STORE_READ_ONLY=YES",
-        "TOKEN_PRINTED=NO",
         "DEVICE=" + platform.machine(),
     ]
     fields.extend(host_identity_fields())
