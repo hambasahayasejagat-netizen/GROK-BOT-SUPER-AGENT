@@ -65,6 +65,16 @@ def _request_stop():
     return "REQUESTED"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def _open(request, timeout):
+    opener = urllib.request.build_opener(_NoRedirect)
+    return opener.open(request, timeout=timeout)
+
+
 def _report(result):
     body = "\n".join([
         "BRIDGE_V3_MANAGED_TASK_STOP",
@@ -85,7 +95,7 @@ def _report(result):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with _open(request, 20) as response:
             payload = json.loads(response.read(65537).decode("utf-8"))
     except (urllib.error.URLError, urllib.error.HTTPError, ValueError):
         raise RuntimeError("ISSUE_112_REPORT_FAILED") from None

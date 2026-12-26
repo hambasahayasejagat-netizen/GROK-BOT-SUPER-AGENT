@@ -2,6 +2,7 @@
 """Read-only Termux checkout audit; posts metadata-only result to Issue #112."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -21,8 +22,12 @@ import bridge_v3_github_auth
 
 
 def git(root, *args):
-    p = subprocess.run(["git", *args], cwd=root, text=True, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, timeout=20, check=False)
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    p = subprocess.run(["git", *args], cwd=root, env=env, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=20, check=False)
     if p.returncode:
         raise RuntimeError("GIT_" + str(p.returncode) + "_" + args[0].upper())
     return p.stdout.strip()

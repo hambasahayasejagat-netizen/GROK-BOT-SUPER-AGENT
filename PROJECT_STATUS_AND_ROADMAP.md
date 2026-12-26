@@ -263,3 +263,13 @@ Whenever this document is revisited:
 - Added `docs/BRIDGE_V3_XIAOMI_ANDROID13_DEVICE_CHECKLIST.md`: staged, read-only-first Xiaomi Android 13 / Termux checklist with automatic Issue #112 reporting through the existing verified helper scripts and a manual-owner blocker table. No device command was executed.
 - Ready-to-use PR #131 description (for owner or a session with GitHub PR write access) is kept in `docs/BRIDGE_V3_PR_131_DESCRIPTION.md` because this workspace has no GitHub API credential to edit PR metadata.
 - No PR was merged or closed, no PR description was updated, no Bridge V3 activation occurred, and no device test was executed in this finalization step.
+
+### Bridge V3 device readiness audit — 2026-12-26
+
+- Audited `docs/BRIDGE_V3_XIAOMI_ANDROID13_DEVICE_CHECKLIST.md` and the scripts it uses without running any phone command, merge, activation, V2/launcher change, or authentication-store change.
+- Found that V3 runtime state files created in the repo root (`bridge_v3_health.json`, `bridge_v3.log`, `bridge_v3_last_comment.txt`, ledger/spool and lock/tmp files, `.bridge-v3-monitor.lock`, `.bridge-v3-supervisor.lock`, `.bridge-v3-supervisor.stop`, `.bridge-health-*`) were not gitignored. That would make the Stage 6 preflight and safe updater fail `TRACKED_WORKTREE_NOT_CLEAN` after a managed run. Added ignore entries in `.gitignore`.
+- Hardened read-only diagnostic: `scripts/report_termux_checkout_diagnostics.py` runs git with `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`.
+- Hardened reporting: `scripts/start_bridge_v3_managed.py`, `scripts/stop_bridge_v3_managed.py`, and `scripts/verify_bridge_v3_termux_and_report.py` use a no-redirect HTTP opener so `Authorization` is not forwarded on redirects; comment ID/body/author verification remains.
+- Updated the device checklist: manual `gh auth status` uses `--no-refresh` to avoid rotating the stored token and forbids `--show-token`; check both accepted `termux.properties` paths and `am`; clarify that the verify reporter runs only `tests/test_bridge_v3_hardening.py`; add clear stop conditions for report-delivery failures, `TIMEOUT`, `REQUEST_FAILED`, and exit 1/3; add read-only lock and health snapshot checks after stop; note that background RUN_COMMAND stdout may not be visible in the shell.
+- Tests run for this audit: targeted Bridge V3 script/checklist-relevant tests and syntax checks only. CI result for the audit commit is checked on PR #131 after push.
+- No PR was merged or closed, no PR description was updated, no Bridge V3 activation occurred, and no device test was executed in this audit step.

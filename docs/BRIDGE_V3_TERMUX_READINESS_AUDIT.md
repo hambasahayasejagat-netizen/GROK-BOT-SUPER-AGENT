@@ -103,6 +103,18 @@ Legenda:
 
 Langkah owner yang aman, bertahap, dan memakai laporan otomatis ke Issue #112 ada di `docs/BRIDGE_V3_XIAOMI_ANDROID13_DEVICE_CHECKLIST.md`. Checklist itu juga memuat daftar blocker manual owner, termasuk pemasangan paket dan unlock GNOME Keyring. Tidak ada perintah checklist yang dijalankan saat audit ini.
 
+## Audit kesiapan perangkat lanjutan — 2026-12-26
+
+Audit ulang checklist dan skrip yang dipakai checklist menemukan dan memperbaiki hal berikut tanpa menjalankan perintah pada HP:
+
+1. **File state runtime V3 tidak di-ignore.** `bridge_v3_health.json`, `bridge_v3.log`, `bridge_v3_last_comment.txt`, `bridge_v3_task_ledger.json` (+ lock/tmp), `bridge_v3_quarantine_spool.json` (+ lock/tmp), `.bridge-v3-monitor.lock`, `.bridge-v3-supervisor.lock`, `.bridge-v3-supervisor.stop`, dan `.bridge-health-*` dibuat di root repo saat V3 berjalan. Sebelumnya file itu terlihat sebagai untracked oleh `git status --porcelain=v1 --untracked-files=all`, sehingga preflight Tahap 6 (`activate_bridge_v3_sidecar.py`) dan updater aman akan gagal `TRACKED_WORKTREE_NOT_CLEAN`. Entri `.gitignore` ditambahkan; tidak ada file state yang di-commit.
+2. **Klaim read-only diagnostik diperkuat.** `scripts/report_termux_checkout_diagnostics.py` sekarang menjalankan git dengan `GIT_OPTIONAL_LOCKS=0` dan `GIT_TERMINAL_PROMPT=0`, sehingga `git status`/`git diff --stat` tidak mengambil optional index lock dan tidak menulis worktree.
+3. **Poster laporan tidak mengikuti redirect.** `scripts/start_bridge_v3_managed.py`, `scripts/stop_bridge_v3_managed.py`, dan `scripts/verify_bridge_v3_termux_and_report.py` sekarang memakai opener tanpa redirect seperti activator/diagnostik. Ini mencegah header `Authorization` diteruskan ke host redirect. Verifikasi ID/body/author komentar tetap ada.
+4. **Pemeriksaan manual `gh` tidak me-refresh token.** Checklist Tahap 2 memakai `gh auth status --json hosts --hostname github.com --active --no-refresh`; tanpa `--no-refresh`, `gh auth status` dapat merotasi token yang hampir kedaluwarsa dan menulis ke authentication store. Checklist juga melarang `--show-token`.
+5. **Checklist diperjelas:** memeriksa kedua lokasi `termux.properties` yang diterima launcher dan ketersediaan `am`; menegaskan `verify_bridge_v3_termux_and_report.py` hanya menjalankan `tests/test_bridge_v3_hardening.py`; menambahkan kondisi berhenti `REPORT_DELIVERY=FAILED`, `ISSUE_112_REPORT=FAILED`, `RESULT=TIMEOUT`, `RESULT=REQUEST_FAILED`, exit 1/3; menambahkan verifikasi read-only lock supervisor dan snapshot `STOPPED` di Tahap 5; mencatat bahwa stdout task `RUN_COMMAND_BACKGROUND=true` mungkin tidak terlihat di shell.
+
+Status uji perangkat tidak berubah: semua item keyring/D-Bus, `gh` keyring, wake lock, `RUN_COMMAND`, dan MIUI tetap **PERLU UJI PERANGKAT**.
+
 ## Ringkasan status
 
 - **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`. Head PR #131 `33a5ed2` lulus CI Python check 3.12/3.13/3.14 (`51916072133`) dan candidate checks 3.12/3.13 (`51916072103`).

@@ -105,6 +105,16 @@ def run_tests(root):
         return 127, time.monotonic() - started, "TEST_ERROR_" + type(exc).__name__
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def _open(request, timeout):
+    opener = urllib.request.build_opener(_NoRedirect)
+    return opener.open(request, timeout=timeout)
+
+
 def send_comment(token, body):
     token = validate_token(token)
     if not token:
@@ -129,7 +139,7 @@ def send_comment(token, body):
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=25) as response:
+        with _open(request, 25) as response:
             data = json.loads(response.read(65536).decode("utf-8"))
             if response.status not in (200, 201):
                 raise RuntimeError("GITHUB_RESPONSE_INVALID")
