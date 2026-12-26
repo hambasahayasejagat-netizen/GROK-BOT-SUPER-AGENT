@@ -86,11 +86,17 @@ def _heartbeat_epoch():
 def _stop_child(child):
     if child.poll() is not None:
         return
-    child.terminate()
+    try:
+        child.terminate()
+    except ProcessLookupError:
+        pass
     try:
         child.wait(timeout=STOP_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
-        child.kill()
+        try:
+            child.kill()
+        except ProcessLookupError:
+            pass
         child.wait()
 
 
@@ -165,7 +171,9 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep)
                 return child.returncode, "HEARTBEAT_START_TIMEOUT"
             sleep(POLL_SECONDS)
     finally:
-        if _STOP.is_set():
+        # Never leave a monitor orphaned if heartbeat validation or stop-marker
+        # handling raises unexpectedly.
+        if child.poll() is None:
             _stop_child(child)
     return child.returncode, "STOP_REQUESTED"
 
