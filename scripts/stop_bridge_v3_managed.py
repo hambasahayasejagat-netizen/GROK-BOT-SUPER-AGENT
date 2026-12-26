@@ -13,14 +13,15 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
+import bridge_v3_supervisor
+
 LOCK = bridge_v3_supervisor.LOCK
 STOP_REQUEST = bridge_v3_supervisor.STOP_REQUEST
 REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 112
 API = "https://api.github.com"
-sys.path.insert(0, str(ROOT))
-import bridge_v3_github_auth
-import bridge_v3_supervisor
 
 
 def _supervisor_is_running():
