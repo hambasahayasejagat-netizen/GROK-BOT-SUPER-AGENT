@@ -8,7 +8,7 @@ import bridge_v3_github_auth
 class FreshGitHubTokenTests(unittest.TestCase):
     def test_requests_a_new_token_from_cli_for_each_invocation(self):
         calls = []
-        tokens = ["ghu_" + "a" * 24, "ghu_" + "b" * 24]
+        tokens = ["ghu_a", "ghu_b"]
 
         def run(args, **kwargs):
             calls.append((args, kwargs))
@@ -23,6 +23,7 @@ class FreshGitHubTokenTests(unittest.TestCase):
         self.assertEqual((first, second), tuple(tokens))
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0][0], ["/usr/bin/gh", "auth", "token", "--hostname", "github.com"])
+        self.assertNotIn("timeout", calls[0][1])
         self.assertNotIn("timeout", calls[0][1])
 
     def test_removes_token_environment_overrides_but_keeps_cli_config_context(self):
