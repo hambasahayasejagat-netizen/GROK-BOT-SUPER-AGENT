@@ -49,9 +49,9 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('prefix = {"schedule": "scheduled", "workflow_dispatch": "manual", "push": "push"}[event_name]', self.workflow)
         self.assertIn('task_id = prefix + "-" + os.environ["GITHUB_RUN_ID"]', self.workflow)
         self.assertIn('target_sha = os.environ["GITHUB_SHA"]', self.workflow)
-        self.assertIn('output.write("task=python_tests\n")', self.workflow)
+        self.assertIn('output.write("task=python_tests\\n")', self.workflow)
         self.assertIn('"schedule": "SCHEDULED"', self.workflow)
-        self.assertIn('output.write("source_comment_id=" + source_marker + "\n")', self.workflow)
+        self.assertIn('output.write("source_comment_id=" + source_marker + "\\n")', self.workflow)
         self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
         self.assertIn('TASK_JOB_RESULT', self.workflow)
 
@@ -60,7 +60,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('event_name in {"schedule", "workflow_dispatch", "push"}', self.workflow)
         self.assertIn('"push": "push"', self.workflow)
         self.assertIn('"push": "PUSH"', self.workflow)
-        self.assertIn('output.write("task=python_tests\n")', self.workflow)
+        self.assertIn('output.write("task=python_tests\\n")', self.workflow)
         self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
 
     def test_fallback_is_limited_to_schedule_manual_push_and_ordinary_comments_are_ignored(self):
