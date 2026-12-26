@@ -199,7 +199,24 @@ jobs:
               python -m compileall -q . 2>&1 | tail -c 12000 > task.log
               ;;
             python_tests)
-              python -m unittest discover -s tests -v 2>&1 | tail -c 12000 > task.log
+              shopt -s nullglob
+              test_files=(tests/test_*.py)
+              if (( ${#test_files[@]} == 0 )); then
+                echo "No test modules found." > task.log
+                exit 1
+              fi
+              for test_file in "${test_files[@]}"; do
+                module_log="$(mktemp)"
+                python -m unittest discover -s tests -p "$(basename "${test_file}")" -v > "$module_log" 2>&1
+                code=$?
+                tail -c 12000 "$module_log" >> task.log
+                rm -f "$module_log"
+                tail -c 12000 task.log > task.log.tmp
+                mv task.log.tmp task.log
+                if (( code != 0 )); then
+                  exit "$code"
+                fi
+              done
               ;;
             gradle_test)
               chmod +x ./gradlew
