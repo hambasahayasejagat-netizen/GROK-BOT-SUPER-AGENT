@@ -77,31 +77,20 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
                 self.assertNotIn("unittest", source)
                 self.assertNotIn("gradlew", source)
 
-    def test_activator_and_monitor_share_cli_managed_credential_source(self):
-        self.assertIn("ghu_[A-Za-z0-9_]{20,}", self.source)
+    def test_activator_and_monitor_use_fresh_cli_credentials(self):
         self.assertIn("import bridge_v3_github_auth", self.source)
-        helper = next(
+        self.assertIn("def ensure_cli_auth()", self.source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", self.source)
+        self.assertNotIn("def load_token()", self.source)
+        self.assertNotIn("TOKEN_RE", self.source)
+        api = next(
             node for node in self.tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == "load_token"
+            if isinstance(node, ast.FunctionDef) and node.name == "api"
         )
-        helper_source = ast.get_source_segment(self.source, helper)
-        self.assertIn("bridge_v3_github_auth.fresh_github_token()", helper_source)
-        self.assertNotIn("os.environ.get(\"GITHUB_TOKEN\"", helper_source)
-        self.assertNotIn("dotenv_values", helper_source)
-
-    def test_cli_expiring_access_tokens_are_supported_without_accepting_refresh_tokens(self):
-        self.assertIn("ghu_[A-Za-z0-9_]{20,}", self.source)
-        self.assertIn("gh[po]_[A-Za-z0-9_]{20,}", self.source)
-        self.assertNotIn("GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED", self.source)
-        token_pattern = re.compile(
-            r"^(?:gh[po]_[A-Za-z0-9_]{20,}|ghu_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$"
-        )
-        for prefix in ("ghp_", "gho_", "ghu_", "github_pat_"):
-            with self.subTest(prefix=prefix):
-                self.assertTrue(token_pattern.fullmatch(prefix + "a" * 24))
-        for prefix in ("ghs_", "ghr_"):
-            with self.subTest(prefix=prefix):
-                self.assertFalse(token_pattern.fullmatch(prefix + "a" * 24))
+        api_source = ast.get_source_segment(self.source, api)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", api_source)
+        self.assertNotIn("api(token,", self.source)
+        self.assertNotIn("post_verified(token,", self.source)
 
     def test_monitor_receives_cli_auth_mode_and_never_receives_a_bearer_token(self):
         helper = next(
