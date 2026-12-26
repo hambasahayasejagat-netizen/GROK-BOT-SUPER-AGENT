@@ -325,7 +325,5 @@ def main():
         print("BRIDGE_V3_ACTIVATION=BLOCKED_OR_FAILED")
         print("REASON=" + error[:240])
         return 1
-    finally:
-
 if __name__ == "__main__":
     raise SystemExit(main())
