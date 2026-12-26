@@ -93,6 +93,20 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     supervisor._consume_stop_request()
 
+
+    def test_supervisor_clears_only_valid_stale_stop_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "stop"
+            with patch.object(supervisor, "STOP_REQUEST", marker):
+                self.assertFalse(supervisor._clear_stale_stop_request())
+                marker.write_bytes(b"STOP\\n")
+                self.assertTrue(supervisor._clear_stale_stop_request())
+                self.assertFalse(marker.exists())
+                marker.write_bytes(b"INVALID\\n")
+                with self.assertRaisesRegex(RuntimeError, "V3_STOP_REQUEST_INVALID"):
+                    supervisor._clear_stale_stop_request()
+                self.assertTrue(marker.exists())
+
     def test_supervisor_rejects_nonfinite_and_future_heartbeats(self):
         with tempfile.TemporaryDirectory() as directory:
             health = Path(directory) / "health.json"
