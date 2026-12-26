@@ -309,20 +309,20 @@ def post_verified(body):
 
 def main():
     body, result = build_report()
+    # Inventory is useful independently of delivery. Emit it before auth/network
+    # work so a reporting failure never hides the read-only device findings.
+    print(body)
+    print("INVENTORY=" + result)
     try:
         report_id = post_verified(body)
     except Exception as exc:
-        print("INVENTORY=FAILED")
-        print("RESULT=REPORT_FAILED")
         print("ISSUE_112_REPORT=FAILED")
         print("REPORT_DELIVERY=FAILED")
         print("REASON=" + redact(type(exc).__name__ + ":" + str(exc)))
         print("ISSUE_112_REPORT_VERIFIED=NO")
         return 1
-    print(body)
     print("ISSUE_112_REPORT_ID=" + str(report_id))
     print("ISSUE_112_REPORT_VERIFIED=YES")
-    print("INVENTORY=" + result)
     return 0 if result == "PASS" else 1
 
 
