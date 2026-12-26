@@ -2,7 +2,7 @@ name: Bridge V3 candidate checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/bridge-v3-reject-expiring-github-tokens-20261226]
     paths:
       - "bridge_agent_v3_candidate.py"
       - "bridge_v3_workspace.py"
