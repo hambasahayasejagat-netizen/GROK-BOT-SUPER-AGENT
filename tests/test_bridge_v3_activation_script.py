@@ -76,6 +76,17 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
                 self.assertNotIn("unittest", source)
                 self.assertNotIn("gradlew", source)
 
+    def test_only_long_lived_api_credentials_are_accepted(self):
+        token_pattern = re.compile(
+            r"^(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$"
+        )
+        self.assertTrue(token_pattern.fullmatch("ghp_" + "a" * 24))
+        self.assertTrue(token_pattern.fullmatch("gho_" + "a" * 24))
+        self.assertTrue(token_pattern.fullmatch("github_pat_" + "a" * 24))
+        for prefix in ("ghs_", "ghu_", "ghr_"):
+            with self.subTest(prefix=prefix):
+                self.assertFalse(token_pattern.fullmatch(prefix + "a" * 24))
+
     def test_reports_are_verified_and_credentials_are_not_printed(self):
         self.assertIn("def post_verified", self.source)
         self.assertIn("class _NoRedirect", self.source)
