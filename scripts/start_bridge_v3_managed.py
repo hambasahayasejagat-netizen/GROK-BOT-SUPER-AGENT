@@ -22,7 +22,7 @@ import bridge_v3_github_auth
 
 
 def _post_report(result, detail):
-    body = "\\n".join([
+    body = "\n".join([
         "BRIDGE_V3_MANAGED_TASK_REQUEST",
         "RESULT=" + result,
         "DETAIL=" + detail[:160],
