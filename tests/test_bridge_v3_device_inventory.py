@@ -141,7 +141,7 @@ class DeviceInventoryTests(unittest.TestCase):
         code, text, seen, token_provider = self.run_inventory()
         self.assertEqual(code, 0)
         self.assertIn("MODE=READ_ONLY", text)
-        self.assertIn("TOKEN_ACCESSED_VIA_GH_CLI=YES", text)
+        self.assertIn("TOKEN_ACCESS_METHOD=GH_CLI_NO_REFRESH", text)
         self.assertIn("TOKEN_PRINTED=NO", text)
         self.assertIn("AUTH_STORE_CONTENT_EXPOSED=NO", text)
         self.assertIn("AUTH_STORE_MUTATED=NO", text)
