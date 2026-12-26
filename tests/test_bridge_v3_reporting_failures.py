@@ -283,6 +283,28 @@ class DiagnosticsUpdaterBootstrapReportingTests(ReportingScriptStaticsMixin, uni
         cls.updater = load_script("safe_update_bridge_v3_checkout")
         cls.bootstrap = load_script("bootstrap_bridge_v3_sidecar")
 
+    def test_diagnostic_remote_validator_accepts_only_canonical_repo_urls(self):
+        accepted = (
+            "https://github.com/" + self.diagnostic.REPO,
+            "https://github.com/" + self.diagnostic.REPO + ".git",
+            "ssh://git@github.com/" + self.diagnostic.REPO,
+            "ssh://git@github.com/" + self.diagnostic.REPO + ".git",
+            "git@github.com:" + self.diagnostic.REPO,
+            "git@github.com:" + self.diagnostic.REPO + ".git",
+        )
+        for remote in accepted:
+            with self.subTest(remote=remote):
+                self.assertTrue(self.diagnostic.is_expected_remote(remote))
+        rejected = (
+            "https://attacker.invalid/" + self.diagnostic.REPO + ".git.evil",
+            "https://github.com/" + self.diagnostic.REPO + ".attacker",
+            "git@github.com:attacker/" + self.diagnostic.REPO,
+            "https://github.com/" + self.diagnostic.REPO + ".git/extra",
+        )
+        for remote in rejected:
+            with self.subTest(remote=remote):
+                self.assertFalse(self.diagnostic.is_expected_remote(remote))
+
     def fake_diagnostic_git(self, root, *args):
         if args == ("remote", "get-url", "origin"):
             return "https://github.com/" + self.diagnostic.REPO + ".git"
