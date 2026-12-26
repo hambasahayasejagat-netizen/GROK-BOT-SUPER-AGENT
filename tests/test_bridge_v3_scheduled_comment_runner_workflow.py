@@ -38,6 +38,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             '{"action", "id", "ref", "target_sha", "task"}',
             '"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"',
             'payload.get("ref") != "main"',
+            'not isinstance(task, str) or task not in',
             're.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id)',
             're.fullmatch(r"[0-9a-f]{40}", target_sha)',
             'processed.add(match.group(1))',
