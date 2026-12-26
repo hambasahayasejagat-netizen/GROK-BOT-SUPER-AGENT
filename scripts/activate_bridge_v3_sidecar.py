@@ -126,12 +126,24 @@ def launcher_hash():
         os.close(fd)
 
 
+def is_expected_remote(value):
+    """Accept only canonical GitHub remotes for this exact repository."""
+    return isinstance(value, str) and value.strip() in {
+        "https://github.com/" + REPO,
+        "https://github.com/" + REPO + ".git",
+        "ssh://git@github.com/" + REPO,
+        "ssh://git@github.com/" + REPO + ".git",
+        "git@github.com:" + REPO,
+        "git@github.com:" + REPO + ".git",
+    }
+
+
 def check_environment():
     if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
         raise RuntimeError("ANDROID_ENVIRONMENT_NOT_DETECTED")
     if not str(os.environ.get("PREFIX", "")).startswith("/data/data/com.termux"):
         raise RuntimeError("TERMUX_PREFIX_NOT_DETECTED")
-    if git("remote", "get-url", "origin").find(REPO) < 0:
+    if not is_expected_remote(git("remote", "get-url", "origin")):
         raise RuntimeError("WRONG_GIT_REMOTE")
     if git("branch", "--show-current") != "main":
         raise RuntimeError("LOCAL_BRANCH_NOT_MAIN")
