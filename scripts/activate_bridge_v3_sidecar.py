@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Safely start Bridge V3 beside V2 and verify read-only health.
+"""Preflight Bridge V3 beside V2 without starting a monitor.
 
 Run from the clean, current main checkout on Termux:
     python scripts/activate_bridge_v3_sidecar.py
 
+Monitor startup is intentionally blocked here; use the separate V3-only
+TermuxService-managed entry point after runtime gates are approved.
 This never edits/stops V2 or its launcher and never runs repository tests locally.
 """
 import fcntl
