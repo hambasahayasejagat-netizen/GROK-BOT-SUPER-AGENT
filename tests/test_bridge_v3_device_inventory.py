@@ -218,6 +218,16 @@ class DeviceInventoryTests(unittest.TestCase):
         self.assertIn("RESULT=INCOMPLETE", text)
         self.assertNotIn("RESULT=PASS", text)
 
+    def test_missing_keyring_daemon_is_an_incomplete_inventory(self):
+        self.write_properties("allow-external-apps = true\\n")
+        code, text, _, _ = self.run_inventory(
+            which=lambda name: None if name == "gnome-keyring-daemon" else "/bin/" + name,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("GNOME_KEYRING_DAEMON=NOT_FOUND", text)
+        self.assertIn("INVENTORY=INCOMPLETE", text)
+        self.assertNotIn("INVENTORY=PASS", text)
+
     def test_unavailable_pkg_manager_is_reported(self):
         self.write_properties("allow-external-apps = true\n")
         runner = self.fake_run(pkg_code=127)
