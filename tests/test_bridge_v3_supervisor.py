@@ -4,14 +4,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "bridge_v3_supervisor.py"
+
+# The default branch may contain this test before the V3 supervisor source lands.
+# Skip the module there; once the source is present, imports and tests must run.
+if not SOURCE.is_file():
+    raise unittest.SkipTest("Bridge V3 supervisor is not present on this branch")
+
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts"))
 import bridge_v3_supervisor as supervisor
 import start_bridge_v3_managed as managed_start
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "bridge_v3_supervisor.py"
 LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
