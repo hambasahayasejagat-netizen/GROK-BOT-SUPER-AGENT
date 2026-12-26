@@ -84,7 +84,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / "stop"
             marker.write_bytes(b"STOP\n")
-            with patch.object(supervisor, "STOP_REQUEST", marker):
+            with patch.object(supervisor, "STOP_REQUEST", marker), patch.object(supervisor, "STOP_LOCK", Path(directory) / "stop.lock"):
                 self.assertTrue(supervisor._consume_stop_request())
                 self.assertFalse(marker.exists())
                 target = Path(directory) / "target"
@@ -97,7 +97,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
     def test_supervisor_clears_only_valid_stale_stop_marker(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / "stop"
-            with patch.object(supervisor, "STOP_REQUEST", marker):
+            with patch.object(supervisor, "STOP_REQUEST", marker), patch.object(supervisor, "STOP_LOCK", Path(directory) / "stop.lock"):
                 self.assertFalse(supervisor._clear_stale_stop_request())
                 marker.write_bytes(b"STOP\n")
                 self.assertTrue(supervisor._clear_stale_stop_request())
@@ -106,6 +106,19 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "V3_STOP_REQUEST_INVALID"):
                     supervisor._clear_stale_stop_request()
                 self.assertTrue(marker.exists())
+
+
+    def test_stop_request_rechecks_supervisor_under_shared_marker_guard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "stop"
+            lock = Path(directory) / "stop.lock"
+            with (
+                patch.object(managed_stop, "STOP_REQUEST", marker),
+                patch.object(supervisor, "STOP_LOCK", lock),
+                patch.object(managed_stop, "_supervisor_is_running", return_value=False),
+            ):
+                self.assertEqual(managed_stop._request_stop(), "NOT_RUNNING")
+                self.assertFalse(marker.exists())
 
     def test_supervisor_rejects_nonfinite_and_future_heartbeats(self):
         with tempfile.TemporaryDirectory() as directory:
