@@ -227,31 +227,160 @@ class DeviceInventoryTests(unittest.TestCase):
 
     def test_allow_external_apps_locations_and_values(self):
         fields = self.inventory.allow_external_apps_fields(self.home)
-        self.assertIn("TERMUX_PROPERTIES_SOURCE=ABSENT", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=ABSENT", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_CONFIG_DIR=ABSENT", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_SOURCE=NONE", fields)
         self.assertIn("ALLOW_EXTERNAL_APPS=NOT_FOUND", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=NOT_FOUND", fields)
 
         self.write_properties("# comment\nallow-external-apps = false\n")
         fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=FALSE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_SOURCE=TERMUX_DIR", fields)
         self.assertIn("ALLOW_EXTERNAL_APPS=FALSE", fields)
 
         self.write_properties("allow-external-apps = true\n")
         fields = self.inventory.allow_external_apps_fields(self.home)
         self.assertIn("ALLOW_EXTERNAL_APPS=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_SOURCE=TERMUX_DIR", fields)
 
         self.write_properties(
             "allow-external-apps = true\nallow-external-apps = true\n"
         )
         fields = self.inventory.allow_external_apps_fields(self.home)
-        self.assertIn("ALLOW_EXTERNAL_APPS=INVALID", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=DUPLICATE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS=DUPLICATE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=DUPLICATE", fields)
 
-        other = tempfile.TemporaryDirectory()
-        self.addCleanup(other.cleanup)
-        path = Path(other.name) / ".config" / "termux" / "termux.properties"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("allow-external-apps = true\n", encoding="utf-8")
-        fields = self.inventory.allow_external_apps_fields(Path(other.name))
-        self.assertIn("TERMUX_PROPERTIES_SOURCE=.config/termux/termux.properties", fields)
+    def test_second_location_true_alone_is_effective_true(self):
+        self.write_properties(
+            "allow-external-apps = true\n",
+            location=".config/termux/termux.properties",
+        )
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=ABSENT", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_CONFIG_DIR=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_SOURCE=CONFIG_DIR", fields)
         self.assertIn("ALLOW_EXTERNAL_APPS=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=TRUE", fields)
+
+    def test_both_locations_are_reported_when_both_exist(self):
+        self.write_properties("allow-external-apps = true\n")
+        self.write_properties(
+            "allow-external-apps = true\n",
+            location=".config/termux/termux.properties",
+        )
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_CONFIG_DIR=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=TRUE", fields)
+
+    def test_first_location_without_setting_does_not_hide_second_location(self):
+        self.write_properties("# allow-external-apps not set\n")
+        self.write_properties(
+            "allow-external-apps = true\n",
+            location=".config/termux/termux.properties",
+        )
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=NOT_FOUND", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_CONFIG_DIR=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=NOT_FOUND", fields)
+
+    def test_first_location_true_with_second_without_setting_is_effective_true(self):
+        self.write_properties("allow-external-apps = true\n")
+        self.write_properties(
+            "# allow-external-apps not set\n",
+            location=".config/termux/termux.properties",
+        )
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=TRUE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_CONFIG_DIR=NOT_FOUND", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=TRUE", fields)
+
+    def test_conflicting_locations_are_invalid_conflict(self):
+        for termux_value, config_value in (("true", "false"), ("false", "true")):
+            with self.subTest(termux=termux_value, config=config_value):
+                self.write_properties(
+                    f"allow-external-apps = {termux_value}\n"
+                )
+                self.write_properties(
+                    f"allow-external-apps = {config_value}\n",
+                    location=".config/termux/termux.properties",
+                )
+                fields = self.inventory.allow_external_apps_fields(self.home)
+                self.assertIn(
+                    "ALLOW_EXTERNAL_APPS_TERMUX_DIR=" + termux_value.upper(), fields
+                )
+                self.assertIn(
+                    "ALLOW_EXTERNAL_APPS_CONFIG_DIR=" + config_value.upper(), fields
+                )
+                self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=CONFLICT", fields)
+                self.assertIn("ALLOW_EXTERNAL_APPS=CONFLICT", fields)
+
+    def test_duplicate_value_is_not_silently_resolved(self):
+        self.write_properties(
+            "allow-external-apps = false\nallow-external-apps = true\n"
+        )
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=DUPLICATE", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=DUPLICATE", fields)
+
+    def test_symlink_location_is_invalid(self):
+        target = self.home / "target.properties"
+        target.write_text("allow-external-apps = true\n", encoding="utf-8")
+        properties = self.home / ".termux" / "termux.properties"
+        properties.parent.mkdir(parents=True, exist_ok=True)
+        properties.symlink_to(target)
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=INVALID", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=INVALID", fields)
+        self.assertNotIn("ALLOW_EXTERNAL_APPS=TRUE", fields)
+
+    def test_invalid_value_or_encoding_is_invalid(self):
+        self.write_properties("allow-external-apps = yes\n")
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=INVALID", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=INVALID", fields)
+
+        binary = self.home / ".termux" / "termux.properties"
+        binary.write_bytes(b"allow-external-apps = true\n\xff\xfe")
+        fields = self.inventory.allow_external_apps_fields(self.home)
+        self.assertIn("ALLOW_EXTERNAL_APPS_TERMUX_DIR=INVALID", fields)
+        self.assertIn("ALLOW_EXTERNAL_APPS_EFFECTIVE=INVALID", fields)
+
+    def test_conflict_duplicate_and_symlink_never_pass(self):
+        def setup_conflict():
+            self.write_properties("allow-external-apps = true\n")
+            self.write_properties(
+                "allow-external-apps = false\n",
+                location=".config/termux/termux.properties",
+            )
+
+        cases = (
+            ("conflict", setup_conflict,
+             "ALLOW_EXTERNAL_APPS=CONFLICT"),
+            ("duplicate", lambda: self.write_properties(
+                "allow-external-apps = true\nallow-external-apps = true\n"),
+             "ALLOW_EXTERNAL_APPS=DUPLICATE"),
+            ("invalid", lambda: self.write_properties(
+                "allow-external-apps = maybe\n"),
+             "ALLOW_EXTERNAL_APPS=INVALID"),
+        )
+        for name, setup, expected in cases:
+            with self.subTest(case=name):
+                for path in (
+                    self.home / ".termux" / "termux.properties",
+                    self.home / ".config" / "termux" / "termux.properties",
+                ):
+                    if path.exists():
+                        path.unlink()
+                setup()
+                code, text, _, _ = self.run_inventory()
+                self.assertEqual(code, 1)
+                self.assertIn(expected, text)
+                self.assertIn("RESULT=INCOMPLETE", text)
+                self.assertNotIn("RESULT=PASS", text)
+                self.assertNotIn("INVENTORY=PASS", text)
 
     def test_false_allow_external_apps_is_incomplete(self):
         self.write_properties("allow-external-apps = false\n")

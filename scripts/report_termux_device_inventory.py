@@ -155,27 +155,17 @@ def read_properties(path):
         return None
 
 
-def allow_external_apps_fields(home=None):
-    home = home_directory() if home is None else home
-    first = home / ".termux" / "termux.properties"
-    second = home / ".config" / "termux" / "termux.properties"
-    if first.exists() or first.is_symlink():
-        properties = first
-        source = ".termux/termux.properties"
-    elif second.exists() or second.is_symlink():
-        properties = second
-        source = ".config/termux/termux.properties"
-    else:
-        return [
-            "TERMUX_PROPERTIES_SOURCE=ABSENT",
-            "ALLOW_EXTERNAL_APPS=NOT_FOUND",
-        ]
-    text = read_properties(properties)
+def allow_external_apps_location(path):
+    """Read one properties location; never silently pick one of several values."""
+    if path.is_symlink():
+        return "INVALID"
+    if not path.exists():
+        return "ABSENT"
+    if not path.is_file():
+        return "INVALID"
+    text = read_properties(path)
     if text is None:
-        return [
-            "TERMUX_PROPERTIES_SOURCE=" + source,
-            "ALLOW_EXTERNAL_APPS=INVALID",
-        ]
+        return "INVALID"
     values = []
     for line in text.splitlines():
         candidate = line.split("#", 1)[0].strip()
@@ -184,17 +174,52 @@ def allow_external_apps_fields(home=None):
         key, value = candidate.split("=", 1)
         if key.strip() == "allow-external-apps":
             values.append(value.strip().lower())
+    if len(values) > 1:
+        return "DUPLICATE"
     if not values:
-        setting = "NOT_FOUND"
-    elif values == ["true"]:
-        setting = "TRUE"
-    elif values[-1] == "false":
-        setting = "FALSE"
+        return "NOT_FOUND"
+    if values[0] == "true":
+        return "TRUE"
+    if values[0] == "false":
+        return "FALSE"
+    return "INVALID"
+
+
+def allow_external_apps_fields(home=None):
+    home = home_directory() if home is None else home
+    termux_path = home / ".termux" / "termux.properties"
+    config_path = home / ".config" / "termux" / "termux.properties"
+    termux_status = allow_external_apps_location(termux_path)
+    config_status = allow_external_apps_location(config_path)
+    statuses = (termux_status, config_status)
+    if "INVALID" in statuses:
+        effective = "INVALID"
+    elif "DUPLICATE" in statuses:
+        effective = "DUPLICATE"
+    elif ({termux_status, config_status} == {"TRUE", "FALSE"}):
+        effective = "CONFLICT"
+    elif termux_status != "ABSENT":
+        effective = termux_status
+    elif config_status != "ABSENT":
+        effective = config_status
     else:
-        setting = "INVALID"
+        effective = "NOT_FOUND"
+    if effective in ("CONFLICT", "INVALID", "DUPLICATE"):
+        source = "BOTH"
+    elif termux_status != "ABSENT":
+        source = "TERMUX_DIR"
+    elif config_status != "ABSENT":
+        source = "CONFIG_DIR"
+    else:
+        source = "NONE"
     return [
-        "TERMUX_PROPERTIES_SOURCE=" + source,
-        "ALLOW_EXTERNAL_APPS=" + setting,
+        "TERMUX_PROPERTIES_TERMUX_DIR=.termux/termux.properties",
+        "TERMUX_PROPERTIES_CONFIG_DIR=.config/termux/termux.properties",
+        "ALLOW_EXTERNAL_APPS_TERMUX_DIR=" + termux_status,
+        "ALLOW_EXTERNAL_APPS_CONFIG_DIR=" + config_status,
+        "ALLOW_EXTERNAL_APPS_SOURCE=" + source,
+        "ALLOW_EXTERNAL_APPS=" + effective,
+        "ALLOW_EXTERNAL_APPS_EFFECTIVE=" + effective,
     ]
 
 
