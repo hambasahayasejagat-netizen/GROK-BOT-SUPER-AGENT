@@ -57,14 +57,14 @@ def _request_stop():
             try:
                 info = os.fstat(fd)
                 value = os.read(fd, 17)
-                if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\\n":
+                if not stat.S_ISREG(info.st_mode) or info.st_size > 16 or value != b"STOP\n":
                     raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
             finally:
                 os.close(fd)
             return "ALREADY_REQUESTED"
         try:
             os.fchmod(fd, 0o600)
-            written = os.write(fd, b"STOP\\n")
+            written = os.write(fd, b"STOP\n")
             if written != 5:
                 raise RuntimeError("V3_STOP_REQUEST_WRITE_FAILED")
             os.fsync(fd)
