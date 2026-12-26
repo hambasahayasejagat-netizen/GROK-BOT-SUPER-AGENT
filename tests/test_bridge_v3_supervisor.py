@@ -8,6 +8,7 @@ import bridge_v3_supervisor as supervisor
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bridge_v3_supervisor.py"
+LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
 class BridgeV3SupervisorTests(unittest.TestCase):
@@ -42,6 +43,14 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         self.assertIn("close_fds", keywords)
         self.assertNotIn("start_new_session", keywords)
         self.assertNotIn("preexec_fn", keywords)
+
+    def test_managed_launcher_targets_only_v3_supervisor(self):
+        source = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("com.termux.RUN_COMMAND_BACKGROUND true", source)
+        self.assertIn("bridge_v3_supervisor.py", source)
+        self.assertNotIn("start-grok-bridge", source)
+        self.assertNotIn("bridge_agent_v2", source)
+        self.assertIn("V2_LAUNCHER=UNTOUCHED", source)
 
     def test_restart_budget_is_bounded(self):
         self.assertEqual(supervisor.MAX_RESTARTS, 3)
