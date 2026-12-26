@@ -6,8 +6,10 @@ Run from the repository root on Termux:
 
 This script only inspects installed packages, the gh version, command helpers,
 and allow-external-apps. It never installs packages, edits configuration files,
-or reads authentication store contents. The GitHub CLI token is read from the
-verified keyring with no_refresh=True and is never printed.
+or mutates the authentication store. It reads GitHub CLI authentication status
+metadata to require tokenSource=keyring, then obtains the token through `gh auth
+token --no-refresh` for the Issue #112 request. The token exists in process memory
+for authenticated delivery but is never printed or included in the report.
 """
 import json
 import os
