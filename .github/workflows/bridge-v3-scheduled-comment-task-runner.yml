@@ -128,16 +128,19 @@ jobs:
               print("VALIDATED_TASK_ID=" + task_id)
               found = True
               break
-          if not found and os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}:
-              # Scheduled runs must make autonomous progress even when no owner
-              # command is waiting. Keep the fallback fixed and read-only.
-              task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          if not found and event_name in {"schedule", "workflow_dispatch", "push"}:
+              # Only explicit schedule/manual events and the narrowly path-filtered
+              # diagnostic push may run this fixed, read-only test task.
+              prefix = {"schedule": "scheduled", "workflow_dispatch": "manual", "push": "push"}[event_name]
+              source_marker = {"schedule": "SCHEDULED", "workflow_dispatch": "MANUAL", "push": "PUSH"}[event_name]
+              task_id = prefix + "-" + os.environ["GITHUB_RUN_ID"]
               target_sha = os.environ["GITHUB_SHA"]
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                   output.write("task=python_tests\n")
                   output.write("task_id=" + task_id + "\n")
                   output.write("target_sha=" + target_sha + "\n")
-                  output.write("source_comment_id=SCHEDULED\n")
+                  output.write("source_comment_id=" + source_marker + "\n")
               print("AUTONOMOUS_FALLBACK_TASK_ID=" + task_id)
           elif not found:
               # Ignore ordinary owner comments that contain no valid command.
@@ -280,7 +283,7 @@ jobs:
           run_url = os.environ["RUN_URL"]
           if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id):
               raise SystemExit("Invalid task identifier; report suppressed")
-          if source_id != "SCHEDULED" and not re.fullmatch(r"[1-9][0-9]{0,19}", source_id):
+          if source_id not in {"SCHEDULED", "MANUAL", "PUSH"} and not re.fullmatch(r"[1-9][0-9]{0,19}", source_id):
               raise SystemExit("Invalid source comment ID; report suppressed")
           if not re.fullmatch(r"[0-9a-f]{40}", target_sha):
               raise SystemExit("Invalid target SHA; report suppressed")
