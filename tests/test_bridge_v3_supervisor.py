@@ -178,6 +178,25 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                         sleep=lambda _: None,
                     )
             self.assertTrue(child.terminated)
+    def test_managed_start_reports_early_environment_blocks(self):
+        with (
+            patch.dict(managed_start.os.environ, {}, clear=True),
+            patch.object(managed_start, "_post_report", return_value=123) as report,
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 2)
+            report.assert_called_once_with("REQUEST_BLOCKED", "ANDROID_ENVIRONMENT_NOT_DETECTED")
+
+        with (
+            patch.dict(managed_start.os.environ, {
+                "ANDROID_ROOT": "/system", "PREFIX": "/data/data/not-termux"
+            }, clear=True),
+            patch.object(managed_start, "_post_report", return_value=124) as report,
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 2)
+            report.assert_called_once_with("REQUEST_BLOCKED", "TERMUX_PREFIX_NOT_DETECTED")
+
     def test_managed_helpers_fail_when_issue_report_fails(self):
         with (
             patch.dict(managed_start.os.environ, {
