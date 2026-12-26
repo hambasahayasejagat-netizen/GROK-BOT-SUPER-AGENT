@@ -114,10 +114,22 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             lock = Path(directory) / "stop.lock"
             with (
                 patch.object(managed_stop, "STOP_REQUEST", marker),
+                patch.object(supervisor, "STOP_REQUEST", marker),
                 patch.object(supervisor, "STOP_LOCK", lock),
                 patch.object(managed_stop, "_supervisor_is_running", return_value=False),
             ):
                 self.assertEqual(managed_stop._request_stop(), "NOT_RUNNING")
+                self.assertFalse(marker.exists())
+
+            with (
+                patch.object(managed_stop, "STOP_REQUEST", marker),
+                patch.object(supervisor, "STOP_REQUEST", marker),
+                patch.object(supervisor, "STOP_LOCK", lock),
+                patch.object(managed_stop, "_supervisor_is_running", return_value=True),
+            ):
+                self.assertEqual(managed_stop._request_stop(), "REQUESTED")
+                self.assertEqual(marker.read_bytes(), b"STOP\\n")
+                self.assertTrue(supervisor._clear_stale_stop_request())
                 self.assertFalse(marker.exists())
 
     def test_supervisor_rejects_nonfinite_and_future_heartbeats(self):
