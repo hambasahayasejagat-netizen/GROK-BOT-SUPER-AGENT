@@ -1,4 +1,5 @@
 import ast
+import inspect
 import tempfile
 import time
 import unittest
@@ -209,6 +210,10 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         self.assertNotIn("service_stop", source)
         self.assertNotIn("force-stop", source)
         self.assertNotIn("killAllTermuxExecutionCommands", source)
+
+    def test_supervisor_uses_monotonic_clock_for_elapsed_time(self):
+        default_clock = inspect.signature(supervisor.supervise).parameters["clock"].default
+        self.assertIs(default_clock, time.monotonic)
 
     def test_restart_budget_is_bounded(self):
         self.assertEqual(supervisor.MAX_RESTARTS, 3)
