@@ -102,6 +102,8 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
         self.assertNotIn('env["GITHUB_TOKEN"]', source)
         self.assertIn('"GH_CONFIG_DIR"', source)
         self.assertIn('"XDG_CONFIG_HOME"', source)
+        self.assertIn('"DBUS_SESSION_BUS_ADDRESS"', source)
+        self.assertIn('"GNOME_KEYRING_CONTROL"', source)
 
     def test_reports_are_verified_and_credentials_are_not_printed(self):
         self.assertIn("def post_verified", self.source)
