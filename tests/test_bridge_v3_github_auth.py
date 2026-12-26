@@ -156,7 +156,7 @@ class FreshGitHubTokenTests(unittest.TestCase):
                 }),
             )
 
-        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_SECURE_KEYRING_REQUIRED"):
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_AUTH_STATE_NOT_SUCCESS"):
             bridge_v3_github_auth.fresh_github_token(
                 run=run, which=lambda name: "gh", environ={"HOME": "/tmp"}
             )
