@@ -101,10 +101,14 @@ def _report(result):
 
 
 def main():
-    if not _supervisor_is_running():
-        result = "NOT_RUNNING"
-    else:
-        result = _request_stop()
+    try:
+        if not _supervisor_is_running():
+            result = "NOT_RUNNING"
+        else:
+            result = _request_stop()
+    except Exception as exc:
+        result = "BLOCKED"
+        print("REASON=" + type(exc).__name__ + ":" + str(exc)[:120])
     try:
         report_id = _report(result)
         print("ISSUE_112_REPORT=PASS")
