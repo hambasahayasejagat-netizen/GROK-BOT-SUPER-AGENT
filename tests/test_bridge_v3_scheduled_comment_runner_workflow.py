@@ -38,10 +38,12 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
                 self.assertIn(expected, self.workflow)
 
     def test_schedule_runs_autonomous_read_only_fallback_without_owner_input(self):
-        self.assertIn('task_id = "scheduled-" + os.environ["GITHUB_RUN_ID"]', self.workflow)
+        self.assertIn('prefix = {"schedule": "scheduled", "workflow_dispatch": "manual", "push": "push"}[event_name]', self.workflow)
+        self.assertIn('task_id = prefix + "-" + os.environ["GITHUB_RUN_ID"]', self.workflow)
         self.assertIn('target_sha = os.environ["GITHUB_SHA"]', self.workflow)
         self.assertIn('output.write("task=python_tests\\n")', self.workflow)
-        self.assertIn('output.write("source_comment_id=SCHEDULED\\n")', self.workflow)
+        self.assertIn('"schedule": "SCHEDULED"', self.workflow)
+        self.assertIn('output.write("source_comment_id=" + source_marker + "\\n")', self.workflow)
         self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
         self.assertIn('TASK_JOB_RESULT', self.workflow)
 
@@ -53,7 +55,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('output.write("task=python_tests\\n")', self.workflow)
         self.assertIn('source_id not in {"SCHEDULED", "MANUAL", "PUSH"}', self.workflow)
 
-    def test_fallback_is_schedule_or_manual_only_and_ordinary_owner_comments_are_ignored(self):
+    def test_fallback_is_limited_to_schedule_manual_push_and_ordinary_comments_are_ignored(self):
         self.assertIn("found = False", self.workflow)
         self.assertIn('if not found and event_name in {"schedule", "workflow_dispatch", "push"}:', self.workflow)
         self.assertNotIn('elif event_name in {"schedule", "workflow_dispatch", "push"}:', self.workflow)
@@ -61,7 +63,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn('elif not found:', self.workflow)
         self.assertLess(
             self.workflow.index("found = False"),
-            self.workflow.index('if not found and os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}:'),
+            self.workflow.index('if not found and event_name in {"schedule", "workflow_dispatch", "push"}:'),
         )
 
     def test_inline_validation_python_is_syntactically_valid(self):
