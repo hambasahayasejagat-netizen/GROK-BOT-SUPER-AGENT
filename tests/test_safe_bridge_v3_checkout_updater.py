@@ -35,6 +35,21 @@ class SafeCheckoutUpdaterTests(unittest.TestCase):
         self.assertIn("LOCAL_CHANGES_PRESERVED=YES", self.source)
 
 
+    def test_v3_termux_helpers_use_fresh_cli_credentials_not_static_tokens(self):
+        self.assertIn("import bridge_v3_github_auth", self.source)
+        self.assertIn("def github_comment(body):", self.source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", self.source)
+        self.assertNotIn("def load_token", self.source)
+        self.assertNotIn("TOKEN_RE", self.source)
+        diagnostic = (ROOT / "scripts" / "report_termux_checkout_diagnostics.py").read_text(encoding="utf-8")
+        self.assertIn("import bridge_v3_github_auth", diagnostic)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", diagnostic)
+        self.assertNotIn("def token_for", diagnostic)
+        self.assertNotIn("TOKEN_RE", diagnostic)
+        verify = (ROOT / "scripts" / "verify_bridge_v3_termux_and_report.py").read_text(encoding="utf-8")
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", verify)
+        self.assertNotIn("GITHUB_TOKEN_NOT_FOUND_OR_INVALID", verify)
+
     def test_updater_requires_verified_report_for_success(self):
         self.assertIn("report_verified = False", self.source)
         self.assertIn("report_verified = True", self.source)

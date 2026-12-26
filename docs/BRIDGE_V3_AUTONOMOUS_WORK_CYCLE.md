@@ -33,6 +33,7 @@ Only owner-authored `GROK-CMD:` comments on Issue #112 are commands. The monitor
 - `ghp_` and `github_pat_` are accepted for compatibility, but GitHub CLI does not rotate them automatically. An expiring PAT still requires manual replacement.
 - `gh auth token` runs without a short timeout on purpose: stopping `gh` during a rotating refresh can invalidate the stored refresh credential and force an interactive login.
 - The supervisor and bootstrap pass only a restricted environment to child processes. Bearer-token environment variables are not copied.
+- The safe checkout updater, checkout diagnostics reporter, Termux verification reporter, managed starter, and managed stop helper also obtain a fresh GitHub CLI keyring token per report instead of reading static `GITHUB_TOKEN` values from the environment or `.env`.
 - GitHub CLI can use plaintext configuration when no keyring is available, so the keyring check fails closed. GNOME Keyring/D-Bus availability and unlock behavior in Termux are still unverified on the device.
 
 ## Termux activation sequence

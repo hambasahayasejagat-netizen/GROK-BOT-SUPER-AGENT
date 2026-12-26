@@ -23,7 +23,7 @@ def secure_status():
 class FreshGitHubTokenTests(unittest.TestCase):
     def test_requests_a_new_securely_stored_token_for_each_invocation(self):
         calls = []
-        tokens = ["gho_a", "gho_b"]
+        tokens = ["gho_" + "a" * 24, "gho_" + "b" * 24]
 
         def run(args, **kwargs):
             calls.append((args, kwargs))
@@ -149,6 +149,8 @@ class FreshGitHubTokenTests(unittest.TestCase):
             "ghs_" + "e" * 24,
             "ghr_" + "f" * 24,
             "ghu_" + "d" * 24 + "\nextra",
+            "gho_" + "a" * 19,
+            "ghp_" + "b" * 19,
             "not-a-token",
         )
         for output in rejected:

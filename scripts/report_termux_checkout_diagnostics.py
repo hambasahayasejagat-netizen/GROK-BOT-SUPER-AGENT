@@ -2,9 +2,7 @@
 """Read-only Termux checkout audit; posts metadata-only result to Issue #112."""
 import hashlib
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -15,8 +13,11 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 OWNER = "hambasahayasejagat-netizen"
 ISSUE = 112
 API = "https://api.github.com"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 SENSITIVE = re.compile(r"(?:^|[/_.-])(?:\.env|secret|token|credential|keystore|\.jks|\.pem)(?:$|[/_.-])", re.I)
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 
 
 def git(root, *args):
@@ -25,28 +26,6 @@ def git(root, *args):
     if p.returncode:
         raise RuntimeError("GIT_" + str(p.returncode) + "_" + args[0].upper())
     return p.stdout.strip()
-
-
-def token_for(root):
-    value = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not TOKEN_RE.fullmatch(value):
-        try:
-            from dotenv import dotenv_values
-            value = str(dotenv_values(root / ".env").get("GITHUB_TOKEN") or "").strip()
-        except Exception:
-            value = ""
-    if not TOKEN_RE.fullmatch(value):
-        value = ""
-    if not value and shutil.which("gh"):
-        p = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"], cwd=root,
-                           text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=10, check=False)
-        found = set(re.findall(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})", p.stdout or ""))
-        if p.returncode == 0 and len(found) == 1:
-            value = found.pop()
-    if not TOKEN_RE.fullmatch(value):
-        raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
-    return value
 
 
 def safe_path(path):
@@ -94,7 +73,7 @@ def main():
             API + f"/repos/{REPO}/issues/{ISSUE}/comments",
             data=json.dumps({"body": body}).encode(),
             method="POST",
-            headers={"Authorization": "Bearer " + token_for(root),
+            headers={"Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(),
                      "Accept": "application/vnd.github+json",
                      "X-GitHub-Api-Version": "2022-11-28",
                      "Content-Type": "application/json",

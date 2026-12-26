@@ -13,7 +13,7 @@ import subprocess
 # GitHub CLI's refreshable OAuth access token uses gho_. Do not accept ghu_
 # (GitHub App user token, expires after 8 hours) or ghs_ (installation token,
 # expires after 1 hour): this provider cannot refresh either token family.
-_TOKEN = re.compile(r"^(?:ghp_|gho_|github_pat_)[A-Za-z0-9_]{1,4096}$")
+_TOKEN = re.compile(r"^(?:ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,4096}$")
 _ENV_TOKEN_KEYS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")
 
 

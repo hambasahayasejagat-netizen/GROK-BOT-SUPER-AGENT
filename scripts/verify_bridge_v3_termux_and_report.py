@@ -18,7 +18,11 @@ TASK = "bridge-v3-postfix-fresh-checkout-20261223"
 TEST_PATTERN = "test_bridge_v3_hardening.py"
 TEST_TIMEOUT_SECONDS = 180
 TOKEN_RE = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})")
-TOKEN_FULL_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+TOKEN_FULL_RE = re.compile(r"^(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 
 
 def run(args, *, cwd=None, env=None, timeout=10):
@@ -63,36 +67,8 @@ def token_from_cli_output(output):
 
 
 def get_token(root):
-    token = validate_token(os.environ.get("GITHUB_TOKEN", ""))
-    if token:
-        return token
-
-    env_file = root / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            if key.strip() == "GITHUB_TOKEN":
-                token = validate_token(value.strip().strip("\"'"))
-                if token:
-                    return token
-
-    # Reuse existing GitHub CLI auth, ignoring non-token warning lines.
-    try:
-        result = run(
-            ["gh", "auth", "token", "--hostname", "github.com"],
-            cwd=root, timeout=10,
-        )
-        if result.returncode == 0:
-            token = token_from_cli_output(result.stdout)
-            if token:
-                return token
-    except Exception:
-        pass
-
-    raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
+    """Obtain one fresh GitHub CLI keyring token; never cache or log it."""
+    return bridge_v3_github_auth.fresh_github_token()
 
 
 def redact(value):
