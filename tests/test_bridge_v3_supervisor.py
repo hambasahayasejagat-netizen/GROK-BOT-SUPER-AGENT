@@ -125,6 +125,14 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                         sleep=lambda _: None,
                     )
             self.assertTrue(child.terminated)
+    def test_managed_helpers_fail_when_issue_report_fails(self):
+        start = (ROOT / "scripts" / "start_bridge_v3_managed.py").read_text(encoding="utf-8")
+        stop = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
+        self.assertIn("report_failed = True", start)
+        self.assertIn("REASON=ISSUE_112_REPORT_FAILED", start)
+        self.assertIn("report_failed = True", stop)
+        self.assertIn("REASON=ISSUE_112_REPORT_FAILED", stop)
+
     def test_stop_helper_never_stops_termux_globally(self):
         source = (ROOT / "scripts" / "stop_bridge_v3_managed.py").read_text(encoding="utf-8")
         self.assertIn("V3_SUPERVISOR_ONLY", source)
