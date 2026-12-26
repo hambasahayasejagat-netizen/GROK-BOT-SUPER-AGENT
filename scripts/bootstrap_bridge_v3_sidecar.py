@@ -123,10 +123,14 @@ def validate_source_root(source_root):
     return source_root.resolve()
 
 
-def clone_sidecar(target):
+def clone_sidecar(target, *, on_created=None):
     if target.exists() or target.is_symlink():
         raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")
     target.mkdir(mode=0o700, parents=False, exist_ok=False)
+    # Tell the caller immediately after exclusive creation so failures during
+    # clone or validation are reported as a retained partial sidecar.
+    if on_created is not None:
+        on_created()
     result = run(
         ["git", "clone", "--branch", "main", "--single-branch", CLONE_URL, str(target)],
         timeout=300,
@@ -167,8 +171,11 @@ def main():
     try:
         source_root = validate_source_root(source_root)
         token = load_token(source_root)
-        commit = clone_sidecar(target)
-        target_created = True
+        def mark_target_created():
+            nonlocal target_created
+            target_created = True
+
+        commit = clone_sidecar(target, on_created=mark_target_created)
         env = os.environ.copy()
         env["GITHUB_TOKEN"] = token
         env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)
