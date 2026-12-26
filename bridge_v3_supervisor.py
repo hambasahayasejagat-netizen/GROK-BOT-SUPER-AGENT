@@ -208,8 +208,8 @@ def _consume_stop_request():
         return True
 
 
-def _clear_stale_stop_request():
-    """Remove a valid leftover stop marker while this supervisor owns LOCK."""
+def _clear_stale_stop_request(started_ns=None):
+    """Remove only a valid stop marker predating supervisor startup."""
     with _stop_request_guard():
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         try:
@@ -227,6 +227,8 @@ def _clear_stale_stop_request():
             os.close(fd)
         if value != b"STOP\n":
             raise RuntimeError("V3_STOP_REQUEST_INVALID")
+        if started_ns is not None and max(info.st_mtime_ns, info.st_ctime_ns) > started_ns:
+            return False
         STOP_REQUEST.unlink()
         return True
 
@@ -295,10 +297,9 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.s
 def supervise(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
     """Keep the candidate supervised; bound crash restarts and fail closed."""
     lock_fd = _acquire_lock()
+    startup_ns = time.time_ns()
     try:
-        # A prior supervisor may have crashed after a stop request was written.
-        # Clear only a valid V3 marker while holding the exclusive supervisor lock.
-        _clear_stale_stop_request()
+        _clear_stale_stop_request(startup_ns)
         restarts = 0
         while not _STOP.is_set():
             code, reason = _run_once(popen_factory, clock, sleep)
