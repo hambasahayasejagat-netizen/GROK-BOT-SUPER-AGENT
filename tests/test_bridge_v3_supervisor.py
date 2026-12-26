@@ -99,7 +99,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             marker = Path(directory) / "stop"
             with patch.object(supervisor, "STOP_REQUEST", marker):
                 self.assertFalse(supervisor._clear_stale_stop_request())
-                marker.write_bytes(b"STOP\\n")
+                marker.write_bytes(b"STOP\n")
                 self.assertTrue(supervisor._clear_stale_stop_request())
                 self.assertFalse(marker.exists())
                 marker.write_bytes(b"INVALID\\n")
