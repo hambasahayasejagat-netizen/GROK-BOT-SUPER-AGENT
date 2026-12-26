@@ -86,7 +86,9 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn("persist-credentials: false", self.workflow)
         self.assertIn('git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD', self.workflow)
         self.assertIn("python -m compileall -q .", self.workflow)
-        self.assertIn("python -m unittest discover -s tests -v", self.workflow)
+        self.assertIn("test_files=(tests/test_*.py)", self.workflow)
+        self.assertIn('python -m unittest discover -s tests -p "$(basename "${test_file}")" -v', self.workflow)
+        self.assertIn('if (( code != 0 )); then', self.workflow)
         self.assertIn("./gradlew --no-daemon test", self.workflow)
         self.assertIn("./gradlew --no-daemon assembleDebug", self.workflow)
 
