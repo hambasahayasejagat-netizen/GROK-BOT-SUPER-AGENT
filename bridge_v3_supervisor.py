@@ -192,7 +192,7 @@ def _run_once(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.s
     return child.returncode, "STOP_REQUESTED"
 
 
-def supervise(popen_factory=subprocess.Popen, clock=time.time, sleep=time.sleep):
+def supervise(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
     """Keep the candidate supervised; bound crash restarts and fail closed."""
     lock_fd = _acquire_lock()
     try:
