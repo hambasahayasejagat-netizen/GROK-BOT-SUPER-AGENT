@@ -8,7 +8,7 @@ import bridge_v3_github_auth
 class FreshGitHubTokenTests(unittest.TestCase):
     def test_requests_a_new_token_from_cli_for_each_invocation(self):
         calls = []
-        tokens = ["ghu_a", "ghu_b"]
+        tokens = ["gho_a", "gho_b"]
 
         def run(args, **kwargs):
             calls.append((args, kwargs))
@@ -24,14 +24,13 @@ class FreshGitHubTokenTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0][0], ["/usr/bin/gh", "auth", "token", "--hostname", "github.com"])
         self.assertNotIn("timeout", calls[0][1])
-        self.assertNotIn("timeout", calls[0][1])
 
     def test_removes_token_environment_overrides_but_keeps_cli_config_context(self):
         captured = {}
 
         def run(args, **kwargs):
             captured.update(kwargs["env"])
-            return SimpleNamespace(returncode=0, stdout="ghu_" + "c" * 24)
+            return SimpleNamespace(returncode=0, stdout="gho_" + "c" * 24)
 
         bridge_v3_github_auth.fresh_github_token(
             run=run,
@@ -58,8 +57,15 @@ class FreshGitHubTokenTests(unittest.TestCase):
                 run=lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="secret-token"),
             )
 
-    def test_rejects_refresh_tokens_and_multiline_or_unrecognized_output(self):
-        for output in ("ghr_" + "d" * 24, "ghu_" + "e" * 24 + "\nextra", "not-a-token"):
+    def test_rejects_non_cli_token_families_and_malformed_output(self):
+        rejected = (
+            "ghu_" + "d" * 24,       # GitHub App user token: expires after 8 hours
+            "ghs_" + "e" * 24,       # GitHub App installation token: expires after 1 hour
+            "ghr_" + "f" * 24,       # GitHub App refresh token, not an API bearer token
+            "ghu_" + "d" * 24 + "\nextra",
+            "not-a-token",
+        )
+        for output in rejected:
             with self.subTest(output_prefix=output[:4]):
                 with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_TOKEN_OUTPUT_INVALID"):
                     bridge_v3_github_auth.fresh_github_token(
