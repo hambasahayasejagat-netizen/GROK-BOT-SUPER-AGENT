@@ -182,7 +182,8 @@ class FreshGitHubTokenTests(unittest.TestCase):
             "ghr_" + "f" * 24,
             "ghu_" + "d" * 24 + "\nextra",
             "gho_" + "a" * 19,
-            "ghp_" + "b" * 19,
+            "ghp_" + "b" * 24,
+            "github_pat_" + "c" * 30,
             "not-a-token",
         )
         for output in rejected:
@@ -202,6 +203,23 @@ class FreshGitHubTokenTests(unittest.TestCase):
                         which=lambda name: "gh", run=run
                     )
                 self.assertEqual(calls, 2)
+
+
+    def test_rejects_keyring_token_that_is_not_refreshable(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            payload = json.loads(secure_status())
+            payload["hosts"]["github.com"][0]["refreshable"] = False
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload))
+
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_TOKEN_NOT_REFRESHABLE"):
+            bridge_v3_github_auth.fresh_github_token(
+                which=lambda name: "gh", run=run
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:3], ["auth", "status"])
 
 
 if __name__ == "__main__":
