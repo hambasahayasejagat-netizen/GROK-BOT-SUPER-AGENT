@@ -51,6 +51,29 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
                     bootstrap.validate_source_root(root)
             self.assertEqual(str(raised.exception), "SOURCE_GIT_REMOTE_MISMATCH")
 
+    def test_activator_remote_validator_accepts_only_canonical_repo_urls(self):
+        from scripts import activate_bridge_v3_sidecar as activator
+        accepted = (
+            "https://github.com/" + activator.REPO,
+            "https://github.com/" + activator.REPO + ".git",
+            "ssh://git@github.com/" + activator.REPO,
+            "ssh://git@github.com/" + activator.REPO + ".git",
+            "git@github.com:" + activator.REPO,
+            "git@github.com:" + activator.REPO + ".git",
+        )
+        for remote_url in accepted:
+            with self.subTest(remote_url=remote_url):
+                self.assertTrue(activator.is_expected_remote(remote_url))
+        rejected = (
+            "https://attacker.invalid/" + activator.REPO + ".git.evil",
+            "https://github.com/" + activator.REPO + ".attacker",
+            "git@github.com:attacker/" + activator.REPO,
+            "https://github.com/" + activator.REPO + ".git/extra",
+        )
+        for remote_url in rejected:
+            with self.subTest(remote_url=remote_url):
+                self.assertFalse(activator.is_expected_remote(remote_url))
+
     def test_clone_is_new_main_sidecar_and_never_reuses_existing_path(self):
         self.assertIn('target.mkdir(mode=0o700, parents=False, exist_ok=False)', self.source)
         self.assertIn('"clone", "--branch", "main", "--single-branch"', self.source)
