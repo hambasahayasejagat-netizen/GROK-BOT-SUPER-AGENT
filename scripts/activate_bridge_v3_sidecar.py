@@ -52,7 +52,7 @@ def git(*args):
 
 def token_from_output(value):
     matches = set(re.findall(
-        r"(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+        r"(?:gh[po]_[A-Za-z0-9_]{20,}|ghu_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
         value or "",
     ))
     return next(iter(matches)) if len(matches) == 1 else ""
@@ -74,15 +74,10 @@ def load_token():
         result = subprocess.run(
             ["gh", "auth", "token", "--hostname", "github.com"],
             cwd=ROOT, text=True, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=10, check=False,
+            stderr=subprocess.STDOUT, check=False,
         )
         if result.returncode == 0:
             value = token_from_output(result.stdout)
-            if not value and re.search(r"\b(?:ghs|ghu)_", result.stdout):
-                raise RuntimeError(
-                    "GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED; "
-                    "USE_GH_AUTH_LOGIN_NO_EXPIRING"
-                )
     if not TOKEN_RE.fullmatch(value):
         raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
     return value
@@ -203,14 +198,14 @@ def ensure_no_stale_state():
             raise RuntimeError("EXISTING_V3_STATE_REQUIRES_RECONCILIATION")
 
 
-def monitor_environment(token):
+def monitor_environment():
     allowed = (
         "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
         "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
-        "BRIDGE_WORKSPACE_ROOT",
+        "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
     )
     env = {key: os.environ[key] for key in allowed if key in os.environ}
-    env["GITHUB_TOKEN"] = token
+    env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
@@ -287,7 +282,7 @@ def main():
                 if not stat.S_ISREG(os.fstat(log_fd).st_mode):
                     raise RuntimeError("V3_LOG_PATH_NOT_REGULAR")
                 os.fchmod(log_fd, 0o600)
-                env = monitor_environment(token)
+                env = monitor_environment()
                 child = subprocess.Popen(
                     [sys.executable, "-B", str(CANDIDATE)],
                     cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
