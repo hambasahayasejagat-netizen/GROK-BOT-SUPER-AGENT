@@ -1,5 +1,4 @@
-bridge-v3-trigger=report-size-retest-20261225-08
-source=issue-112-comment-8067105786
-task=v3-manual-retest-20261225-03
-retry=2026-12-25T21:46:00+07:00
-workflow_fix=report-artifact-size-guard
+bridge-v3-trigger=isolated-runner-retest-20261226-01
+source=bounded-path-filtered-push
+task=python_tests
+workflow_fix=isolated-module-execution-and-push-fallback
