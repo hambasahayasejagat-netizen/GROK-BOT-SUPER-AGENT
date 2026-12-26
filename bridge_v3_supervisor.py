@@ -8,6 +8,7 @@ the foreground task owner and keeps the monitor as its direct child.
 from __future__ import annotations
 
 import base64
+import contextlib
 import fcntl
 import math
 import os
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parent
 CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
 LOCK = ROOT / ".bridge-v3-supervisor.lock"
 STOP_REQUEST = ROOT / ".bridge-v3-supervisor.stop"
+STOP_LOCK = ROOT / ".bridge-v3-supervisor-stop.lock"
 LOG = ROOT / "bridge_v3.log"
 HEALTH = ROOT / "bridge_v3_health.json"
 POLL_SECONDS = 2
@@ -165,49 +167,69 @@ def _stop_child(child):
 
 
 
+@contextlib.contextmanager
+def _stop_request_guard():
+    """Serialize stop-marker creation, consumption, and stale cleanup."""
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(STOP_LOCK, flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise RuntimeError("V3_STOP_LOCK_UNSAFE")
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def _consume_stop_request():
     """Consume a bounded, regular V3-only stop marker without following symlinks."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    try:
-        fd = os.open(STOP_REQUEST, flags)
-    except FileNotFoundError:
-        return False
-    except OSError:
-        raise RuntimeError("V3_STOP_REQUEST_UNSAFE") from None
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
-            raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
-        value = os.read(fd, 17)
-    finally:
-        os.close(fd)
-    if value != b"STOP\n":
-        raise RuntimeError("V3_STOP_REQUEST_INVALID")
-    STOP_REQUEST.unlink()
-    return True
-
+    with _stop_request_guard():
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(STOP_REQUEST, flags)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            raise RuntimeError("V3_STOP_REQUEST_UNSAFE") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
+                raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
+            value = os.read(fd, 17)
+        finally:
+            os.close(fd)
+        if value != b"STOP\\n":
+            raise RuntimeError("V3_STOP_REQUEST_INVALID")
+        STOP_REQUEST.unlink()
+        return True
 
 
 def _clear_stale_stop_request():
     """Remove a valid leftover stop marker while this supervisor owns LOCK."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    try:
-        fd = os.open(STOP_REQUEST, flags)
-    except FileNotFoundError:
-        return False
-    except OSError:
-        raise RuntimeError("V3_STOP_REQUEST_UNSAFE") from None
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
-            raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
-        value = os.read(fd, 17)
-    finally:
-        os.close(fd)
-    if value != b"STOP\n":
-        raise RuntimeError("V3_STOP_REQUEST_INVALID")
-    STOP_REQUEST.unlink()
-    return True
+    with _stop_request_guard():
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(STOP_REQUEST, flags)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            raise RuntimeError("V3_STOP_REQUEST_UNSAFE") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 16:
+                raise RuntimeError("V3_STOP_REQUEST_UNSAFE")
+            value = os.read(fd, 17)
+        finally:
+            os.close(fd)
+        if value != b"STOP\\n":
+            raise RuntimeError("V3_STOP_REQUEST_INVALID")
+        STOP_REQUEST.unlink()
+        return True
+
 
 def _run_once(popen_factory=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
     if _consume_stop_request():
