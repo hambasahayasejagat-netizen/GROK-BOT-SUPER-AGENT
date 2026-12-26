@@ -115,6 +115,15 @@ Audit ulang checklist dan skrip yang dipakai checklist menemukan dan memperbaiki
 
 Status uji perangkat tidak berubah: semua item keyring/D-Bus, `gh` keyring, wake lock, `RUN_COMMAND`, dan MIUI tetap **PERLU UJI PERANGKAT**.
 
+## Audit final reporting dan failure handling — 2026-12-26
+
+Audit semua skrip pengirim laporan Issue #112 memakai mock tanpa kredensial asli dan tanpa perintah HP:
+
+1. **Verifikasi komentar diperketat.** `start_bridge_v3_managed.py`, `stop_bridge_v3_managed.py`, `verify_bridge_v3_termux_and_report.py`, `report_termux_checkout_diagnostics.py`, `safe_update_bridge_v3_checkout.py`, `bootstrap_bridge_v3_sidecar.py`, `activate_bridge_v3_sidecar.py`, dan `report()` di `bridge_agent_v3_candidate.py` hanya menerima HTTP 201 dengan ID bilangan bulat positif, body sama persis, dan penulis `hambasahayasejagat-netizen`. Sebelumnya verify menerima HTTP 200, start/stop tidak memeriksa status 201, dan beberapa skrip menerima `id` boolean.
+2. **Kegagalan tidak lagi mencetak PASS palsu.** Jika laporan gagal diverifikasi: `verify_bridge_v3_termux_and_report.py` mengganti `RESULT=PASS` menjadi `RESULT=REPORT_FAILED` dan keluar 3; `bootstrap_bridge_v3_sidecar.py` mencetak `RESULT=REPORT_FAILED` dan keluar 1; `safe_update_bridge_v3_checkout.py` mencetak `CHECKOUT_SYNC=REPORT_FAILED` dan keluar 1; `start_bridge_v3_managed.py` dan `stop_bridge_v3_managed.py` mencetak `ISSUE_112_REPORT=FAILED` dan keluar 1. `activate_bridge_v3_sidecar.py` sekarang mencetak `ISSUE_112_REPORT=FAILED` juga ketika autentikasi GitHub belum siap.
+3. **Error acak tidak membocorkan respons atau token.** Respons non-JSON/UTF-8 tidak valid dipetakan ke kode tetap (`GITHUB_RESPONSE_INVALID`, `ISSUE_112_REPORT_INVALID`). Semua error HTTP/URL/redirect/kredensial memakai kode tetap tanpa nilai token; tidak ada token di stdout, stderr, log, body laporan, atau pesan error.
+4. **Mock test ditambahkan** di `tests/test_bridge_v3_reporting_failures.py` untuk jaringan gagal, HTTP error, redirect 302 (ditolak), respons tidak valid, status selain 201, ID boolean, dan token/keyring tidak tersedia pada semua poster laporan. Tes juga memastikan kegagalan laporan monitor V3 tetap menyimpan `report_status=PENDING`, mempertahankan cursor, dan menulis heartbeat `DEGRADED` (`NETWORK_ERROR` atau `MONITOR_ERROR`), bukan `HEALTHY`/`SENT` palsu; retry berikutnya mengirim sekali tanpa menjalankan ulang task.
+
 ## Ringkasan status
 
 - **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`. Head PR #131 `33a5ed2` lulus CI Python check 3.12/3.13/3.14 (`51916072133`) dan candidate checks 3.12/3.13 (`51916072103`).

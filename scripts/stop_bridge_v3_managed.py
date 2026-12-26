@@ -96,12 +96,15 @@ def _report(result):
     )
     try:
         with _open(request, 20) as response:
+            status = response.status
             payload = json.loads(response.read(65537).decode("utf-8"))
     except (urllib.error.URLError, urllib.error.HTTPError, ValueError):
         raise RuntimeError("ISSUE_112_REPORT_FAILED") from None
     if (
-        not isinstance(payload, dict)
+        status != 201
+        or not isinstance(payload, dict)
         or type(payload.get("id")) is not int
+        or payload["id"] <= 0
         or payload.get("body") != body
         or not isinstance(payload.get("user"), dict)
         or payload["user"].get("login") != "hambasahayasejagat-netizen"

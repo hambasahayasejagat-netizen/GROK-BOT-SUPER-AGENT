@@ -78,16 +78,20 @@ def api(method, path, body=None):
     try:
         opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(request, timeout=20) as response:
+            status = response.status
             raw = response.read(1_000_001)
-            if len(raw) > 1_000_000:
-                raise RuntimeError("GITHUB_RESPONSE_TOO_LARGE")
-            if not raw:
-                return response.status, {}
-            return response.status, json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    if len(raw) > 1_000_000:
+        raise RuntimeError("GITHUB_RESPONSE_TOO_LARGE")
+    if not raw:
+        return status, {}
+    try:
+        return status, json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
 
 
 def post_verified(body):
@@ -254,8 +258,10 @@ def main():
         return 2
     except Exception as exc:
         error = type(exc).__name__ + ":" + str(exc)
-        try:
-            if cli_ready:
+        if not cli_ready:
+            print("ISSUE_112_REPORT=FAILED")
+        else:
+            try:
                 report_id = post_verified("\n".join([
                     "BRIDGE_V3_ACTIVATION_PREFLIGHT",
                     "RESULT=BLOCKED_OR_FAILED",
@@ -267,8 +273,8 @@ def main():
                     "LOCAL_TASK_EXECUTION=DISABLED",
                 ]))
                 print("ISSUE_112_FAILURE_REPORT_ID=" + str(report_id))
-        except Exception:
-            print("ISSUE_112_REPORT=FAILED")
+            except Exception:
+                print("ISSUE_112_REPORT=FAILED")
         print("BRIDGE_V3_ACTIVATION=BLOCKED_OR_FAILED")
         print("REASON=" + error[:240])
         return 1

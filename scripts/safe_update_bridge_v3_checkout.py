@@ -61,20 +61,25 @@ def github_comment(body):
     try:
         opener = urllib.request.build_opener(NoRedirect)
         with opener.open(request, timeout=20) as response:
-            payload = json.loads(response.read(256001).decode("utf-8"))
-            if (
-                response.status != 201 or not isinstance(payload, dict)
-                or not isinstance(payload.get("id"), int)
-                or payload.get("body") != body
-                or not isinstance(payload.get("user"), dict)
-                or payload["user"].get("login") != OWNER
-            ):
-                raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
-            return payload["id"]
+            status = response.status
+            raw = response.read(256001)
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+    if (
+        status != 201 or not isinstance(payload, dict)
+        or type(payload.get("id")) is not int or payload["id"] <= 0
+        or payload.get("body") != body
+        or not isinstance(payload.get("user"), dict)
+        or payload["user"].get("login") != OWNER
+    ):
+        raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
+    return payload["id"]
 
 
 def dirty_summary(status):
@@ -152,6 +157,8 @@ def main():
         except Exception as exc:
             print("ISSUE_112_REPORT=FAILED")
             print("REPORT_REASON=" + str(exc)[:120])
+    if result == "PASS" and not report_verified:
+        result, reason = "REPORT_FAILED", "ISSUE_112_REPORT_FAILED"
     print("CHECKOUT_SYNC=" + result)
     print("REASON=" + reason)
     print("LOCAL_CHANGES_PRESERVED=YES")

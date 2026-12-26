@@ -81,20 +81,25 @@ def post_report(body):
     try:
         opener = urllib.request.build_opener(NoRedirect)
         with opener.open(request, timeout=20) as response:
-            result = json.loads(response.read(256001).decode("utf-8"))
-            if (
-                response.status != 201 or not isinstance(result, dict)
-                or type(result.get("id")) is not int or result["id"] <= 0
-                or result.get("body") != body
-                or not isinstance(result.get("user"), dict)
-                or result["user"].get("login") != OWNER
-            ):
-                raise BootstrapError("ISSUE_112_REPORT_NOT_VERIFIED")
-            return result["id"]
+            status = response.status
+            raw = response.read(256001)
     except urllib.error.HTTPError as exc:
         raise BootstrapError("ISSUE_112_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise BootstrapError("ISSUE_112_CONNECTION_FAILED") from None
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise BootstrapError("ISSUE_112_REPORT_INVALID") from None
+    if (
+        status != 201 or not isinstance(result, dict)
+        or type(result.get("id")) is not int or result["id"] <= 0
+        or result.get("body") != body
+        or not isinstance(result.get("user"), dict)
+        or result["user"].get("login") != OWNER
+    ):
+        raise BootstrapError("ISSUE_112_REPORT_NOT_VERIFIED")
+    return result["id"]
 
 
 def is_expected_remote(value):
@@ -206,6 +211,8 @@ def main():
             reason = reason + ";REPORT_FAILED_" + (
                 str(exc)[:80] if isinstance(exc, BootstrapError) else type(exc).__name__
             )
+    if report_id is None and result == "PASS":
+        result = "REPORT_FAILED"
     print("TASK=bridge_v3_sidecar_bootstrap")
     print("RESULT=" + result)
     print("REASON=" + reason)

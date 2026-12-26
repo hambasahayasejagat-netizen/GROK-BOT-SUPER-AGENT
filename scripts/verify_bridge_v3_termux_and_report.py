@@ -140,23 +140,28 @@ def send_comment(token, body):
 
     try:
         with _open(request, 25) as response:
-            data = json.loads(response.read(65536).decode("utf-8"))
-            if response.status not in (200, 201):
-                raise RuntimeError("GITHUB_RESPONSE_INVALID")
-            if (
-                not isinstance(data, dict)
-                or type(data.get("id")) is not int
-                or data["id"] <= 0
-                or data.get("body") != body
-                or not isinstance(data.get("user"), dict)
-                or data["user"].get("login") != "hambasahayasejagat-netizen"
-            ):
-                raise RuntimeError("GITHUB_COMMENT_RESPONSE_NOT_VERIFIED")
-            return data["id"]
+            status = response.status
+            raw = response.read(65536)
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    if status != 201:
+        raise RuntimeError("GITHUB_RESPONSE_INVALID")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+    if (
+        not isinstance(data, dict)
+        or type(data.get("id")) is not int
+        or data["id"] <= 0
+        or data.get("body") != body
+        or not isinstance(data.get("user"), dict)
+        or data["user"].get("login") != "hambasahayasejagat-netizen"
+    ):
+        raise RuntimeError("GITHUB_COMMENT_RESPONSE_NOT_VERIFIED")
+    return data["id"]
 
 
 def main():
@@ -213,7 +218,11 @@ def main():
         ]))
         return code
     except Exception as exc:
-        print("\n".join(fields + [
+        failed_fields = [
+            "RESULT=REPORT_FAILED" if item == "RESULT=PASS" else item
+            for item in fields
+        ]
+        print("\n".join(failed_fields + [
             "REPORT_DELIVERY=FAILED",
             "REPORT_ERROR=" + redact(type(exc).__name__ + ":" + str(exc)),
         ]))

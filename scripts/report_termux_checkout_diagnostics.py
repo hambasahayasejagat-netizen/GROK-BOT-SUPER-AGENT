@@ -87,15 +87,20 @@ def main():
         opener = urllib.request.build_opener(
             type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
                  {"redirect_request": lambda *args: None})())
-        with opener.open(request, timeout=20) as response:
-            data = json.loads(response.read(256001).decode())
-            if (response.status != 201 or not isinstance(data, dict)
-                    or not isinstance(data.get("id"), int) or data.get("body") != body
-                    or not isinstance(data.get("user"), dict)
-                    or data["user"].get("login") != OWNER):
-                raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
-            report_verified = True
-            print("ISSUE_112_REPORT_ID=" + str(data["id"]))
+        try:
+            with opener.open(request, timeout=20) as response:
+                raw = response.read(256001)
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+        if (response.status != 201 or not isinstance(data, dict)
+                or type(data.get("id")) is not int or data["id"] <= 0
+                or data.get("body") != body
+                or not isinstance(data.get("user"), dict)
+                or data["user"].get("login") != OWNER):
+            raise RuntimeError("GITHUB_REPORT_NOT_VERIFIED")
+        report_verified = True
+        print("ISSUE_112_REPORT_ID=" + str(data["id"]))
         print("DIAGNOSTIC=PASS")
         print("ISSUE_112_REPORT_VERIFIED=YES")
         return 0

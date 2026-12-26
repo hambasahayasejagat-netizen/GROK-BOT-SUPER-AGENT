@@ -417,6 +417,8 @@ def report(message, delivery_marker, source_id, task_id):
     if 300 <= r.status_code < 400:
         raise RuntimeError("Pengalihan HTTP laporan GitHub tidak diizinkan")
     r.raise_for_status()
+    if r.status_code != 201:
+        raise RuntimeError("Respons pembuatan komentar GitHub bukan HTTP 201")
     try:
         created = r.json()
     except (ValueError, requests.exceptions.JSONDecodeError) as exc:

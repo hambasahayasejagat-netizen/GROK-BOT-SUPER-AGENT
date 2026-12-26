@@ -273,3 +273,12 @@ Whenever this document is revisited:
 - Updated the device checklist: manual `gh auth status` uses `--no-refresh` to avoid rotating the stored token and forbids `--show-token`; check both accepted `termux.properties` paths and `am`; clarify that the verify reporter runs only `tests/test_bridge_v3_hardening.py`; add clear stop conditions for report-delivery failures, `TIMEOUT`, `REQUEST_FAILED`, and exit 1/3; add read-only lock and health snapshot checks after stop; note that background RUN_COMMAND stdout may not be visible in the shell.
 - Tests run for this audit: targeted Bridge V3 script/checklist-relevant tests and syntax checks only. CI result for the audit commit is checked on PR #131 after push.
 - No PR was merged or closed, no PR description was updated, no Bridge V3 activation occurred, and no device test was executed in this audit step.
+
+### Bridge V3 final reporting and failure handling audit — 2026-12-26
+
+- Audited every Issue #112 reporting path: `report_termux_checkout_diagnostics.py`, `start_bridge_v3_managed.py`, `stop_bridge_v3_managed.py`, `verify_bridge_v3_termux_and_report.py`, `safe_update_bridge_v3_checkout.py`, `bootstrap_bridge_v3_sidecar.py`, `activate_bridge_v3_sidecar.py`, and `report()` in `bridge_agent_v3_candidate.py`.
+- Tightened comment verification to require HTTP 201, a positive integer comment ID, exact body match, and the owner login. Fixed cases that accepted HTTP 200, skipped status 201 checks, or accepted boolean IDs.
+- Reporting failures now never print `PASS`: verify returns 3 with `RESULT=REPORT_FAILED`/`REPORT_DELIVERY=FAILED`, bootstrap and safe updater print `REPORT_FAILED` result lines and exit 1, start/stop print `ISSUE_112_REPORT=FAILED` and exit 1, and activator prints `ISSUE_112_REPORT=FAILED` also when GitHub auth is unavailable.
+- Invalid JSON/UTF-8 responses map to fixed error codes so response snippets or credentials never reach stdout, stderr, logs, reports, or exception text. Mock tests assert the token is absent everywhere.
+- Added `tests/test_bridge_v3_reporting_failures.py` covering network failure, HTTP error, redirect rejection, invalid response, non-201 status, boolean ID, and missing token/keyring for all reporting scripts. It also verifies V3 monitor report failure keeps `report_status=PENDING`, cursor unchanged, health `DEGRADED` (`NETWORK_ERROR`/`MONITOR_ERROR`), and retry delivers once without re-executing the task.
+- No phone command, activation, merge, close, V2/launcher change, authentication-store change, or real credential use was performed.
