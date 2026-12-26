@@ -225,18 +225,19 @@ def wait_for_report(task_id, timeout, expected_prefix):
 
 
 def main():
-    started = time.time()
-    cli_ready = False
-    child = None
+    """Preflight only; starting the monitor from this short-lived process is forbidden."""
     initial_launcher_hash = None
+    cli_ready = False
     try:
         initial_launcher_hash = launcher_hash()
         ensure_cli_auth()
         cli_ready = True
         commit = check_environment()
-        preflight_id = post_verified("\n".join([
+        report_id = post_verified("\\n".join([
             "BRIDGE_V3_ACTIVATION_PREFLIGHT",
             "RESULT=PASS",
+            "ACTIVATION=BLOCKED",
+            "REASON=V3_MANAGED_SUPERVISOR_REQUIRED",
             "COMMIT=" + commit,
             "DEVICE=" + platform.machine(),
             "PYTHON=" + sys.version.split()[0],
@@ -244,74 +245,17 @@ def main():
             "V2_LAUNCHER=UNCHANGED",
             "LOCAL_TASK_EXECUTION=DISABLED",
         ]))
-
-        if monitor_lock_is_free():
-            ensure_no_stale_state()
-            flags = (
-                os.O_WRONLY | os.O_CREAT | os.O_APPEND
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_NONBLOCK", 0)
-            )
-            log_fd = os.open(LOG, flags, 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(log_fd).st_mode):
-                    raise RuntimeError("V3_LOG_PATH_NOT_REGULAR")
-                os.fchmod(log_fd, 0o600)
-                env = monitor_environment()
-                child = subprocess.Popen(
-                    [sys.executable, "-B", str(CANDIDATE)],
-                    cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                    stdout=log_fd, stderr=subprocess.STDOUT,
-                    close_fds=True, start_new_session=True,
-                )
-            finally:
-                os.close(log_fd)
-        else:
-            child = None
-
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline and not fresh_healthy(started):
-            if child is not None and child.poll() is not None:
-                raise RuntimeError("V3_MONITOR_EXITED_" + str(child.returncode))
-            time.sleep(1)
-        if not fresh_healthy(started):
-            raise RuntimeError("V3_HEALTHY_HEARTBEAT_NOT_VERIFIED")
-
-        health_id = "v3_activation_health_" + str(int(time.time()))
-        health_comment = post_verified('GROK-CMD: {"id":"' + health_id + '","action":"health_check"}')
-        health_report = wait_for_report(health_id, 120, "GROK-DELIVERY-ID:")
-        if (
-            "HEALTH: HEALTHY" not in health_report.splitlines()
-            or f"SOURCE_COMMENT_ID: {health_comment}" not in health_report.splitlines()
-        ):
-            raise RuntimeError("V3_HEALTH_COMMAND_NOT_HEALTHY")
-
-        final_body = "\n".join([
-            "BRIDGE_V3_ACTIVATION_RESULT",
-            "RESULT=PASS",
-            "COMMIT=" + commit,
-            "PREFLIGHT_COMMENT_ID=" + str(preflight_id),
-            "HEALTH_COMMAND_COMMENT_ID=" + str(health_comment),
-            "HEALTH_REPORT=PASS",
-            "V3_MONITOR=HEALTHY",
-            "V2_LAUNCHER=UNCHANGED",
-            "LOCAL_TASK_EXECUTION=DISABLED",
-        ])
-        final_id = post_verified(final_body)
-        if launcher_hash() != initial_launcher_hash:
-            raise RuntimeError("V2_LAUNCHER_HASH_CHANGED")
-        print("BRIDGE_V3_ACTIVATION=PASS")
-        print("V3_MONITOR=HEALTHY")
-        print("READ_ONLY_HEALTH_CHECK=PASS")
-        print("V2_LAUNCHER=UNCHANGED")
-        print("ISSUE_112_FINAL_REPORT_ID=" + str(final_id))
-        return 0
+        print("BRIDGE_V3_ACTIVATION=BLOCKED")
+        print("REASON=V3_MANAGED_SUPERVISOR_REQUIRED")
+        print("MANAGED_ENTRY=scripts/start_bridge_v3_managed.sh")
+        print("ISSUE_112_PREFLIGHT_REPORT_ID=" + str(report_id))
+        return 2
     except Exception as exc:
         error = type(exc).__name__ + ":" + str(exc)
         try:
             if cli_ready:
-                report_id = post_verified("\n".join([
-                    "BRIDGE_V3_ACTIVATION_RESULT",
+                report_id = post_verified("\\n".join([
+                    "BRIDGE_V3_ACTIVATION_PREFLIGHT",
                     "RESULT=BLOCKED_OR_FAILED",
                     "ERROR=" + error[:200],
                     "V2_LAUNCHER=UNCHANGED" if (
@@ -326,5 +270,6 @@ def main():
         print("BRIDGE_V3_ACTIVATION=BLOCKED_OR_FAILED")
         print("REASON=" + error[:240])
         return 1
+
 if __name__ == "__main__":
     raise SystemExit(main())
