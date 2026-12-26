@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   validate-command:
+    if: ${{ github.event_name != 'issue_comment' || (github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
