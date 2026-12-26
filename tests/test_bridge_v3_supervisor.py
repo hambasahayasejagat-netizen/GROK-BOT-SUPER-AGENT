@@ -113,7 +113,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             marker = Path(directory) / "stop"
             lock = Path(directory) / "stop.lock"
             with patch.object(supervisor, "STOP_REQUEST", marker), patch.object(supervisor, "STOP_LOCK", lock):
-                marker.write_bytes(b"STOP\\n")
+                marker.write_bytes(b"STOP\n")
                 self.assertFalse(supervisor._clear_stale_stop_request(started_ns=0))
                 self.assertTrue(marker.exists())
                 self.assertTrue(supervisor._consume_stop_request())
