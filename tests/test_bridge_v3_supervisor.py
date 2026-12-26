@@ -65,12 +65,12 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             config = home / ".termux"
             config.mkdir()
             (config / "termux.properties").write_text(
-                "allow-external-apps = true\\n", encoding="utf-8"
+                "allow-external-apps = true\n", encoding="utf-8"
             )
             with patch.object(Path, "home", return_value=home):
                 self.assertTrue(managed_start._run_command_enabled())
             (config / "termux.properties").write_text(
-                "allow-external-apps = false\\n", encoding="utf-8"
+                "allow-external-apps = false\n", encoding="utf-8"
             )
             with patch.object(Path, "home", return_value=home):
                 self.assertFalse(managed_start._run_command_enabled())
@@ -78,12 +78,12 @@ class BridgeV3SupervisorTests(unittest.TestCase):
     def test_stop_marker_is_consumed_and_symlinks_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / "stop"
-            marker.write_bytes(b"STOP\\n")
+            marker.write_bytes(b"STOP\n")
             with patch.object(supervisor, "STOP_REQUEST", marker):
                 self.assertTrue(supervisor._consume_stop_request())
                 self.assertFalse(marker.exists())
                 target = Path(directory) / "target"
-                target.write_bytes(b"STOP\\n")
+                target.write_bytes(b"STOP\n")
                 marker.symlink_to(target)
                 with self.assertRaises(RuntimeError):
                     supervisor._consume_stop_request()
