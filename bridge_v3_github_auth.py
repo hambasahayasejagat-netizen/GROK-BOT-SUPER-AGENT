@@ -59,8 +59,15 @@ def _require_secure_keyring(run, binary, child_env):
     active = entries[0]
     if not isinstance(active, dict):
         raise RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")
-    if active.get("active") is not True or active.get("tokenSource") != "keyring":
+    username = active.get("login")
+    if (
+        active.get("active") is not True
+        or active.get("tokenSource") != "keyring"
+        or not isinstance(username, str)
+        or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", username)
+    ):
         raise RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")
+    return username
 
 
 def fresh_github_token(*, run=None, which=None, environ=None):
@@ -79,11 +86,11 @@ def fresh_github_token(*, run=None, which=None, environ=None):
 
     # Intentionally no timeout: killing gh during a rotating-token refresh can
     # invalidate the stored refresh credential and force interactive re-login.
-    _require_secure_keyring(run, binary, child_env)
+    username = _require_secure_keyring(run, binary, child_env)
     value = _run_cli(
         run,
         binary,
-        ["auth", "token", "--hostname", "github.com"],
+        ["auth", "token", "--hostname", "github.com", "--user", username],
         child_env,
         "GITHUB_CLI_TOKEN_REFRESH_FAILED",
     )
