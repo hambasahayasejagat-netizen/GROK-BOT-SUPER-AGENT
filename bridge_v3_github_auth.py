@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 
-_TOKEN = re.compile(r"^(?:ghp_|gho_|ghu_|github_pat_)[A-Za-z0-9_]{16,508}$")
+_TOKEN = re.compile(r"^(?:ghp_|gho_|ghu_|github_pat_)[A-Za-z0-9_]{1,4096}$")
 _ENV_TOKEN_KEYS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")
 
 
@@ -24,6 +24,7 @@ def fresh_github_token(*, run=None, which=None, environ=None):
     for key in _ENV_TOKEN_KEYS:
         child_env.pop(key, None)
     child_env.pop("GH_HOST", None)
+    child_env["GH_PROMPT_DISABLED"] = "1"
 
     # Intentionally no timeout: killing gh during a rotating-token refresh can
     # invalidate the stored refresh credential and force interactive re-login.
