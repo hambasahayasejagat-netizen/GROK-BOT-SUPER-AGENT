@@ -111,6 +111,17 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn("./gradlew --no-daemon test", self.workflow)
         self.assertIn("./gradlew --no-daemon assembleDebug", self.workflow)
 
+    def test_target_commit_is_verified_before_any_dependency_installation(self):
+        verify = self.workflow.index("      - name: Verify target commit belongs to main")
+        checkout = self.workflow.index("      - name: Checkout exact target commit")
+        setup_python = self.workflow.index("      - name: Set up Python")
+        install_system = self.workflow.index("      - name: Install Pillow native build dependencies")
+        install_python = self.workflow.index("      - name: Install pinned Python dependencies")
+        self.assertLess(checkout, verify)
+        self.assertLess(verify, setup_python)
+        self.assertLess(verify, install_system)
+        self.assertLess(verify, install_python)
+
     def test_artifact_is_bounded_and_untrusted(self):
         self.assertIn("os.O_NOFOLLOW", self.workflow)
         self.assertIn("stat.S_ISREG(metadata.st_mode)", self.workflow)
