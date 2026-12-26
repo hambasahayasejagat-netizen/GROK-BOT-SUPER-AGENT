@@ -14,10 +14,18 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn("  push:" + chr(10) + "    paths:" + chr(10) + '      - ".bridge-v3/trigger.txt"', self.workflow)
         self.assertIn('    - cron: "3/5 * * * *"', self.workflow)
         self.assertIn("  issue_comment:" + chr(10) + "    types: [created]", self.workflow)
-        # The workflow polls issue #112 through the API and validates each
-        # comment's author in the parser; no event-context job gate is needed.
         self.assertIn('/issues/112/comments?per_page=100', self.workflow)
         self.assertIn('comment.get("user", {}).get("login") != "hambasahayasejagat-netizen"', self.workflow)
+
+    def test_issue_comment_events_are_gated_to_owner_on_issue_112(self):
+        validate = self.workflow.split("  validate-command:\n", 1)[1].split(
+            "\n  isolated-task:\n", 1
+        )[0]
+        expected = "if: ${{ github.event_name != 'issue_comment' || (github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}"
+        self.assertIn(expected, validate)
+        self.assertIn("  schedule:", self.workflow)
+        self.assertIn("  workflow_dispatch:", self.workflow)
+        self.assertIn('      - ".bridge-v3/trigger.txt"', self.workflow)
 
     def test_owner_command_is_polled_and_strictly_validated(self):
         for expected in (

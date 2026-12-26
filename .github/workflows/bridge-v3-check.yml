@@ -10,6 +10,7 @@ on:
       - "scripts/activate_bridge_v3_sidecar.py"
       - ".github/workflows/bridge-v3-check.yml"
       - ".github/workflows/bridge-v3-task-runner.yml"
+      - ".github/workflows/bridge-v3-scheduled-comment-task-runner.yml"
 
 permissions:
   contents: read
