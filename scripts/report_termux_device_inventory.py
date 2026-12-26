@@ -106,6 +106,30 @@ def package_fields():
     return fields
 
 
+def host_identity_fields():
+    """Report host OS, dpkg architecture, and keyring daemon presence safely."""
+    fields = []
+    try:
+        os_release = platform.freedesktop_os_release()
+        pretty_name = os_release.get("PRETTY_NAME", "").strip()
+    except (OSError, AttributeError, UnicodeError):
+        pretty_name = ""
+    # Keep this field single-line and bounded; never include arbitrary file data.
+    pretty_name = re.sub(r"[^A-Za-z0-9 ._+()/-]", "", pretty_name)[:120]
+    fields.append("DISTRO=" + (pretty_name if pretty_name else "UNAVAILABLE"))
+
+    code, output = run(["dpkg", "--print-architecture"], timeout=10)
+    architecture = output.strip().splitlines()[0] if code == 0 and output.strip() else ""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", architecture):
+        architecture = "UNAVAILABLE"
+    fields.append("DPKG_ARCH=" + architecture)
+    fields.append(
+        "GNOME_KEYRING_DAEMON="
+        + ("AVAILABLE" if shutil.which("gnome-keyring-daemon") else "NOT_FOUND")
+    )
+    return fields
+
+
 def gh_version_fields():
     code, output = run(["gh", "--version"], timeout=10)
     version = None
@@ -232,6 +256,7 @@ def build_report():
         "TOKEN_PRINTED=NO",
         "DEVICE=" + platform.machine(),
     ]
+    fields.extend(host_identity_fields())
     fields.extend(package_fields())
     fields.extend(gh_version_fields())
     fields.extend(command_fields())
