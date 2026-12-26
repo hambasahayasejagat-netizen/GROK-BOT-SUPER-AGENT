@@ -108,6 +108,17 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 self.assertTrue(marker.exists())
 
 
+    def test_startup_cleanup_preserves_stop_marker_created_after_lock_acquisition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "stop"
+            lock = Path(directory) / "stop.lock"
+            with patch.object(supervisor, "STOP_REQUEST", marker), patch.object(supervisor, "STOP_LOCK", lock):
+                marker.write_bytes(b"STOP\\n")
+                self.assertFalse(supervisor._clear_stale_stop_request(started_ns=0))
+                self.assertTrue(marker.exists())
+                self.assertTrue(supervisor._consume_stop_request())
+                self.assertFalse(marker.exists())
+
     def test_stop_request_rechecks_supervisor_under_shared_marker_guard(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / "stop"
