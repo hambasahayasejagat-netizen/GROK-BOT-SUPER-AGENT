@@ -1,5 +1,6 @@
 import ast
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -89,6 +90,18 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 marker.symlink_to(target)
                 with self.assertRaises(RuntimeError):
                     supervisor._consume_stop_request()
+
+    def test_supervisor_rejects_nonfinite_and_future_heartbeats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            health = Path(directory) / "health.json"
+            with patch.object(supervisor, "HEALTH", health):
+                health.write_text('{"updated_epoch": NaN}', encoding="utf-8")
+                self.assertIsNone(supervisor._heartbeat_epoch())
+                health.write_text(
+                    '{"updated_epoch": ' + str(time.time() + 3600) + '}',
+                    encoding="utf-8",
+                )
+                self.assertIsNone(supervisor._heartbeat_epoch())
 
     def test_supervisor_reaps_child_if_heartbeat_validation_raises(self):
         class FakeChild:
