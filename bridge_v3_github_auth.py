@@ -62,6 +62,7 @@ def _require_secure_keyring(run, binary, child_env):
     username = active.get("login")
     if (
         active.get("active") is not True
+        or active.get("state") != "success"
         or active.get("tokenSource") != "keyring"
         or not isinstance(username, str)
         or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", username)
