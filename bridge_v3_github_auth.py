@@ -13,7 +13,7 @@ import subprocess
 # GitHub CLI's refreshable OAuth access token uses gho_. Do not accept ghu_
 # (GitHub App user token, expires after 8 hours) or ghs_ (installation token,
 # expires after 1 hour): this provider cannot refresh either token family.
-_TOKEN = re.compile(r"^(?:ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,4096}$")
+_TOKEN = re.compile(r"^gho_[A-Za-z0-9_]{20,4096}$")
 _ENV_TOKEN_KEYS = (
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
     "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
@@ -82,6 +82,8 @@ def _require_secure_keyring(run, binary, child_env, no_refresh=False):
         raise RuntimeError("GITHUB_CLI_AUTH_STATE_NOT_SUCCESS")
     if active.get("tokenSource") != "keyring":
         raise RuntimeError("GITHUB_CLI_TOKEN_SOURCE_NOT_KEYRING")
+    if active.get("refreshable") is not True:
+        raise RuntimeError("GITHUB_CLI_TOKEN_NOT_REFRESHABLE")
     username = active.get("login")
     if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", username):
         raise RuntimeError("GITHUB_CLI_LOGIN_INVALID")
