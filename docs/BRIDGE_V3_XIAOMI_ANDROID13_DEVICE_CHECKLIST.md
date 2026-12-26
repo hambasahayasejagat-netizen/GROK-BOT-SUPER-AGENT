@@ -49,7 +49,7 @@ Status: HOLD. PR #130, #132, dan #131 tidak di-merge atau ditutup oleh checklist
 
 ## Tahap 1 — Inventaris READ-ONLY di Termux (laporan otomatis ke Issue #112)
 
-Jalankan di sesi Termux biasa, bukan dari Bridge V3, dari root checkout repo di Termux. Skrip `scripts/report_termux_device_inventory.py` tidak memasang paket, tidak mengubah konfigurasi, dan tidak memutasi authentication store. Skrip membaca metadata status autentikasi untuk memastikan `tokenSource=keyring`, lalu meminta token melalui GitHub CLI dengan `--no-refresh` untuk mengirim komentar. Token berada di memori proses selama pengiriman terautentikasi, tetapi tidak dicetak atau dimasukkan ke laporan; opsi `--no-refresh` mencegah rotasi token. Token diakses dari keyring melalui GitHub CLI (`fresh_github_token(no_refresh=True)`) di memori hanya untuk mengirim komentar ke Issue #112; token tidak dicetak atau dimasukkan ke laporan, dan `--no-refresh` mencegah permintaan rotasi token.
+Jalankan di sesi Termux biasa, bukan dari Bridge V3, dari root checkout repo di Termux. Skrip `scripts/report_termux_device_inventory.py` tidak memasang paket, tidak mengubah konfigurasi, dan tidak memutasi authentication store. Skrip membaca metadata status autentikasi untuk memastikan `tokenSource=keyring`, lalu meminta token melalui GitHub CLI dengan `--no-refresh` untuk mengirim komentar. Token berada di memori proses selama pengiriman terautentikasi, tetapi tidak dicetak atau dimasukkan ke laporan; opsi `--no-refresh` mencegah rotasi token.
 
 ```bash
 python scripts/report_termux_device_inventory.py
