@@ -54,7 +54,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         source = LAUNCHER.read_text(encoding="utf-8")
         request_source = (ROOT / "scripts" / "start_bridge_v3_managed.py").read_text(encoding="utf-8")
         self.assertIn('"--es", "com.termux.RUN_COMMAND_RUNNER", "app-shell"', request_source)
-        self.assertNotIn("com.termux.RUN_COMMAND_BACKGROUND", request_source)
+        self.assertIn('"--ez", "com.termux.RUN_COMMAND_BACKGROUND", "true"', request_source)
         self.assertIn("bridge_v3_supervisor.py", request_source)
         self.assertNotIn("start-grok-bridge", source + request_source)
         self.assertNotIn("bridge_agent_v2", source + request_source)
@@ -150,9 +150,7 @@ class BridgeV3SupervisorTests(unittest.TestCase):
                 "Result", (), {"returncode": 0}
             )()),
             patch.object(managed_start, "_post_report", side_effect=RuntimeError("offline")),
-            patch.object(managed_start, "print", create=True) if False else patch(
-                "builtins.print"
-            ),
+            patch("builtins.print"),
         ):
             shutil_mock.which.return_value = "/system/bin/am"
             with patch.object(managed_start.Path, "is_file", return_value=True):
