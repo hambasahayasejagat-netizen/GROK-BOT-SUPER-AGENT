@@ -30,9 +30,9 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         self.assertLess(mkdir, callback)
         self.assertLess(callback, clone)
         self.assertIn(
-            "        def mark_target_created():\\n"
-            "            nonlocal target_created\\n"
-            "            target_created = True\\n",
+            "        def mark_target_created():\n"
+            "            nonlocal target_created\n"
+            "            target_created = True\n",
             self.source,
         )
         self.assertIn(
