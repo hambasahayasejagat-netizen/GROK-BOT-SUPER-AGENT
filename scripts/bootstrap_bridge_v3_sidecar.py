@@ -111,6 +111,18 @@ def post_report(token, body):
         raise BootstrapError("ISSUE_112_CONNECTION_FAILED") from None
 
 
+def is_expected_remote(value):
+    # Accept only canonical GitHub HTTPS/SSH remotes for this exact repository.
+    return isinstance(value, str) and value.strip() in {
+        "https://github.com/" + REPO,
+        "https://github.com/" + REPO + ".git",
+        "ssh://git@github.com/" + REPO,
+        "ssh://git@github.com/" + REPO + ".git",
+        "git@github.com:" + REPO,
+        "git@github.com:" + REPO + ".git",
+    }
+
+
 def validate_source_root(source_root):
     if source_root.is_symlink() or not source_root.is_dir():
         raise BootstrapError("SOURCE_WORKSPACE_NOT_FOUND_OR_UNSAFE")
@@ -118,7 +130,7 @@ def validate_source_root(source_root):
     if not (git_dir.is_dir() or git_dir.is_file()):
         raise BootstrapError("SOURCE_GIT_METADATA_NOT_FOUND")
     remote = run(["git", "remote", "get-url", "origin"], cwd=source_root, timeout=10)
-    if remote.returncode or REPO not in remote.stdout:
+    if remote.returncode or not is_expected_remote(remote.stdout):
         raise BootstrapError("SOURCE_GIT_REMOTE_MISMATCH")
     return source_root.resolve()
 
