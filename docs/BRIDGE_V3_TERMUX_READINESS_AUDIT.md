@@ -99,8 +99,12 @@ Legenda:
 3. `scripts/bootstrap_bridge_v3_sidecar.py` dan `scripts/activate_bridge_v3_sidecar.py`: menambahkan `XDG_RUNTIME_DIR` ke allowlist environment.
 4. Tes regresi ditambahkan di `tests/test_bridge_v3_supervisor.py`.
 
+## Checklist uji perangkat
+
+Langkah owner yang aman, bertahap, dan memakai laporan otomatis ke Issue #112 ada di `docs/BRIDGE_V3_XIAOMI_ANDROID13_DEVICE_CHECKLIST.md`. Checklist itu juga memuat daftar blocker manual owner, termasuk pemasangan paket dan unlock GNOME Keyring. Tidak ada perintah checklist yang dijalankan saat audit ini.
+
 ## Ringkasan status
 
-- **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`.
+- **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`. Head PR #131 `33a5ed2` lulus CI Python check 3.12/3.13/3.14 (`51916072133`) dan candidate checks 3.12/3.13 (`51916072103`).
 - **Belum terbukti**: keyring/D-Bus, `gh` keyring, wake lock/unlock, `RUN_COMMAND`, dan MIUI background behavior di HP.
 - **Tetap dilarang sampai verifikasi perangkat lulus**: aktivasi Bridge V3, perubahan launcher V2, perubahan authentication store.
