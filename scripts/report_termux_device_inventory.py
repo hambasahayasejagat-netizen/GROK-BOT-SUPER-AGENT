@@ -138,10 +138,12 @@ def gh_version_fields():
         if match:
             version = tuple(int(part) for part in match.groups())
     if version is None:
-        return ["GH_VERSION=UNAVAILABLE", "GH_VERSION_OK=NO"]
+        return ["GH=UNAVAILABLE", "GH_VERSION=UNAVAILABLE", "GH_VERSION_OK=NO"]
+    rendered = ".".join(str(part) for part in version)
     ok = "YES" if version >= MIN_GH_VERSION else "NO"
     return [
-        "GH_VERSION=" + ".".join(str(part) for part in version),
+        "GH=" + rendered,
+        "GH_VERSION=" + rendered,
         "GH_VERSION_OK=" + ok,
     ]
 
