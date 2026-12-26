@@ -8,6 +8,7 @@ the foreground task owner and keeps the monitor as its direct child.
 from __future__ import annotations
 
 import fcntl
+import math
 import os
 import signal
 import stat
@@ -78,7 +79,14 @@ def _heartbeat_epoch():
     finally:
         os.close(fd)
     value = data.get("updated_epoch") if isinstance(data, dict) else None
-    if type(value) not in (int, float) or value < 0:
+    if (
+        type(value) not in (int, float)
+        or not math.isfinite(float(value))
+        or value < 0
+        or float(value) > time.time() + 30
+    ):
+        # NaN/Infinity and implausibly future-dated heartbeats must never keep
+        # an unresponsive child alive indefinitely (e.g. after clock rollback).
         return None
     return float(value)
 
