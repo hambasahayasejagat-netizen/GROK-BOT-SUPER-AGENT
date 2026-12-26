@@ -28,6 +28,7 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
             "bridge_v3_workspace.py",
             "scripts/activate_bridge_v3_sidecar.py",
             "scripts/bootstrap_bridge_v3_sidecar.py",
+            "scripts/report_termux_device_inventory.py",
             "scripts/start_bridge_v3_managed.sh",
             "scripts/start_bridge_v3_managed.py",
             "scripts/stop_bridge_v3_managed.py",

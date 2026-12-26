@@ -48,9 +48,17 @@ Bridge V3 adalah sidecar tambahan; launcher V2 dan proses V2 tidak pernah diubah
 
 Status: belum dilakukan. Tidak ada PR yang di-merge atau ditutup.
 
-## Tahap 1 — Inventaris READ-ONLY di Termux (manual, tanpa laporan otomatis)
+## Tahap 1 — Inventaris READ-ONLY di Termux (laporan otomatis ke Issue #112)
 
-Jalankan di sesi Termux biasa, bukan dari Bridge V3. Perintah di blok ini read-only:
+Jalankan di sesi Termux biasa, bukan dari Bridge V3, dari root checkout repo di Termux. Skrip `scripts/report_termux_device_inventory.py` hanya membaca; skrip ini tidak memasang paket, tidak mengubah konfigurasi, dan tidak membaca/mencetak token atau isi authentication store. Token diambil dari keyring dengan `fresh_github_token(no_refresh=True)` hanya untuk mengirim komentar ke Issue #112.
+
+```bash
+python scripts/report_termux_device_inventory.py
+```
+
+Skrip **LAPOR OTOMATIS** komentar `BRIDGE_V3_TERMUX_DEVICE_INVENTORY` berisi `KEY=VALUE` ke Issue #112. Nilai yang diperiksa: `PACKAGE_GH`, `PACKAGE_DBUS`, `PACKAGE_GNOME_KEYRING`, `PACKAGE_TERMUX_TOOLS`, `PKG_MANAGER`, `GH_VERSION`, `GH_VERSION_OK`, `COMMAND_AM`, `COMMAND_GETPROP`, `COMMAND_TERMUX_WAKE_LOCK`, `COMMAND_TERMUX_WAKE_UNLOCK`, `TERMUX_PROPERTIES_SOURCE`, dan `ALLOW_EXTERNAL_APPS`. Skrip mencetak `ISSUE_112_REPORT_ID=<id>`, `ISSUE_112_REPORT_VERIFIED=YES` hanya setelah komentar terverifikasi (HTTP 201, ID bilangan bulat positif, body sama, penulis `hambasahayasejagat-netizen`), lalu `RESULT=PASS` dan exit 0 jika semua nilai sesuai. Jika ada nilai belum sesuai, `RESULT=INCOMPLETE` dan exit 1 tetapi laporan tetap terverifikasi. Jika laporan gagal, skrip mencetak `INVENTORY=FAILED`, `RESULT=REPORT_FAILED`, `ISSUE_112_REPORT=FAILED`, `ISSUE_112_REPORT_VERIFIED=NO`, tidak mencetak `PASS`, dan exit 1.
+
+Jika skrip tidak dapat dijalankan atau laporan gagal, periksa manual secara read-only (jangan mencetak token):
 
 ```bash
 pkg list-installed | grep -E '^(gh|dbus|gnome-keyring|termux-tools)/'
