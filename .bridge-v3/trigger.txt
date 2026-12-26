@@ -1,4 +1,4 @@
-bridge-v3-trigger=isolated-runner-retest-20261226-01
+bridge-v3-trigger=isolated-runner-retest-20261226-02
 source=bounded-path-filtered-push
 task=python_tests
-workflow_fix=isolated-module-execution-and-push-fallback
+workflow_fix=updated-fallback-test-expectations
