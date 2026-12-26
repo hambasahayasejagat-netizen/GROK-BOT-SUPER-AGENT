@@ -63,7 +63,7 @@ class SafeCheckoutUpdaterTests(unittest.TestCase):
         self.assertIn('/issues/{ISSUE}/comments', diagnostic)
         self.assertIn('response.status != 201', diagnostic)
         self.assertIn('NO_WORKTREE_MUTATION=YES', diagnostic)
-        self.assertIn('TOKEN_ACCESSED_VIA_GH_CLI=YES', diagnostic)
+        self.assertIn('TOKEN_ACCESS_METHOD=GH_CLI_NO_REFRESH', diagnostic)
         self.assertIn('TOKEN_PRINTED=NO', diagnostic)
         self.assertIn('AUTH_STORE_CONTENT_EXPOSED=NO', diagnostic)
         self.assertIn('AUTH_STORE_MUTATED=NO', diagnostic)
