@@ -142,7 +142,7 @@ def main():
         "--esa", "com.termux.RUN_COMMAND_ARGUMENTS",
         "-B," + str(supervisor),
         "--es", "com.termux.RUN_COMMAND_WORKDIR", str(ROOT),
-        "--ez", "com.termux.RUN_COMMAND_BACKGROUND", "true",
+        "--es", "com.termux.RUN_COMMAND_RUNNER", "app_shell",
     ]
     try:
         result = subprocess.run(
