@@ -4,17 +4,25 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import bridge_v3_supervisor as supervisor
-import start_bridge_v3_managed as managed_start
-
-
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bridge_v3_supervisor.py"
+
+# Keep the test module importable on main before the V3 source lands.
+# The whole class is skipped there; once the source exists, imports/tests run.
+if SOURCE.is_file():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bridge_v3_supervisor as supervisor
+    import start_bridge_v3_managed as managed_start
+else:
+    supervisor = None
+    managed_start = None
+
+
 LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
+@unittest.skipUnless(SOURCE.is_file(), "Bridge V3 supervisor is not present on this branch")
 class BridgeV3SupervisorTests(unittest.TestCase):
     def test_child_environment_strips_all_token_overrides(self):
         env = supervisor.monitor_environment({
@@ -112,9 +120,11 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             candidate.write_text("# test\\n", encoding="utf-8")
             log = root / "monitor.log"
             child = FakeChild()
-            with patch.object(supervisor, "CANDIDATE", candidate), \\
-                 patch.object(supervisor, "LOG", log), \\
-                 patch.object(supervisor, "_heartbeat_epoch", side_effect=RuntimeError("bad health")):
+            with (
+                patch.object(supervisor, "CANDIDATE", candidate),
+                patch.object(supervisor, "LOG", log),
+                patch.object(supervisor, "_heartbeat_epoch", side_effect=RuntimeError("bad health")),
+            ):
                 with self.assertRaises(RuntimeError):
                     supervisor._run_once(
                         popen_factory=lambda *args, **kwargs: child,
