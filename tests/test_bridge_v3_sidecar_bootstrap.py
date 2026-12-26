@@ -1,6 +1,11 @@
 """Static regression guards for the Termux sidecar bootstrap."""
 import ast
+import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts import bootstrap_bridge_v3_sidecar as bootstrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,11 +18,85 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source, filename=str(SOURCE))
 
+    def test_source_root_remote_must_match_exact_github_repository(self):
+        accepted = (
+            "https://github.com/" + bootstrap.REPO,
+            "https://github.com/" + bootstrap.REPO + ".git",
+            "ssh://git@github.com/" + bootstrap.REPO,
+            "ssh://git@github.com/" + bootstrap.REPO + ".git",
+            "git@github.com:" + bootstrap.REPO,
+            "git@github.com:" + bootstrap.REPO + ".git",
+        )
+        for remote_url in accepted:
+            with self.subTest(remote_url=remote_url):
+                self.assertTrue(bootstrap.is_expected_remote(remote_url))
+
+        malicious = "https://attacker.invalid/" + bootstrap.REPO + ".git.evil"
+        self.assertFalse(bootstrap.is_expected_remote(malicious))
+        self.assertFalse(bootstrap.is_expected_remote(
+            "https://github.com/" + bootstrap.REPO + ".attacker"
+        ))
+
+    def test_validate_source_root_rejects_remote_that_only_contains_repo_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / ".git").mkdir()
+            fake = SimpleNamespace(
+                returncode=0,
+                stdout="https://attacker.invalid/" + bootstrap.REPO + ".git.evil\n",
+                stderr="",
+            )
+            with patch.object(bootstrap, "run", return_value=fake):
+                with self.assertRaises(bootstrap.BootstrapError) as raised:
+                    bootstrap.validate_source_root(root)
+            self.assertEqual(str(raised.exception), "SOURCE_GIT_REMOTE_MISMATCH")
+
     def test_clone_is_new_main_sidecar_and_never_reuses_existing_path(self):
         self.assertIn('target.mkdir(mode=0o700, parents=False, exist_ok=False)', self.source)
         self.assertIn('"clone", "--branch", "main", "--single-branch"', self.source)
         self.assertIn('raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")', self.source)
         self.assertIn('EXPECTED_INTEGRATION', self.source)
+
+
+    def test_partial_sidecar_is_marked_as_created_before_clone_can_fail(self):
+        self.assertIn("def clone_sidecar(target, *, on_created=None):", self.source)
+        mkdir = self.source.index(
+            "target.mkdir(mode=0o700, parents=False, exist_ok=False)"
+        )
+        callback = self.source.index("        on_created()", mkdir)
+        clone = self.source.index('    result = run(', callback)
+        self.assertLess(mkdir, callback)
+        self.assertLess(callback, clone)
+        self.assertIn(
+            "        def mark_target_created():\n"
+            "            nonlocal target_created\n"
+            "            target_created = True\n",
+            self.source,
+        )
+        self.assertIn(
+            "commit = clone_sidecar(target, on_created=mark_target_created)",
+            self.source,
+        )
+        self.assertIn(
+            'reason = "SIDECAR_RETAINED_FOR_DIAGNOSTICS;" + reason',
+            self.source,
+        )
+
+
+    def test_clone_failure_invokes_creation_callback_and_retains_partial_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "sidecar"
+            callback_observations = []
+            failure = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.object(bootstrap, "run", return_value=failure):
+                with self.assertRaises(bootstrap.BootstrapError) as raised:
+                    bootstrap.clone_sidecar(
+                        target,
+                        on_created=lambda: callback_observations.append(target.is_dir()),
+                    )
+            self.assertEqual(callback_observations, [True])
+            self.assertTrue(target.is_dir())
+            self.assertEqual(str(raised.exception), "GIT_CLONE_FAILED")
 
     def test_original_checkout_is_workspace_only_and_not_mutated(self):
         self.assertIn('env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)', self.source)
