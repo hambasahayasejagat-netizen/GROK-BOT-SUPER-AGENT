@@ -233,7 +233,7 @@ def main():
         ensure_cli_auth()
         cli_ready = True
         commit = check_environment()
-        report_id = post_verified("\\n".join([
+        report_id = post_verified("\n".join([
             "BRIDGE_V3_ACTIVATION_PREFLIGHT",
             "RESULT=PASS",
             "ACTIVATION=BLOCKED",
@@ -254,7 +254,7 @@ def main():
         error = type(exc).__name__ + ":" + str(exc)
         try:
             if cli_ready:
-                report_id = post_verified("\\n".join([
+                report_id = post_verified("\n".join([
                     "BRIDGE_V3_ACTIVATION_PREFLIGHT",
                     "RESULT=BLOCKED_OR_FAILED",
                     "ERROR=" + error[:200],
