@@ -46,11 +46,14 @@ class BridgeV3SupervisorTests(unittest.TestCase):
 
     def test_managed_launcher_targets_only_v3_supervisor(self):
         source = LAUNCHER.read_text(encoding="utf-8")
-        self.assertIn("com.termux.RUN_COMMAND_BACKGROUND true", source)
-        self.assertIn("bridge_v3_supervisor.py", source)
-        self.assertNotIn("start-grok-bridge", source)
-        self.assertNotIn("bridge_agent_v2", source)
-        self.assertIn("V2_LAUNCHER=UNTOUCHED", source)
+        request_source = (ROOT / "scripts" / "start_bridge_v3_managed.py").read_text(encoding="utf-8")
+        self.assertIn("com.termux.RUN_COMMAND_BACKGROUND", request_source)
+        self.assertIn("bridge_v3_supervisor.py", request_source)
+        self.assertNotIn("start-grok-bridge", source + request_source)
+        self.assertNotIn("bridge_agent_v2", source + request_source)
+        self.assertIn("V2_LAUNCHER=UNTOUCHED", request_source)
+        self.assertIn("_post_report", request_source)
+        self.assertIn("fresh_github_token()", request_source)
 
     def test_restart_budget_is_bounded(self):
         self.assertEqual(supervisor.MAX_RESTARTS, 3)
