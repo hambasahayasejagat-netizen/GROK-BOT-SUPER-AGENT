@@ -12,6 +12,33 @@ Aturan keras:
 
 Setiap tahap yang ditandai **LAPOR OTOMATIS** mengirim komentar berisi `KEY=VALUE` ke Issue #112 dan memverifikasi HTTP 201, ID bilangan bulat positif, isi, serta penulis komentar. Tidak ada token yang dicetak atau dilampirkan. Jika pengiriman gagal, skrip mencetak `ISSUE_112_REPORT=FAILED` atau `REPORT_DELIVERY=FAILED`, tidak mencetak `PASS`, dan keluar dengan kode bukan nol; berhenti dan catat pesan itu.
 
+## Kondisi STOP wajib
+
+Berhenti segera dan jangan lanjut ke tahap berikutnya jika salah satu kondisi ini terjadi:
+
+1. Laporan Issue #112 gagal: `ISSUE_112_REPORT=FAILED`, `REPORT_DELIVERY=FAILED`, `ISSUE_112_REPORT_VERIFIED=NO`, `ISSUE_112_REPORT=FAILED_OR_TOKEN_UNAVAILABLE`, `RESULT=REPORT_FAILED`, `CHECKOUT_SYNC=REPORT_FAILED`, atau `DIAGNOSTIC=FAILED`.
+2. Exit code tidak sesuai: Tahap 3 preflight harus exit 2; skrip lain harus exit 0. Exit 1 atau 3 berarti berhenti.
+3. Kunci atau kredensial bermasalah: `GITHUB_CLI_SECURE_KEYRING_REQUIRED`, `GITHUB_CLI_NOT_AVAILABLE`, `GITHUB_CLI_SECURE_STORAGE_STATUS_FAILED`, `TOKEN_OUTPUT_INVALID`, atau `TOKEN_REFRESH_FAILED`.
+4. Checkout tidak aman: `LOCAL_BRANCH_NOT_MAIN`, `TRACKED_WORKTREE_NOT_CLEAN`, `LOCAL_MAIN_NOT_CURRENT`, `WRONG_GIT_REMOTE`, atau `EXISTING_V3_STATE_REQUIRES_RECONCILIATION`.
+5. Tes perangkat gagal: `RESULT=TEST_FAILED`, `RESULT=TIMEOUT`, atau `TESTS_FAILED` bukan 0.
+6. Managed start tidak terkirim atau diblokir: `RESULT=REQUEST_BLOCKED`, `RESULT=BLOCKED`, atau `RESULT=REQUEST_FAILED`.
+7. Setelah managed start: snapshot bukan `HEALTHY` dengan `AGE_SECONDS` <= 120, atau `SUPERVISOR_RUNNING=NO`.
+8. Setelah managed stop: `SUPERVISOR_RUNNING=YES`, atau snapshot masih `HEALTHY` setelah masa tunggu.
+9. Bridge V2 berhenti, di-restart, atau hash `V2_LAUNCHER_SHA256` berubah.
+10. Ada perintah atau skrip yang meminta `force-stop`, stop layanan Termux global, reset/clean git, perubahan launcher V2, atau perubahan authentication store.
+
+Saat STOP: catat tahap, output, dan ID laporan Issue #112 (jika ada). Jangan mengulang loop tanpa batas, jangan memperbaiki dengan reset/clean, dan jangan mengubah authentication store atau launcher V2.
+
+## Mekanisme rollback yang aman
+
+Bridge V3 adalah sidecar tambahan; launcher V2 dan proses V2 tidak pernah diubah. Rollback V3 tidak memerlukan perubahan V2:
+
+1. Hentikan hanya supervisor V3 dengan `python scripts/stop_bridge_v3_managed.py`. Skrip ini menulis marker `.bridge-v3-supervisor.stop` dan tidak memanggil stop layanan Termux global atau `force-stop`.
+2. Verifikasi read-only: `SUPERVISOR_RUNNING=NO`; V2 tetap berjalan; hash launcher V2 tidak berubah.
+3. Jangan menjalankan `git reset`, `git clean`, `git stash`, atau menghapus file state secara manual. File state runtime V3 sudah di-ignore lewat `.gitignore`.
+4. Jika stop gagal atau laporan Issue #112 gagal dikirim, perlakukan sebagai STOP. Jangan mematikan Termux secara global dan jangan menyentuh V2. Ulangi hanya setelah owner menyetujui.
+5. Rollback kode V3 dilakukan dengan tidak menjalankan V3 lagi sampai owner memutuskan; V2 tetap memakai launcher dan checkout yang sama.
+
 ## Tahap 0 — Keputusan owner (tanpa HP)
 
 1. Tutup PR #130 tanpa merge. PR #130 duplikat PR #132: tree keduanya sama.
@@ -67,7 +94,7 @@ gh auth status --json hosts --hostname github.com --active --no-refresh
 
 Nilai yang diharapkan: `state: success`, `active: true`, `login` milik owner, dan `tokenSource: keyring`. Jangan menyalin nilai token. Jika `tokenSource` bukan `keyring`, atau `state` bukan `success` (misalnya token kedaluwarsa), berhenti dan minta keputusan owner. Jangan reset, login ulang, atau mengganti authentication store.
 
-Catatan: skrip V3 di Tahap 3–5 memakai `bridge_v3_github_auth.fresh_github_token()`. Sesuai desain, `gh auth token` dapat me-refresh token OAuth saat skrip dijalankan setelah owner menyetujui uji. Itu bagian dari runtime V3, bukan perubahan authentication store manual.
+Catatan: skrip preflight read-only di Tahap 3 (`report_termux_checkout_diagnostics.py` dan `activate_bridge_v3_sidecar.py`) memakai `fresh_github_token(no_refresh=True)`. Kedua perintah `gh auth status` dan `gh auth token` berjalan dengan `--no-refresh`, sehingga preflight tidak merotasi atau menulis token ke authentication store. Jika token sudah kedaluwarsa atau tidak bisa dipakai tanpa refresh, preflight gagal tertutup dengan STOP; owner menanganinya manual di luar sesi ini. Skrip runtime Tahap 3 (`verify_bridge_v3_termux_and_report.py`), Tahap 4, dan Tahap 5 memakai `fresh_github_token()` biasa; sesuai desain, `gh auth token` dapat me-refresh token OAuth setelah owner menyetujui uji. Itu bagian dari runtime V3, bukan perubahan authentication store manual.
 
 Status: **BLOCKED** sampai `tokenSource: keyring` terbukti di HP.
 
@@ -82,8 +109,8 @@ python scripts/verify_bridge_v3_termux_and_report.py
 ```
 
 Hasil yang diharapkan:
-- `report_termux_checkout_diagnostics.py`: **LAPOR OTOMATIS** komentar `BRIDGE_V3_TERMUX_CHECKOUT_DIAGNOSTIC` ke Issue #112. Mode read-only: hanya `git remote/rev-parse/status/diff --stat` dengan `GIT_OPTIONAL_LOCKS=0` dan `GIT_TERMINAL_PROMPT=0`; tidak menulis worktree atau file. Output sukses: `DIAGNOSTIC=PASS`, `ISSUE_112_REPORT_ID=<id>`, `ISSUE_112_REPORT_VERIFIED=YES`, exit 0. Output gagal: `DIAGNOSTIC=FAILED`, `REASON=...`, `ISSUE_112_REPORT_VERIFIED=NO`, exit 1.
-- `activate_bridge_v3_sidecar.py`: **LAPOR OTOMATIS** komentar `BRIDGE_V3_ACTIVATION_PREFLIGHT` dengan `RESULT=PASS`, `ACTIVATION=BLOCKED`, `REASON=V3_MANAGED_SUPERVISOR_REQUIRED`, dan `V2_LAUNCHER_SHA256`. Output sukses preflight: `BRIDGE_V3_ACTIVATION=BLOCKED`, `REASON=V3_MANAGED_SUPERVISOR_REQUIRED`, `MANAGED_ENTRY=scripts/start_bridge_v3_managed.sh`, `ISSUE_112_PREFLIGHT_REPORT_ID=<id>`, exit 2. Exit 2 adalah hasil yang benar karena aktivasi memang diblokir. Simpan hash launcher untuk dibandingkan di Tahap 6. Jika exit 1, komentar berisi `RESULT=BLOCKED_OR_FAILED` dan `ERROR=...`; berhenti dan catat alasan. Jika gagal sebelum akses GitHub siap, skrip mencetak `ISSUE_112_REPORT=FAILED` tanpa komentar; itu juga kegagalan.
+- `report_termux_checkout_diagnostics.py`: **LAPOR OTOMATIS** komentar `BRIDGE_V3_TERMUX_CHECKOUT_DIAGNOSTIC` ke Issue #112. Mode read-only untuk checkout dan authentication store: hanya `git remote/rev-parse/status/diff --stat` dengan `GIT_OPTIONAL_LOCKS=0` dan `GIT_TERMINAL_PROMPT=0`; token diambil dengan `fresh_github_token(no_refresh=True)`; tidak menulis worktree, file, atau token. Output sukses: `DIAGNOSTIC=PASS`, `ISSUE_112_REPORT_ID=<id>`, `ISSUE_112_REPORT_VERIFIED=YES`, exit 0. Output gagal: `DIAGNOSTIC=FAILED`, `REASON=...`, `ISSUE_112_REPORT_VERIFIED=NO`, exit 1.
+- `activate_bridge_v3_sidecar.py`: **LAPOR OTOMATIS** komentar `BRIDGE_V3_ACTIVATION_PREFLIGHT` dengan `RESULT=PASS`, `ACTIVATION=BLOCKED`, `REASON=V3_MANAGED_SUPERVISOR_REQUIRED`, dan `V2_LAUNCHER_SHA256`. Preflight ini tidak menjalankan monitor, tidak membuat lock monitor, dan memakai `fresh_github_token(no_refresh=True)` sehingga authentication store tidak ditulis. Output sukses preflight: `BRIDGE_V3_ACTIVATION=BLOCKED`, `REASON=V3_MANAGED_SUPERVISOR_REQUIRED`, `MANAGED_ENTRY=scripts/start_bridge_v3_managed.sh`, `ISSUE_112_PREFLIGHT_REPORT_ID=<id>`, exit 2. Exit 2 adalah hasil yang benar karena aktivasi memang diblokir. Simpan hash launcher untuk dibandingkan di Tahap 6. Jika exit 1, komentar berisi `RESULT=BLOCKED_OR_FAILED` dan `ERROR=...`; berhenti dan catat alasan. Jika gagal sebelum akses GitHub siap, skrip mencetak `ISSUE_112_REPORT=FAILED` tanpa komentar; itu juga kegagalan.
 - `verify_bridge_v3_termux_and_report.py`: **LAPOR OTOMATIS** komentar berisi `TESTS_TOTAL`, `TESTS_FAILED`, `RESULT=PASS`/`TEST_FAILED`/`TIMEOUT`, dan `REPORT_DELIVERY` ke Issue #112. Skrip ini hanya menjalankan `tests/test_bridge_v3_hardening.py` di perangkat, bukan seluruh suite 212 tes. Output sukses: `RESULT=PASS`, `TESTS_FAILED=0`, `REPORT_DELIVERY=POSTED_TO_ISSUE_112`, exit 0 (exit code tes). Jika tes lulus tetapi laporan gagal dikirim, output berisi `RESULT=REPORT_FAILED`, `REPORT_DELIVERY=FAILED`, dan exit 3.
 
 Berhenti jika ada laporan `FAILED`, `BLOCKED_OR_FAILED`, `TEST_FAILED`, `TIMEOUT`, `REPORT_DELIVERY=FAILED`, `ISSUE_112_REPORT=FAILED`, atau exit code tak terduga (exit 3 berarti tes selesai tetapi laporan gagal dikirim).
@@ -95,6 +122,8 @@ Pastikan sesi D-Bus/keyring sudah aktif dan `DBUS_SESSION_BUS_ADDRESS`, `GNOME_K
 ```bash
 bash scripts/start_bridge_v3_managed.sh
 ```
+
+Catatan: jika `start_bridge_v3_managed.sh` mencetak `RESULT=BLOCKED` dengan `REASON=TERMUX_PREFIX_NOT_DETECTED` dan exit 2 sebelum Python berjalan, tidak ada laporan Issue #112 karena shell guard ini hanya untuk lingkungan non-Termux. Itu kondisi STOP.
 
 Hasil yang diharapkan:
 - Output: `TASK=bridge_v3_managed_start`, `RESULT=REQUEST_SUBMITTED`, `ISSUE_112_REPORT=PASS`, `ISSUE_112_REPORT_ID=<id>`, `V2_LAUNCHER=UNTOUCHED`, `RUNTIME_VERIFICATION=NOT_PERFORMED`, exit 0.
@@ -131,7 +160,7 @@ python -c "import sys; sys.path.insert(0,'scripts'); import stop_bridge_v3_manag
 python -c "import bridge_v3_health as h; s=h.read_snapshot('bridge_v3_health.json'); v=h.health_view(s); print('HEALTH', v['status'], 'AGE_SECONDS', v['age_seconds'])"
 ```
 
-Nilai yang diharapkan: `SUPERVISOR_RUNNING=NO` dan `HEALTH STOPPED` (atau `STALE` jika snapshot sudah lebih dari 120 detik). Supervisor mencetak `SUPERVISOR=STOPPED` dan `DEVICE_WAKE_LOCK=RELEASED` ke stdout task background jika output itu terlihat. Tidak ada perintah yang menghentikan Termux secara global atau menyentuh V2. Jika alat `ps` tersedia, pastikan tidak ada proses `bridge_agent_v3_candidate.py` yang tersisa.
+Nilai yang diharapkan: `SUPERVISOR_RUNNING=NO` dan `HEALTH STOPPED` (atau `STALE` jika snapshot sudah lebih dari 120 detik). Supervisor mencetak `SUPERVISOR=STOPPED` dan `DEVICE_WAKE_LOCK=RELEASED` ke stdout task background jika output itu terlihat. Tidak ada perintah yang menghentikan Termux secara global atau menyentuh V2. Jika alat `ps` tersedia, pastikan tidak ada proses `bridge_agent_v3_candidate.py` yang tersisa. Tahap ini adalah mekanisme rollback aman untuk V3; lihat bagian "Mekanisme rollback yang aman".
 
 ## Tahap 6 — Bukti penutup dan kompatibilitas V2
 
@@ -161,3 +190,4 @@ Exit 2 tetap hasil yang benar. Hash `V2_LAUNCHER_SHA256` harus sama dengan Tahap
 | Helper wake lock dan `am` | Pastikan `termux-wake-lock`, `termux-wake-unlock`, `am` tersedia | BELUM |
 | Pengaturan MIUI | Battery unrestricted, autostart, notifikasi Termux, lock di recents | BELUM |
 | Uji perangkat dan aktivasi | Jalankan Tahap 1–6 hanya setelah persetujuan owner | BELUM |
+| Preflight read-only/Sidecar bootstrap | Preflight memakai `--no-refresh`; `bootstrap_bridge_v3_sidecar.py` melaporkan `RESULT=BLOCKED` bila preflight exit 2, bukan PASS. | TERVERIFIKASI (mock) |

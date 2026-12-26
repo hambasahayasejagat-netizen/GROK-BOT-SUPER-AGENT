@@ -51,6 +51,30 @@ class FreshGitHubTokenTests(unittest.TestCase):
         )
         self.assertTrue(all("timeout" not in kwargs for _, kwargs in calls))
 
+    def test_no_refresh_option_uses_read_only_cli_commands(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            output = secure_status() if args[1:3] == ["auth", "status"] else "gho_" + "a" * 24
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        token = bridge_v3_github_auth.fresh_github_token(
+            run=run, which=lambda name: "gh", environ={"HOME": "/tmp"},
+            no_refresh=True,
+        )
+        self.assertEqual(token, "gho_" + "a" * 24)
+        self.assertEqual(
+            calls[0],
+            ["gh", "auth", "status", "--json", "hosts",
+             "--hostname", "github.com", "--active", "--no-refresh"],
+        )
+        self.assertEqual(
+            calls[1],
+            ["gh", "auth", "token", "--hostname", "github.com",
+             "--user", "owner-account", "--no-refresh"],
+        )
+
     def test_removes_token_environment_overrides_for_both_cli_commands(self):
         captured = []
 

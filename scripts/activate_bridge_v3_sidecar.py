@@ -54,8 +54,8 @@ def git(*args):
 
 
 def ensure_cli_auth():
-    """Verify GitHub CLI can provide a fresh credential before proceeding."""
-    bridge_v3_github_auth.fresh_github_token()
+    """Verify GitHub CLI can provide a stored credential without refreshing it."""
+    bridge_v3_github_auth.fresh_github_token(no_refresh=True)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -68,7 +68,7 @@ def api(method, path, body=None):
     request = urllib.request.Request(
         API + path, data=data, method=method,
         headers={
-            "Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(),
+            "Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(no_refresh=True),
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",

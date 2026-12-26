@@ -96,7 +96,7 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
     def test_preflight_uses_fresh_cli_credentials(self):
         self.assertIn("import bridge_v3_github_auth", self.source)
         self.assertIn("def ensure_cli_auth()", self.source)
-        self.assertIn("bridge_v3_github_auth.fresh_github_token()", self.source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token(no_refresh=True)", self.source)
         self.assertNotIn("def load_token()", self.source)
         self.assertNotIn("TOKEN_RE", self.source)
         api = next(
@@ -104,7 +104,7 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == "api"
         )
         api_source = ast.get_source_segment(self.source, api)
-        self.assertIn("bridge_v3_github_auth.fresh_github_token()", api_source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token(no_refresh=True)", api_source)
         self.assertNotIn("api(token,", self.source)
         self.assertNotIn("post_verified(token,", self.source)
 

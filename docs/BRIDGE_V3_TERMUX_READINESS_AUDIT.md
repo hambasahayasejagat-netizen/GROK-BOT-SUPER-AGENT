@@ -24,7 +24,7 @@ Legenda:
 | Paket `gh` di Termux | TERBUKTI | Resep Termux saat ini `gh` 2.108.0 (repo utama). |
 | Versi minimum untuk `--json hosts` | TERBUKTI | Fitur JSON `gh auth status` tersedia sejak gh 2.81.0; kode V3 memerlukan gh >= 2.81. |
 | Perintah yang dipakai | TERBUKTI | `gh auth status --json hosts --hostname github.com --active`, lalu `gh auth token --hostname github.com --user <login>`. Format JSON `hosts.github.com[].state/tokenSource/login` sesuai manual gh. |
-| Perilaku refresh token | TERBUKTI | `gh auth token` me-refresh token OAuth yang kedaluwarsa kecuali `--no-refresh`; kode sengaja tanpa timeout pendek agar refresh tidak terputus. Token `ghp_`/`github_pat_` tidak dirotasi otomatis. |
+| Perilaku refresh token | TERBUKTI | `gh auth status` dan `gh auth token` me-refresh token OAuth yang kedaluwarsa kecuali `--no-refresh`; kode sengaja tanpa timeout pendek agar refresh tidak terputus. Token `ghp_`/`github_pat_` tidak dirotasi otomatis. Preflight dan diagnostik read-only memakai `--no-refresh` sehingga tidak menulis authentication store. |
 | Environment `gh` | DIPERBAIKI | Allowlist environment sudah mencakup `PATH`, `HOME`, `PREFIX`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `GNOME_KEYRING_CONTROL`, konfigurasi TLS dan locale, serta Android; token env dibuang. |
 | Keyring nyata di HP | PERLU UJI PERANGKAT | Perlu login interaktif dengan keyring aktif dan bukti `tokenSource: keyring`. |
 
@@ -124,8 +124,20 @@ Audit semua skrip pengirim laporan Issue #112 memakai mock tanpa kredensial asli
 3. **Error acak tidak membocorkan respons atau token.** Respons non-JSON/UTF-8 tidak valid dipetakan ke kode tetap (`GITHUB_RESPONSE_INVALID`, `ISSUE_112_REPORT_INVALID`). Semua error HTTP/URL/redirect/kredensial memakai kode tetap tanpa nilai token; tidak ada token di stdout, stderr, log, body laporan, atau pesan error.
 4. **Mock test ditambahkan** di `tests/test_bridge_v3_reporting_failures.py` untuk jaringan gagal, HTTP error, redirect 302 (ditolak), respons tidak valid, status selain 201, ID boolean, dan token/keyring tidak tersedia pada semua poster laporan. Tes juga memastikan kegagalan laporan monitor V3 tetap menyimpan `report_status=PENDING`, mempertahankan cursor, dan menulis heartbeat `DEGRADED` (`NETWORK_ERROR` atau `MONITOR_ERROR`), bukan `HEALTHY`/`SENT` palsu; retry berikutnya mengirim sekali tanpa menjalankan ulang task.
 
+## Audit kesiapan perangkat final — 2026-12-26
+
+Audit ulang checklist, preflight, managed start/stop, rollback, dan pelaporan Issue #112 terhadap head `ba01ebf` menemukan dan memperbaiki hal berikut tanpa menjalankan perintah pada HP:
+
+1. **Preflight benar-benar read-only untuk authentication store.** `scripts/activate_bridge_v3_sidecar.py` dan `scripts/report_termux_checkout_diagnostics.py` sekarang memakai `fresh_github_token(no_refresh=True)`. `bridge_v3_github_auth.py` meneruskan `--no-refresh` ke `gh auth status` dan `gh auth token`, sehingga preflight dan diagnostik tidak merotasi atau menulis token ke keyring. Jika token tidak valid tanpa refresh, skrip gagal tertutup dan mencetak STOP; tidak ada PASS. Preflight tetap tidak menjalankan monitor dan tidak membuat lock monitor; `activate_bridge_v3_sidecar.py` hanya membaca launcher V2 (hash) dan tidak memanggil `Popen`.
+2. **Bootstrap sidecar tidak lagi salah melabeli preflight yang diblokir.** `scripts/bootstrap_bridge_v3_sidecar.py` sebelumnya menganggap exit 2 dari activator sebagai kegagalan. Sekarang exit 2 dengan penanda `BRIDGE_V3_ACTIVATION=BLOCKED` dan `REASON=V3_MANAGED_SUPERVISOR_REQUIRED` dilaporkan sebagai `RESULT=BLOCKED` dengan alasan `SIDECAR_PREFLIGHT_PASSED_ACTIVATION_BLOCKED`, bukan PASS. Exit 1 tetap `SIDECAR_ACTIVATION_FAILED`.
+3. **Managed start/stop dan rollback tidak menyentuh V2.** Managed start hanya mengirim `RUN_COMMAND` untuk `bridge_v3_supervisor.py` dengan environment non-rahasia; managed stop hanya menulis `.bridge-v3-supervisor.stop` dan meminta supervisor V3 berhenti. Tidak ada `force-stop`, stop layanan Termux global, perubahan launcher V2, atau perubahan proses V2. Rollback V3 adalah managed stop; langkah dan kondisi STOP ditulis eksplisit di checklist.
+4. **Semua skrip Termux melaporkan ke Issue #112 dan hanya menyatakan PASS setelah laporan terverifikasi.** Diperiksa ulang: diagnostics, activator, verify, managed start/stop, safe updater, bootstrap, dan `report()` kandidat. Satu-satunya output `PASS` yang tersisa adalah setelah verifikasi HTTP 201/ID/body/author, atau untuk preflight yang memang diblokir aktivasi. Shell guard `start_bridge_v3_managed.sh` untuk `PREFIX` bukan Termux tidak mengirim laporan (tidak ada Python yang berjalan); guard ini mencetak `RESULT=BLOCKED` exit 2 tanpa PASS dan dicatat sebagai kondisi STOP di checklist.
+5. **Checklist diperbarui:** ditambahkan daftar 10 kondisi STOP wajib, bagian "Mekanisme rollback yang aman", catatan preflight `--no-refresh`, catatan shell guard non-Termux, dan status verifikasi mock bootstrap/preflight.
+
+Status uji perangkat tidak berubah: keyring/D-Bus, `gh` keyring, wake lock, `RUN_COMMAND`, MIUI background, managed start/stop, dan stabilitas launcher V2 tetap **PERLU UJI PERANGKAT**.
+
 ## Ringkasan status
 
-- **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`. Head PR #131 `33a5ed2` lulus CI Python check 3.12/3.13/3.14 (`51916072133`) dan candidate checks 3.12/3.13 (`51916072103`).
+- **Siap secara repositori/CI**: kode, tes simulasi, dokumentasi, urutan merge `#132 -> #131`. Head PR #131 yang terverifikasi CI saat audit: `ba01ebf` lulus 5/5 check (`Python check` 3.12/3.13/3.14 dan `Bridge V3 candidate checks` 3.12/3.13; run `51950068163` dan `51950068167`). Commit audit kesiapan perangkat final ini menambahkan hardening preflight/bootstrap dan pembaruan checklist; hasil CI-nya ada di head PR #131 saat ini.
 - **Belum terbukti**: keyring/D-Bus, `gh` keyring, wake lock/unlock, `RUN_COMMAND`, dan MIUI background behavior di HP.
 - **Tetap dilarang sampai verifikasi perangkat lulus**: aktivasi Bridge V3, perubahan launcher V2, perubahan authentication store.

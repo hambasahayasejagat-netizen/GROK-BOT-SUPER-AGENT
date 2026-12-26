@@ -53,12 +53,15 @@ def _run_cli(run, binary, args, child_env, error_code):
     return value
 
 
-def _require_secure_keyring(run, binary, child_env):
+def _require_secure_keyring(run, binary, child_env, no_refresh=False):
     """Reject GitHub CLI credentials that came from plaintext config or env."""
+    args = ["auth", "status", "--json", "hosts", "--hostname", "github.com", "--active"]
+    if no_refresh:
+        args.append("--no-refresh")
     raw = _run_cli(
         run,
         binary,
-        ["auth", "status", "--json", "hosts", "--hostname", "github.com", "--active"],
+        args,
         child_env,
         "GITHUB_CLI_SECURE_STORAGE_STATUS_FAILED",
     )
@@ -85,8 +88,12 @@ def _require_secure_keyring(run, binary, child_env):
     return username
 
 
-def fresh_github_token(*, run=None, which=None, environ=None):
-    """Return one fresh github.com API token from the verified OS keyring."""
+def fresh_github_token(*, run=None, which=None, environ=None, no_refresh=False):
+    """Return one fresh github.com API token from the verified OS keyring.
+
+    Read-only callers pass ``no_refresh=True`` so the GitHub CLI never rotates
+    or writes a credential in the authentication store while they audit.
+    """
     run = run or subprocess.run
     which = which or shutil.which
     binary = which("gh")
@@ -105,11 +112,14 @@ def fresh_github_token(*, run=None, which=None, environ=None):
 
     # Intentionally no timeout: killing gh during a rotating-token refresh can
     # invalidate the stored refresh credential and force interactive re-login.
-    username = _require_secure_keyring(run, binary, child_env)
+    username = _require_secure_keyring(run, binary, child_env, no_refresh=no_refresh)
+    token_args = ["auth", "token", "--hostname", "github.com", "--user", username]
+    if no_refresh:
+        token_args.append("--no-refresh")
     value = _run_cli(
         run,
         binary,
-        ["auth", "token", "--hostname", "github.com", "--user", username],
+        token_args,
         child_env,
         "GITHUB_CLI_TOKEN_REFRESH_FAILED",
     )

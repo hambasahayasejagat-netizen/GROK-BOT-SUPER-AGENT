@@ -339,6 +339,24 @@ class DiagnosticsUpdaterBootstrapReportingTests(ReportingScriptStaticsMixin, uni
                 self.assertNotIn("DIAGNOSTIC=PASS", text)
                 self.assert_no_token(text)
 
+    def test_diagnostic_uses_read_only_keyring_token(self):
+        output = io.StringIO()
+        seen = []
+
+        def responder(request):
+            body = json.loads(request.data.decode("utf-8"))["body"]
+            return FakeResponse(payload={"id": 555, "body": body, "user": {"login": OWNER}})
+
+        with contextlib.redirect_stdout(output), \
+                patch.object(self.diagnostic, "git", side_effect=self.fake_diagnostic_git), \
+                patch.object(self.diagnostic.urllib.request, "build_opener",
+                             lambda *a, **k: FakeOpener(responder, seen)), \
+                patch.object(self.diagnostic.bridge_v3_github_auth, "fresh_github_token",
+                             return_value=TOKEN) as token_provider:
+            code = self.diagnostic.main()
+        self.assertEqual(code, 0)
+        token_provider.assert_called_once_with(no_refresh=True)
+
     def test_diagnostic_success_requires_verified_comment(self):
         def responder(request):
             body = json.loads(request.data.decode("utf-8"))["body"]
@@ -443,6 +461,45 @@ class DiagnosticsUpdaterBootstrapReportingTests(ReportingScriptStaticsMixin, uni
                 for request in seen:
                     self.assert_no_token(request.data.decode("utf-8"))
 
+    def test_bootstrap_preflight_blocked_is_reported_as_blocked_not_pass(self):
+        output = io.StringIO()
+        blocked = SimpleNamespace(
+            returncode=2,
+            stdout="BRIDGE_V3_ACTIVATION=BLOCKED\nREASON=V3_MANAGED_SUPERVISOR_REQUIRED\n",
+            stderr="",
+        )
+        with patch.object(self.bootstrap, "validate_source_root", return_value=ROOT), \
+                patch.object(self.bootstrap, "clone_sidecar", return_value="a" * 40), \
+                patch.object(self.bootstrap, "run", return_value=blocked), \
+                patch.object(self.bootstrap, "post_report", return_value=999) as post, \
+                patch.object(sys, "argv", ["bootstrap_bridge_v3_sidecar.py"]), \
+                contextlib.redirect_stdout(output):
+            code = self.bootstrap.main()
+        text = output.getvalue()
+        self.assertEqual(code, 1)
+        self.assertIn("RESULT=BLOCKED", text)
+        self.assertIn("SIDECAR_PREFLIGHT_PASSED_ACTIVATION_BLOCKED", text)
+        self.assertIn("ISSUE_112_REPORT=VERIFIED", text)
+        self.assertNotIn("RESULT=PASS", text)
+        self.assertEqual(post.call_count, 1)
+        self.assert_no_token(text)
+
+    def test_bootstrap_activation_failure_is_reported_as_failed(self):
+        output = io.StringIO()
+        failed = SimpleNamespace(returncode=1, stdout="", stderr="")
+        with patch.object(self.bootstrap, "validate_source_root", return_value=ROOT), \
+                patch.object(self.bootstrap, "clone_sidecar", return_value="a" * 40), \
+                patch.object(self.bootstrap, "run", return_value=failed), \
+                patch.object(self.bootstrap, "post_report", return_value=998), \
+                patch.object(sys, "argv", ["bootstrap_bridge_v3_sidecar.py"]), \
+                contextlib.redirect_stdout(output):
+            code = self.bootstrap.main()
+        text = output.getvalue()
+        self.assertEqual(code, 1)
+        self.assertIn("SIDECAR_ACTIVATION_FAILED", text)
+        self.assertNotIn("RESULT=PASS", text)
+        self.assert_no_token(text)
+
     def test_bootstrap_report_failure_does_not_print_task_pass(self):
         output = io.StringIO()
         with patch.object(self.bootstrap, "validate_source_root", return_value=ROOT), \
@@ -510,7 +567,7 @@ class ActivationReportingTests(ReportingScriptStaticsMixin, unittest.TestCase):
         output = io.StringIO()
         with patch.object(self.activate, "launcher_hash", return_value="ABSENT"), \
                 patch.object(self.activate.bridge_v3_github_auth, "fresh_github_token",
-                             side_effect=RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")), \
+                             side_effect=RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED")) as token_provider, \
                 contextlib.redirect_stdout(output):
             code = self.activate.main()
         text = output.getvalue()
@@ -519,6 +576,19 @@ class ActivationReportingTests(ReportingScriptStaticsMixin, unittest.TestCase):
         self.assertIn("BRIDGE_V3_ACTIVATION=BLOCKED_OR_FAILED", text)
         self.assertNotIn("RESULT=PASS", text)
         self.assert_no_token(text)
+        token_provider.assert_called_with(no_refresh=True)
+
+    def test_preflight_keyring_check_never_refreshes_stored_token(self):
+        output = io.StringIO()
+        with patch.object(self.activate, "launcher_hash", return_value="ABSENT"), \
+                patch.object(self.activate, "check_environment", return_value="a" * 40), \
+                patch.object(self.activate, "post_verified", return_value=321), \
+                patch.object(self.activate.bridge_v3_github_auth, "fresh_github_token",
+                             return_value=TOKEN) as token_provider, \
+                contextlib.redirect_stdout(output):
+            code = self.activate.main()
+        self.assertEqual(code, 2)
+        token_provider.assert_called_once_with(no_refresh=True)
 
 
 def make_fake_requests():

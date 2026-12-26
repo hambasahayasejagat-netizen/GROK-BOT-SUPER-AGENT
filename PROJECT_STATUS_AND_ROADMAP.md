@@ -282,3 +282,13 @@ Whenever this document is revisited:
 - Invalid JSON/UTF-8 responses map to fixed error codes so response snippets or credentials never reach stdout, stderr, logs, reports, or exception text. Mock tests assert the token is absent everywhere.
 - Added `tests/test_bridge_v3_reporting_failures.py` covering network failure, HTTP error, redirect rejection, invalid response, non-201 status, boolean ID, and missing token/keyring for all reporting scripts. It also verifies V3 monitor report failure keeps `report_status=PENDING`, cursor unchanged, health `DEGRADED` (`NETWORK_ERROR`/`MONITOR_ERROR`), and retry delivers once without re-executing the task.
 - No phone command, activation, merge, close, V2/launcher change, authentication-store change, or real credential use was performed.
+
+### Bridge V3 final device readiness preparation — 2026-12-26
+
+- Audited the Xiaomi Android 13 device checklist, preflight, managed start/stop, rollback, and every Termux Issue #112 reporting script against head `ba01ebf`.
+- Made preflight and read-only checkout diagnostics truly read-only for the authentication store: `bridge_v3_github_auth.py` now supports `no_refresh=True` and passes `--no-refresh` to both `gh auth status` and `gh auth token`; `activate_bridge_v3_sidecar.py` and `report_termux_checkout_diagnostics.py` use it. An expired token now fails closed instead of refreshing the keyring during read-only checks.
+- Fixed `bootstrap_bridge_v3_sidecar.py` to treat the preflight activator's expected exit 2 (`BRIDGE_V3_ACTIVATION=BLOCKED` / `REASON=V3_MANAGED_SUPERVISOR_REQUIRED`) as `RESULT=BLOCKED` with reason `SIDECAR_PREFLIGHT_PASSED_ACTIVATION_BLOCKED`, not as a failure or PASS. Other non-zero exits remain `SIDECAR_ACTIVATION_FAILED`.
+- Updated the device checklist with 10 mandatory STOP conditions, an explicit safe V3 rollback section (managed stop only; never touch V2/launcher/auth store), `--no-refresh` preflight notes, and the non-Termux shell guard caveat.
+- Verified managed start/stop and rollback paths do not touch Bridge V2 or its launcher; no `force-stop`, global Termux stop, reset/clean, or V2 launcher edit exists in the V3 path.
+- Targeted tests PASS: 105 tests across the 7 affected test modules; `py_compile` PASS; `bash -n scripts/start_bridge_v3_managed.sh` PASS. CI for this commit is checked on PR #131 after push.
+- No phone command, Bridge V3 activation, merge/close, V2/launcher change, authentication-store change, or real credential use was performed.

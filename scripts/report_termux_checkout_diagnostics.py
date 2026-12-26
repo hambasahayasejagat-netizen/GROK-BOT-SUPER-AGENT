@@ -73,12 +73,13 @@ def main():
             "STATUS_PATHS_END",
             "NO_FILE_CONTENTS_OR_DIFFS_UPLOADED=YES",
             "NO_WORKTREE_MUTATION=YES",
+            "AUTH_STORE_READ_ONLY=YES",
         ])
         request = urllib.request.Request(
             API + f"/repos/{REPO}/issues/{ISSUE}/comments",
             data=json.dumps({"body": body}).encode(),
             method="POST",
-            headers={"Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(),
+            headers={"Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(no_refresh=True),
                      "Accept": "application/vnd.github+json",
                      "X-GitHub-Api-Version": "2022-11-28",
                      "Content-Type": "application/json",

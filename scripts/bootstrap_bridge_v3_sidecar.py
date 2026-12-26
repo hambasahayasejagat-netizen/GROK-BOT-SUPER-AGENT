@@ -184,9 +184,18 @@ def main():
             cwd=target, env=env, timeout=240,
         )
         activation_exit = str(activation.returncode)
-        if activation.returncode != 0:
+        activation_output = activation.stdout or ""
+        preflight_blocked = (
+            activation.returncode == 2
+            and "BRIDGE_V3_ACTIVATION=BLOCKED" in activation_output
+            and "REASON=V3_MANAGED_SUPERVISOR_REQUIRED" in activation_output
+        )
+        if preflight_blocked:
+            result, reason = "BLOCKED", "SIDECAR_PREFLIGHT_PASSED_ACTIVATION_BLOCKED"
+        elif activation.returncode != 0:
             raise BootstrapError("SIDECAR_ACTIVATION_FAILED")
-        result, reason = "PASS", "SIDECAR_ACTIVE_HEALTH_VERIFIED"
+        else:
+            result, reason = "PASS", "SIDECAR_ACTIVE_HEALTH_VERIFIED"
     except Exception as exc:
         reason = str(exc)[:160] if isinstance(exc, BootstrapError) else type(exc).__name__
         if target_created:
