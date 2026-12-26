@@ -234,6 +234,54 @@ class BridgeV3SupervisorTests(unittest.TestCase):
         default_clock = inspect.signature(supervisor.supervise).parameters["clock"].default
         self.assertIs(default_clock, time.monotonic)
 
+    def test_wake_lock_helper_requires_supported_termux_command(self):
+        with patch.object(supervisor.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "TERMUX_WAKE_LOCK_COMMAND_UNAVAILABLE"):
+                supervisor._run_wake_lock("termux-wake-lock")
+
+    def test_wake_lock_helper_checks_command_result(self):
+        with (
+            patch.object(supervisor.shutil, "which", return_value="/usr/bin/termux-wake-lock"),
+            patch.object(supervisor.subprocess, "run", return_value=type(
+                "Result", (), {"returncode": 0}
+            )()) as run,
+        ):
+            supervisor._run_wake_lock("termux-wake-lock")
+            self.assertEqual(run.call_args.args[0], ["/usr/bin/termux-wake-lock"])
+            self.assertTrue(run.call_args.kwargs["check"] is False)
+            self.assertEqual(run.call_args.kwargs["timeout"], 10)
+
+    def test_main_holds_and_releases_wake_lock_around_supervisor(self):
+        calls = []
+        with (
+            patch.dict(supervisor.os.environ, {
+                "ANDROID_ROOT": "/system",
+                "PREFIX": "/data/data/com.termux/files/usr",
+            }, clear=True),
+            patch.object(supervisor, "_run_wake_lock", side_effect=lambda name: calls.append(name)),
+            patch.object(supervisor, "supervise", return_value=0),
+            patch.object(supervisor.signal, "signal"),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(supervisor.main(), 0)
+        self.assertEqual(calls, ["termux-wake-lock", "termux-wake-unlock"])
+
+    def test_main_fails_closed_when_wake_lock_is_unavailable(self):
+        with (
+            patch.dict(supervisor.os.environ, {
+                "ANDROID_ROOT": "/system",
+                "PREFIX": "/data/data/com.termux/files/usr",
+            }, clear=True),
+            patch.object(supervisor, "_run_wake_lock", side_effect=RuntimeError(
+                "TERMUX_WAKE_LOCK_COMMAND_UNAVAILABLE"
+            )),
+            patch.object(supervisor, "supervise") as run_supervisor,
+            patch.object(supervisor.signal, "signal"),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(supervisor.main(), 1)
+        run_supervisor.assert_not_called()
+
     def test_restart_budget_is_bounded(self):
         self.assertEqual(supervisor.MAX_RESTARTS, 3)
         self.assertLessEqual(supervisor.HEARTBEAT_STALE_SECONDS, 180)
