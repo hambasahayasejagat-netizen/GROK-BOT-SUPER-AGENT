@@ -27,7 +27,7 @@ REPO = "hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT"
 ISSUE = 112
 EXPECTED_INTEGRATION = "8d0e057555d6c46ad5e6f6add0669190de5b86e0"
 API = "https://api.github.com"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+TOKEN_RE = re.compile(r"^(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 ROOT = Path(__file__).resolve().parents[1]
 CANDIDATE = ROOT / "bridge_agent_v3_candidate.py"
 LOCK = ROOT / ".bridge-v3-monitor.lock"
@@ -52,7 +52,7 @@ def git(*args):
 
 def token_from_output(value):
     matches = set(re.findall(
-        r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+        r"(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
         value or "",
     ))
     return next(iter(matches)) if len(matches) == 1 else ""
@@ -78,6 +78,11 @@ def load_token():
         )
         if result.returncode == 0:
             value = token_from_output(result.stdout)
+            if not value and re.search(r"\b(?:ghs|ghu)_", result.stdout):
+                raise RuntimeError(
+                    "GITHUB_CLI_EXPIRING_TOKEN_UNSUPPORTED; "
+                    "USE_GH_AUTH_LOGIN_NO_EXPIRING"
+                )
     if not TOKEN_RE.fullmatch(value):
         raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
     return value
