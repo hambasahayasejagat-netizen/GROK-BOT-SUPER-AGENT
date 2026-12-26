@@ -77,6 +77,18 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
                 self.assertNotIn("unittest", source)
                 self.assertNotIn("gradlew", source)
 
+    def test_activator_and_monitor_share_cli_managed_credential_source(self):
+        self.assertIn("ghu_[A-Za-z0-9_]{20,}", self.source)
+        self.assertIn("import bridge_v3_github_auth", self.source)
+        helper = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "load_token"
+        )
+        helper_source = ast.get_source_segment(self.source, helper)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", helper_source)
+        self.assertNotIn("os.environ.get(\"GITHUB_TOKEN\"", helper_source)
+        self.assertNotIn("dotenv_values", helper_source)
+
     def test_cli_expiring_access_tokens_are_supported_without_accepting_refresh_tokens(self):
         self.assertIn("ghu_[A-Za-z0-9_]{20,}", self.source)
         self.assertIn("gh[po]_[A-Za-z0-9_]{20,}", self.source)
