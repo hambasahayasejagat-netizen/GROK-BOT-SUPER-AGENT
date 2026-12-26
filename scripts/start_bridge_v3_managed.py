@@ -170,6 +170,9 @@ def main():
         print("ISSUE_112_REPORT_ID=" + str(report_id))
     except Exception:
         print("ISSUE_112_REPORT=FAILED")
+        report_failed = True
+    else:
+        report_failed = False
 
     print("TASK=bridge_v3_managed_start")
     print("RESULT=" + ("REQUEST_SUBMITTED" if submitted else "REQUEST_FAILED"))
@@ -178,6 +181,9 @@ def main():
     print("RUNTIME_VERIFICATION=NOT_PERFORMED")
     if not submitted:
         print("REASON=" + detail)
+        return 1
+    if report_failed:
+        print("REASON=ISSUE_112_REPORT_FAILED")
         return 1
     return 0
 
