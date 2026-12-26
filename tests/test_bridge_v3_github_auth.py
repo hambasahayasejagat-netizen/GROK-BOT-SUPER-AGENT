@@ -1,18 +1,34 @@
-"""Tests for fresh, non-cached GitHub CLI authentication."""
+"""Tests for fresh GitHub CLI credentials and secure keyring enforcement."""
+import json
 import unittest
 from types import SimpleNamespace
 
 import bridge_v3_github_auth
 
 
+def secure_status():
+    return json.dumps({
+        "hosts": {
+            "github.com": [{
+                "active": True,
+                "tokenSource": "keyring",
+                "refreshable": True,
+            }]
+        }
+    })
+
+
 class FreshGitHubTokenTests(unittest.TestCase):
-    def test_requests_a_new_token_from_cli_for_each_invocation(self):
+    def test_requests_a_new_securely_stored_token_for_each_invocation(self):
         calls = []
         tokens = ["gho_a", "gho_b"]
 
         def run(args, **kwargs):
             calls.append((args, kwargs))
-            return SimpleNamespace(returncode=0, stdout=tokens[len(calls) - 1] + "\n")
+            if args[1:3] == ["auth", "status"]:
+                return SimpleNamespace(returncode=0, stdout=secure_status())
+            index = sum(1 for call, _ in calls if call[1:3] == ["auth", "token"]) - 1
+            return SimpleNamespace(returncode=0, stdout=tokens[index] + "\n")
 
         first = bridge_v3_github_auth.fresh_github_token(
             run=run, which=lambda name: "/usr/bin/gh", environ={"HOME": "/tmp"}
@@ -21,16 +37,25 @@ class FreshGitHubTokenTests(unittest.TestCase):
             run=run, which=lambda name: "/usr/bin/gh", environ={"HOME": "/tmp"}
         )
         self.assertEqual((first, second), tuple(tokens))
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[0][0], ["/usr/bin/gh", "auth", "token", "--hostname", "github.com"])
-        self.assertNotIn("timeout", calls[0][1])
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(
+            calls[0][0],
+            ["/usr/bin/gh", "auth", "status", "--json", "hosts",
+             "--hostname", "github.com", "--active"],
+        )
+        self.assertEqual(
+            calls[1][0],
+            ["/usr/bin/gh", "auth", "token", "--hostname", "github.com"],
+        )
+        self.assertTrue(all("timeout" not in kwargs for _, kwargs in calls))
 
-    def test_removes_token_environment_overrides_but_keeps_cli_config_context(self):
-        captured = {}
+    def test_removes_token_environment_overrides_for_both_cli_commands(self):
+        captured = []
 
         def run(args, **kwargs):
-            captured.update(kwargs["env"])
-            return SimpleNamespace(returncode=0, stdout="gho_" + "c" * 24)
+            captured.append(kwargs["env"])
+            output = secure_status() if args[1:3] == ["auth", "status"] else "gho_" + "c" * 24
+            return SimpleNamespace(returncode=0, stdout=output)
 
         bridge_v3_github_auth.fresh_github_token(
             run=run,
@@ -44,34 +69,76 @@ class FreshGitHubTokenTests(unittest.TestCase):
                 "GH_HOST": "attacker.invalid",
             },
         )
-        self.assertEqual(captured["GH_CONFIG_DIR"], "/safe/gh-config")
-        for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
-            self.assertNotIn(key, captured)
+        self.assertEqual(len(captured), 2)
+        for env in captured:
+            self.assertEqual(env["GH_CONFIG_DIR"], "/safe/gh-config")
+            for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+                self.assertNotIn(key, env)
+            self.assertEqual(env["GH_PROMPT_DISABLED"], "1")
 
-    def test_fails_closed_when_cli_is_missing_or_refresh_fails(self):
+    def test_rejects_plaintext_config_fallback_before_reading_token(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({
+                    "hosts": {
+                        "github.com": [{
+                            "active": True,
+                            "tokenSource": "/data/data/com.termux/files/home/.config/gh/hosts.yml",
+                        }]
+                    }
+                }),
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_SECURE_KEYRING_REQUIRED"):
+            bridge_v3_github_auth.fresh_github_token(
+                run=run, which=lambda name: "gh", environ={"HOME": "/tmp"}
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:3], ["auth", "status"])
+
+    def test_fails_closed_when_cli_is_missing_or_secure_status_fails(self):
         with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_NOT_AVAILABLE"):
             bridge_v3_github_auth.fresh_github_token(which=lambda name: None)
-        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_TOKEN_REFRESH_FAILED"):
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_SECURE_STORAGE_STATUS_FAILED"):
             bridge_v3_github_auth.fresh_github_token(
                 which=lambda name: "gh",
-                run=lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="secret-token"),
+                run=lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout=""),
+            )
+        with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_SECURE_STORAGE_STATUS_INVALID"):
+            bridge_v3_github_auth.fresh_github_token(
+                which=lambda name: "gh",
+                run=lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="not-json"),
             )
 
     def test_rejects_non_cli_token_families_and_malformed_output(self):
         rejected = (
-            "ghu_" + "d" * 24,       # GitHub App user token: expires after 8 hours
-            "ghs_" + "e" * 24,       # GitHub App installation token: expires after 1 hour
-            "ghr_" + "f" * 24,       # GitHub App refresh token, not an API bearer token
+            "ghu_" + "d" * 24,
+            "ghs_" + "e" * 24,
+            "ghr_" + "f" * 24,
             "ghu_" + "d" * 24 + "\nextra",
             "not-a-token",
         )
         for output in rejected:
             with self.subTest(output_prefix=output[:4]):
+                calls = 0
+
+                def run(args, **kwargs):
+                    nonlocal calls
+                    calls += 1
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=secure_status() if args[1:3] == ["auth", "status"] else output,
+                    )
+
                 with self.assertRaisesRegex(RuntimeError, "GITHUB_CLI_TOKEN_OUTPUT_INVALID"):
                     bridge_v3_github_auth.fresh_github_token(
-                        which=lambda name: "gh",
-                        run=lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=output),
+                        which=lambda name: "gh", run=run
                     )
+                self.assertEqual(calls, 2)
 
 
 if __name__ == "__main__":
