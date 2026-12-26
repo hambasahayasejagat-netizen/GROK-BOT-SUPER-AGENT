@@ -176,6 +176,7 @@ def monitor_environment():
         "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
         "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
         "BRIDGE_WORKSPACE_ROOT", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+        "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL",
     )
     env = {key: os.environ[key] for key in allowed if key in os.environ}
     env["BRIDGE_GITHUB_AUTH_MODE"] = "gh_cli_refresh"
