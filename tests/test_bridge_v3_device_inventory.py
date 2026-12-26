@@ -99,6 +99,8 @@ class DeviceInventoryTests(unittest.TestCase):
                 return pkg_code, pkg_output
             if args == ["gh", "--version"]:
                 return gh_code, gh_output
+            if args == ["dpkg", "--print-architecture"]:
+                return 0, "arm64\n"
             raise AssertionError(args)
 
         return runner
@@ -145,6 +147,9 @@ class DeviceInventoryTests(unittest.TestCase):
         self.assertIn("PACKAGE_DBUS=INSTALLED", text)
         self.assertIn("PACKAGE_GNOME_KEYRING=INSTALLED", text)
         self.assertIn("PACKAGE_TERMUX_TOOLS=INSTALLED", text)
+        self.assertIn("DISTRO=", text)
+        self.assertIn("DPKG_ARCH=arm64", text)
+        self.assertIn("GNOME_KEYRING_DAEMON=AVAILABLE", text)
         self.assertIn("GH_VERSION=2.108.0", text)
         self.assertIn("GH_VERSION_OK=YES", text)
         self.assertIn("COMMAND_AM=AVAILABLE", text)
