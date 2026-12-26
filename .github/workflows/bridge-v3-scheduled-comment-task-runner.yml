@@ -6,7 +6,7 @@ on:
     paths:
       - ".bridge-v3/trigger.txt"
   schedule:
-    - cron: "2/5 * * * *"
+    - cron: "3/5 * * * *"
   issue_comment:
     types: [created]
 
