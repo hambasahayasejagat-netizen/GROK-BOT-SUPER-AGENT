@@ -19,6 +19,31 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         self.assertIn('raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")', self.source)
         self.assertIn('EXPECTED_INTEGRATION', self.source)
 
+
+    def test_partial_sidecar_is_marked_as_created_before_clone_can_fail(self):
+        self.assertIn("def clone_sidecar(target, *, on_created=None):", self.source)
+        mkdir = self.source.index(
+            "target.mkdir(mode=0o700, parents=False, exist_ok=False)"
+        )
+        callback = self.source.index("        on_created()", mkdir)
+        clone = self.source.index('    result = run(', callback)
+        self.assertLess(mkdir, callback)
+        self.assertLess(callback, clone)
+        self.assertIn(
+            "        def mark_target_created():\\n"
+            "            nonlocal target_created\\n"
+            "            target_created = True\\n",
+            self.source,
+        )
+        self.assertIn(
+            "commit = clone_sidecar(target, on_created=mark_target_created)",
+            self.source,
+        )
+        self.assertIn(
+            'reason = "SIDECAR_RETAINED_FOR_DIAGNOSTICS;" + reason',
+            self.source,
+        )
+
     def test_original_checkout_is_workspace_only_and_not_mutated(self):
         self.assertIn('env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)', self.source)
         self.assertIn('"EXISTING_CHECKOUT_MODIFIED=NO"', self.source)
