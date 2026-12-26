@@ -271,6 +271,7 @@ def build_report():
             if line.startswith("PACKAGE_")
         )
         and "GH_VERSION_OK=YES" in fields
+        and "GNOME_KEYRING_DAEMON=AVAILABLE" in fields
         and all(
             line.split("=", 1)[1] == "AVAILABLE"
             for line in fields
