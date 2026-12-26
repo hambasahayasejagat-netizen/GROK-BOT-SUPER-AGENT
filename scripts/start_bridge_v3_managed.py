@@ -97,18 +97,31 @@ def _run_command_enabled():
     return values == ["true"]
 
 
+
+def _blocked(reason):
+    try:
+        report_id = _post_report("REQUEST_BLOCKED", reason)
+        print("ISSUE_112_REPORT=PASS")
+        print("ISSUE_112_REPORT_ID=" + str(report_id))
+    except Exception:
+        print("ISSUE_112_REPORT=FAILED")
+        print("TASK=bridge_v3_managed_start")
+        print("RESULT=BLOCKED")
+        print("REASON=ISSUE_112_REPORT_FAILED")
+        print("V2_LAUNCHER=UNTOUCHED")
+        return 1
+    print("TASK=bridge_v3_managed_start")
+    print("RESULT=BLOCKED")
+    print("REASON=" + reason)
+    print("V2_LAUNCHER=UNTOUCHED")
+    return 2
+
 def main():
     if not (os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA")):
-        print("TASK=bridge_v3_managed_start")
-        print("RESULT=BLOCKED")
-        print("REASON=ANDROID_ENVIRONMENT_NOT_DETECTED")
-        return 2
+        return _blocked("ANDROID_ENVIRONMENT_NOT_DETECTED")
     prefix = os.environ.get("PREFIX", "")
     if not prefix.startswith("/data/data/com.termux"):
-        print("TASK=bridge_v3_managed_start")
-        print("RESULT=BLOCKED")
-        print("REASON=TERMUX_PREFIX_NOT_DETECTED")
-        return 2
+        return _blocked("TERMUX_PREFIX_NOT_DETECTED")
 
     supervisor = ROOT / "bridge_v3_supervisor.py"
     python = Path(sys.executable)
@@ -129,10 +142,7 @@ def main():
         not supervisor.is_file() or supervisor.is_symlink()
         or not python.is_file() or not am
     ):
-        print("TASK=bridge_v3_managed_start")
-        print("RESULT=BLOCKED")
-        print("REASON=V3_RUNTIME_FILES_UNAVAILABLE")
-        return 2
+        return _blocked("V3_RUNTIME_FILES_UNAVAILABLE")
 
     command = [
         am, "startservice",
