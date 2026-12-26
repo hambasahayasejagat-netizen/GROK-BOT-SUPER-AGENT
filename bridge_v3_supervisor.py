@@ -11,6 +11,7 @@ import fcntl
 import math
 import os
 import signal
+import shutil
 import stat
 import subprocess
 import sys
