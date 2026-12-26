@@ -1,5 +1,6 @@
 """Static safety checks for the Termux Bridge V3 sidecar activator."""
 import ast
+import re
 import unittest
 from pathlib import Path
 
