@@ -16,9 +16,9 @@ Setiap tahap yang ditandai **LAPOR OTOMATIS** mengirim komentar berisi `KEY=VALU
 
 Berhenti segera dan jangan lanjut ke tahap berikutnya jika salah satu kondisi ini terjadi:
 
-1. Laporan Issue #112 gagal: `ISSUE_112_REPORT=FAILED`, `REPORT_DELIVERY=FAILED`, `ISSUE_112_REPORT_VERIFIED=NO`, `ISSUE_112_REPORT=FAILED_OR_TOKEN_UNAVAILABLE`, `RESULT=REPORT_FAILED`, `CHECKOUT_SYNC=REPORT_FAILED`, atau `DIAGNOSTIC=FAILED`.
+1. Laporan Issue #112 gagal: `ISSUE_112_REPORT=FAILED`, `REPORT_DELIVERY=FAILED`, `ISSUE_112_REPORT_VERIFIED=NO`, `ISSUE_112_REPORT=FAILED_OR_TOKEN_UNAVAILABLE`, `RESULT=REPORT_FAILED`, `CHECKOUT_SYNC=REPORT_FAILED`, atau `DIAGNOSTIC=FAILED`. Untuk inventaris Tahap 1, `INVENTORY=PASS`/`INCOMPLETE` hanya menjelaskan hasil pemeriksaan lokal; jika `REPORT_DELIVERY=FAILED` atau `ISSUE_112_REPORT_VERIFIED=NO`, laporan belum terkirim dan wajib STOP.
 2. Exit code tidak sesuai: Tahap 3 preflight harus exit 2; skrip lain harus exit 0. Exit 1 atau 3 berarti berhenti.
-3. Kunci atau kredensial bermasalah: `GITHUB_CLI_TOKEN_SOURCE_NOT_KEYRING`, `GITHUB_CLI_AUTH_STATE_NOT_SUCCESS`, `GITHUB_CLI_GITHUB_HOST_NOT_ACTIVE`, `GITHUB_CLI_GITHUB_HOST_NOT_UNIQUE`, `GITHUB_CLI_NOT_AVAILABLE`, `GITHUB_CLI_SECURE_STORAGE_STATUS_FAILED`, `TOKEN_OUTPUT_INVALID`, atau `TOKEN_REFRESH_FAILED`.
+3. Kunci atau kredensial bermasalah: `GITHUB_CLI_TOKEN_SOURCE_NOT_KEYRING`, `GITHUB_CLI_AUTH_STATE_NOT_SUCCESS`, `GITHUB_CLI_GITHUB_HOST_NOT_ACTIVE`, `GITHUB_CLI_GITHUB_HOST_NOT_UNIQUE`, `GITHUB_CLI_AUTH_ENTRY_INVALID`, `GITHUB_CLI_LOGIN_INVALID`, `GITHUB_CLI_NOT_AVAILABLE`, `GITHUB_CLI_SECURE_STORAGE_STATUS_FAILED`, `GITHUB_CLI_SECURE_STORAGE_STATUS_INVALID`, `GITHUB_CLI_TOKEN_REFRESH_FAILED`, atau `GITHUB_CLI_TOKEN_OUTPUT_INVALID`. Jangan mencoba login ulang, reset, atau mengganti keyring secara otomatis.
 4. Checkout tidak aman: `LOCAL_BRANCH_NOT_MAIN`, `TRACKED_WORKTREE_NOT_CLEAN`, `LOCAL_MAIN_NOT_CURRENT`, `WRONG_GIT_REMOTE`, atau `EXISTING_V3_STATE_REQUIRES_RECONCILIATION`.
 5. Tes perangkat gagal: `RESULT=TEST_FAILED`, `RESULT=TIMEOUT`, atau `TESTS_FAILED` bukan 0.
 6. Managed start tidak terkirim atau diblokir: `RESULT=REQUEST_BLOCKED`, `RESULT=BLOCKED`, atau `RESULT=REQUEST_FAILED`.
@@ -41,12 +41,11 @@ Bridge V3 adalah sidecar tambahan; launcher V2 dan proses V2 tidak pernah diubah
 
 ## Tahap 0 — Keputusan owner (tanpa HP)
 
-1. Tutup PR #130 tanpa merge. PR #130 duplikat PR #132: tree keduanya sama.
-2. Merge PR #132 terlebih dahulu, lalu PR #131.
-3. Pastikan owner sudah membaca `docs/BRIDGE_V3_READY_FOR_ACTIVATION.md` dan menyetujui uji perangkat.
-4. Jangan melakukan perubahan authentication store atau launcher V2 pada tahap ini.
+1. Pertahankan PR #130, #132, dan #131 dalam status yang ada sampai owner memberi keputusan terpisah. Tidak ada penutupan atau penggabungan otomatis.
+2. Pastikan owner sudah membaca `docs/BRIDGE_V3_READY_FOR_ACTIVATION.md` sebelum keputusan uji perangkat.
+3. Jangan melakukan perubahan authentication store atau launcher V2 pada tahap ini.
 
-Status: belum dilakukan. Tidak ada PR yang di-merge atau ditutup.
+Status: HOLD. PR #130, #132, dan #131 tidak di-merge atau ditutup oleh checklist ini.
 
 ## Tahap 1 — Inventaris READ-ONLY di Termux (laporan otomatis ke Issue #112)
 
@@ -56,7 +55,7 @@ Jalankan di sesi Termux biasa, bukan dari Bridge V3, dari root checkout repo di 
 python scripts/report_termux_device_inventory.py
 ```
 
-Skrip **LAPOR OTOMATIS** komentar `BRIDGE_V3_TERMUX_DEVICE_INVENTORY` berisi `KEY=VALUE` ke Issue #112. Nilai yang diperiksa: `PACKAGE_GH`, `PACKAGE_DBUS`, `PACKAGE_GNOME_KEYRING`, `PACKAGE_TERMUX_TOOLS`, `PKG_MANAGER`, `GH_VERSION`, `GH_VERSION_OK`, `COMMAND_AM`, `COMMAND_GETPROP`, `COMMAND_TERMUX_WAKE_LOCK`, `COMMAND_TERMUX_WAKE_UNLOCK`, `TERMUX_PROPERTIES_TERMUX_DIR`, `TERMUX_PROPERTIES_CONFIG_DIR`, `ALLOW_EXTERNAL_APPS_TERMUX_DIR`, `ALLOW_EXTERNAL_APPS_CONFIG_DIR`, `ALLOW_EXTERNAL_APPS_SOURCE`, `ALLOW_EXTERNAL_APPS`, dan `ALLOW_EXTERNAL_APPS_EFFECTIVE`. Kedua lokasi `termux.properties` diperiksa secara terpisah dan nilai masing-masing dilaporkan. Nilai efektif mengikuti aturan launcher: file `~/.termux/termux.properties` dipakai jika ada, selain itu fallback ke `~/.config/termux/termux.properties`. Konflik `TRUE`/`FALSE` antar-lokasi, duplikasi, symlink, dan nilai tidak valid dilaporkan sebagai `CONFLICT`, `DUPLICATE`, atau `INVALID` dan tidak pernah `PASS`. Skrip mencetak `ISSUE_112_REPORT_ID=<id>`, `ISSUE_112_REPORT_VERIFIED=YES` hanya setelah komentar terverifikasi (HTTP 201, ID bilangan bulat positif, body sama, penulis `hambasahayasejagat-netizen`), lalu `RESULT=PASS` dan exit 0 jika semua nilai sesuai. Jika ada nilai belum sesuai, `RESULT=INCOMPLETE` dan exit 1 tetapi laporan tetap terverifikasi. Jika laporan gagal, skrip mencetak `INVENTORY=FAILED`, `RESULT=REPORT_FAILED`, `ISSUE_112_REPORT=FAILED`, `ISSUE_112_REPORT_VERIFIED=NO`, tidak mencetak `PASS`, dan exit 1.
+Skrip **LAPOR OTOMATIS** komentar `BRIDGE_V3_TERMUX_DEVICE_INVENTORY` berisi `KEY=VALUE` ke Issue #112. Nilai yang diperiksa: `PACKAGE_GH`, `PACKAGE_DBUS`, `PACKAGE_GNOME_KEYRING`, `PACKAGE_TERMUX_TOOLS`, `PKG_MANAGER`, `GH_VERSION`, `GH_VERSION_OK`, `COMMAND_AM`, `COMMAND_GETPROP`, `COMMAND_TERMUX_WAKE_LOCK`, `COMMAND_TERMUX_WAKE_UNLOCK`, `TERMUX_PROPERTIES_TERMUX_DIR`, `TERMUX_PROPERTIES_CONFIG_DIR`, `ALLOW_EXTERNAL_APPS_TERMUX_DIR`, `ALLOW_EXTERNAL_APPS_CONFIG_DIR`, `ALLOW_EXTERNAL_APPS_SOURCE`, `ALLOW_EXTERNAL_APPS`, dan `ALLOW_EXTERNAL_APPS_EFFECTIVE`. Kedua lokasi `termux.properties` diperiksa secara terpisah dan nilai masing-masing dilaporkan. Nilai efektif mengikuti aturan launcher: file `~/.termux/termux.properties` dipakai jika ada, selain itu fallback ke `~/.config/termux/termux.properties`. Konflik `TRUE`/`FALSE` antar-lokasi, duplikasi, symlink, dan nilai tidak valid dilaporkan sebagai `CONFLICT`, `DUPLICATE`, atau `INVALID` dan tidak pernah `PASS`. Skrip mencetak isi inventaris dan `INVENTORY=PASS` atau `INVENTORY=INCOMPLETE` sebelum mencoba pengiriman. Jika pengiriman berhasil, skrip mencetak `ISSUE_112_REPORT_ID=<id>` dan `ISSUE_112_REPORT_VERIFIED=YES` setelah komentar terverifikasi (HTTP 201, ID bilangan bulat positif, body sama, penulis `hambasahayasejagat-netizen`). Jika inventaris lengkap dan laporan terverifikasi, exit 0; jika inventaris belum lengkap tetapi laporan terverifikasi, exit 1. Jika autentikasi atau pengiriman gagal, isi inventaris tetap tampil, disusul `ISSUE_112_REPORT=FAILED`, `REPORT_DELIVERY=FAILED`, `REASON=<kode-terredaksi>`, `ISSUE_112_REPORT_VERIFIED=NO`, dan exit 1. `INVENTORY=PASS` bukan bukti bahwa komentar sudah terkirim; delivery hanya berhasil jika `ISSUE_112_REPORT_VERIFIED=YES`.
 
 Jika skrip tidak dapat dijalankan atau laporan gagal, periksa manual secara read-only (jangan mencetak token):
 
@@ -187,8 +186,8 @@ Exit 2 tetap hasil yang benar. Hash `V2_LAUNCHER_SHA256` harus sama dengan Tahap
 
 | Blocker | Tindakan manual owner | Status |
 |---|---|---|
-| PR #130 duplikat | Tutup tanpa merge setelah instruksi owner | BELUM |
-| Urutan merge | Merge PR #132 lalu PR #131 | BELUM |
+| PR #130 duplikat | Tahan; jangan tutup atau merge tanpa keputusan owner | HOLD |
+| Keputusan PR | PR #130/#132/#131 tetap open/draft/unmerged sampai keputusan owner | HOLD |
 | Checkout `main` bersih | `main` sama dengan `origin/main`; tidak ada edit lokal/untracked non-ignored | BELUM |
 | Paket `gh`, `dbus`, `gnome-keyring` | Pasang manual di Termux; `gnome-keyring` dari repo `x11` | BELUM |
 | Sesi D-Bus | Jalankan dan ekspor `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` di shell yang sama sebelum managed start | BELUM |
