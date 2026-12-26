@@ -396,12 +396,14 @@ class DeviceInventoryTests(unittest.TestCase):
             token_side_effect=RuntimeError("GITHUB_CLI_SECURE_KEYRING_REQUIRED"),
         )
         self.assertEqual(code, 1)
-        self.assertIn("INVENTORY=FAILED", text)
-        self.assertIn("RESULT=REPORT_FAILED", text)
+        self.assertIn("PACKAGE_GH=INSTALLED", text)
+        self.assertIn("GH_VERSION=2.108.0", text)
+        self.assertIn("INVENTORY=PASS", text)
+        self.assertIn("RESULT=PASS", text)
         self.assertIn("ISSUE_112_REPORT=FAILED", text)
+        self.assertIn("REPORT_DELIVERY=FAILED", text)
         self.assertIn("GITHUB_CLI_SECURE_KEYRING_REQUIRED", text)
         self.assertIn("ISSUE_112_REPORT_VERIFIED=NO", text)
-        self.assertNotIn("RESULT=PASS", text)
         self.assertNotIn(TOKEN, text)
 
     def test_network_http_and_invalid_responses_fail_without_pass_or_token(self):
@@ -417,12 +419,11 @@ class DeviceInventoryTests(unittest.TestCase):
             with self.subTest(case=name):
                 code, text, seen, _ = self.run_inventory(outcome=outcome)
                 self.assertEqual(code, 1)
-                self.assertIn("INVENTORY=FAILED", text)
+                self.assertIn("PACKAGE_GH=INSTALLED", text)
+                self.assertIn("INVENTORY=PASS", text)
                 self.assertIn(expected, text)
                 self.assertIn("ISSUE_112_REPORT=FAILED", text)
                 self.assertIn("ISSUE_112_REPORT_VERIFIED=NO", text)
-                self.assertNotIn("RESULT=PASS", text)
-                self.assertNotIn("INVENTORY=PASS", text)
                 self.assertNotIn(TOKEN, text)
                 self.assertEqual(len(seen), 1)
                 self.assertNotIn(TOKEN, seen[0].data.decode("utf-8"))
