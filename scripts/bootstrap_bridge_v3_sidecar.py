@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -22,9 +21,19 @@ OWNER = "hambasahayasejagat-netizen"
 ISSUE = 112
 API = "https://api.github.com"
 CLONE_URL = "https://github.com/" + REPO + ".git"
-TOKEN_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 EXPECTED_INTEGRATION = "8d0e057555d6c46ad5e6f6add0669190de5b86e0"
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
+
+ACTIVATOR_ENV_ALLOWED = (
+    "PATH", "HOME", "PREFIX", "ANDROID_ROOT", "ANDROID_DATA",
+    "LANG", "TMPDIR", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+    "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS",
+    "GNOME_KEYRING_CONTROL",
+)
 
 
 class BootstrapError(RuntimeError):
@@ -39,39 +48,16 @@ def run(args, *, cwd=None, env=None, timeout=120):
     )
 
 
-def safe_token(value):
-    value = value.strip() if isinstance(value, str) else ""
-    return value if TOKEN_RE.fullmatch(value) else ""
-
-
-def load_token(source_root):
-    token = safe_token(os.environ.get("GITHUB_TOKEN", ""))
-    env_file = source_root / ".env"
-    if not token and env_file.exists():
-        if env_file.is_symlink() or not env_file.is_file() or env_file.stat().st_size > 1_000_000:
-            raise BootstrapError("SOURCE_ENV_FILE_UNSAFE")
-        try:
-            from dotenv import dotenv_values
-            token = safe_token(str(dotenv_values(env_file).get("GITHUB_TOKEN") or ""))
-        except ImportError:
-            for line in env_file.read_text(encoding="utf-8").splitlines():
-                if line.startswith("GITHUB_TOKEN="):
-                    raw = line.partition("=")[2].strip()
-                    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
-                        raw = raw[1:-1]
-                    token = safe_token(raw)
-                    break
-    if not token and shutil.which("gh"):
-        result = run(["gh", "auth", "token", "--hostname", "github.com"], cwd=source_root, timeout=10)
-        matches = set(re.findall(
-            r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
-            result.stdout or "",
-        ))
-        if result.returncode == 0 and len(matches) == 1:
-            token = safe_token(matches.pop())
-    if not token:
-        raise BootstrapError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
-    return token
+def activator_environment(source_root):
+    """Pass only non-secret runtime settings to the activator subprocess."""
+    env = {
+        key: os.environ[key]
+        for key in ACTIVATOR_ENV_ALLOWED
+        if key in os.environ
+    }
+    env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -79,13 +65,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post_report(token, body):
+def post_report(body):
     request = urllib.request.Request(
         API + f"/repos/{REPO}/issues/{ISSUE}/comments",
         data=json.dumps({"body": body}).encode("utf-8"),
         method="POST",
         headers={
-            "Authorization": "Bearer " + token,
+            "Authorization": "Bearer " + bridge_v3_github_auth.fresh_github_token(),
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
@@ -173,7 +159,6 @@ def main():
     source_arg = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else Path.home() / "GROK-BOT-SUPER-AGENT"
     source_root = source_arg
     target = Path.home() / "GROK-BOT-SUPER-AGENT-V3-SIDECAR"
-    token = ""
     result = "BLOCKED"
     reason = "NOT_STARTED"
     commit = "UNKNOWN"
@@ -182,16 +167,13 @@ def main():
     target_created = False
     try:
         source_root = validate_source_root(source_root)
-        token = load_token(source_root)
+
         def mark_target_created():
             nonlocal target_created
             target_created = True
 
         commit = clone_sidecar(target, on_created=mark_target_created)
-        env = os.environ.copy()
-        env["GITHUB_TOKEN"] = token
-        env["BRIDGE_WORKSPACE_ROOT"] = str(source_root)
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env = activator_environment(source_root)
         activation = run(
             [sys.executable, "-B", str(target / "scripts" / "activate_bridge_v3_sidecar.py")],
             cwd=target, env=env, timeout=240,
@@ -205,26 +187,25 @@ def main():
         if target_created:
             reason = "SIDECAR_RETAINED_FOR_DIAGNOSTICS;" + reason
     finally:
-        if token:
-            body = "\n".join([
-                "BRIDGE_V3_SIDECAR_BOOTSTRAP",
-                "RESULT=" + result,
-                "REASON=" + reason,
-                "SOURCE_WORKSPACE=" + str(source_root),
-                "SIDECAR_PATH=" + str(target),
-                "SIDECAR_COMMIT=" + commit,
-                "ACTIVATOR_EXIT_CODE=" + activation_exit,
-                "EXISTING_CHECKOUT_MODIFIED=NO",
-                "BRIDGE_V2_OR_LAUNCHER_TOUCHED=NO",
-                "LOCAL_REPOSITORY_TASKS_EXECUTED=NO",
-                "DEVICE_GESTURES_EXECUTED=NO",
-            ])
-            try:
-                report_id = post_report(token, body)
-            except Exception as exc:
-                reason = reason + ";REPORT_FAILED_" + (
-                    str(exc)[:80] if isinstance(exc, BootstrapError) else type(exc).__name__
-                )
+        body = "\n".join([
+            "BRIDGE_V3_SIDECAR_BOOTSTRAP",
+            "RESULT=" + result,
+            "REASON=" + reason,
+            "SOURCE_WORKSPACE=" + str(source_root),
+            "SIDECAR_PATH=" + str(target),
+            "SIDECAR_COMMIT=" + commit,
+            "ACTIVATOR_EXIT_CODE=" + activation_exit,
+            "EXISTING_CHECKOUT_MODIFIED=NO",
+            "BRIDGE_V2_OR_LAUNCHER_TOUCHED=NO",
+            "LOCAL_REPOSITORY_TASKS_EXECUTED=NO",
+            "DEVICE_GESTURES_EXECUTED=NO",
+        ])
+        try:
+            report_id = post_report(body)
+        except Exception as exc:
+            reason = reason + ";REPORT_FAILED_" + (
+                str(exc)[:80] if isinstance(exc, BootstrapError) else type(exc).__name__
+            )
     print("TASK=bridge_v3_sidecar_bootstrap")
     print("RESULT=" + result)
     print("REASON=" + reason)

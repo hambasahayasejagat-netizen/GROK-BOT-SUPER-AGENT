@@ -126,6 +126,7 @@ def main():
     supervisor = ROOT / "bridge_v3_supervisor.py"
     python = Path(sys.executable)
     am = shutil.which("am")
+    wake_lock = shutil.which("termux-wake-lock")
     if not _run_command_enabled():
         try:
             report_id = _post_report("REQUEST_BLOCKED", "TERMUX_RUN_COMMAND_NOT_ENABLED")
@@ -138,6 +139,8 @@ def main():
         print("REASON=TERMUX_RUN_COMMAND_NOT_ENABLED")
         print("V2_LAUNCHER=UNTOUCHED")
         return 2
+    if not wake_lock:
+        return _blocked("TERMUX_WAKE_LOCK_HELPER_UNAVAILABLE")
     if (
         not supervisor.is_file() or supervisor.is_symlink()
         or not python.is_file() or not am

@@ -197,6 +197,26 @@ class BridgeV3SupervisorTests(unittest.TestCase):
             self.assertEqual(managed_start.main(), 2)
             report.assert_called_once_with("REQUEST_BLOCKED", "TERMUX_PREFIX_NOT_DETECTED")
 
+    def test_managed_start_blocks_when_wake_lock_helper_is_missing(self):
+        with (
+            patch.dict(managed_start.os.environ, {
+                "ANDROID_ROOT": "/system",
+                "PREFIX": "/data/data/com.termux/files/usr",
+            }),
+            patch.object(managed_start, "_run_command_enabled", return_value=True),
+            patch.object(
+                managed_start.shutil, "which",
+                side_effect=lambda name: "/system/bin/am" if name == "am" else None,
+            ),
+            patch.object(managed_start, "_post_report", return_value=125) as report,
+            patch.object(managed_start.Path, "is_file", return_value=True),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(managed_start.main(), 2)
+            report.assert_called_once_with(
+                "REQUEST_BLOCKED", "TERMUX_WAKE_LOCK_HELPER_UNAVAILABLE"
+            )
+
     def test_managed_helpers_fail_when_issue_report_fails(self):
         with (
             patch.dict(managed_start.os.environ, {

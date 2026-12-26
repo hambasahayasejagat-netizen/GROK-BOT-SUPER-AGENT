@@ -113,6 +113,33 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
         self.assertNotIn('print(activation.stdout', self.source)
         self.assertNotIn('print(activation.stderr', self.source)
 
+    def test_bootstrap_uses_fresh_cli_credentials_not_static_token(self):
+        self.assertIn("import bridge_v3_github_auth", self.source)
+        self.assertIn("def post_report(body):", self.source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", self.source)
+        self.assertNotIn("def load_token", self.source)
+        self.assertNotIn("GITHUB_TOKEN_NOT_FOUND_OR_INVALID", self.source)
+        self.assertNotIn('env["GITHUB_TOKEN"]', self.source)
+
+    def test_activator_environment_strips_bearer_token_overrides(self):
+        with patch.dict(bootstrap.os.environ, {
+            "PATH": "/bin",
+            "HOME": "/home/test",
+            "GH_CONFIG_DIR": "/private/gh",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/dbus",
+            "GH_TOKEN": "must-not-copy",
+            "GITHUB_TOKEN": "must-not-copy",
+            "GH_ENTERPRISE_TOKEN": "must-not-copy",
+            "GH_HOST": "must-not-copy",
+        }, clear=True):
+            env = bootstrap.activator_environment(ROOT)
+        self.assertEqual(env["GH_CONFIG_DIR"], "/private/gh")
+        self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/tmp/dbus")
+        self.assertEqual(env["BRIDGE_WORKSPACE_ROOT"], str(ROOT))
+        self.assertEqual(env["PYTHONDONTWRITEBYTECODE"], "1")
+        for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+            self.assertNotIn(key, env)
+
     def test_no_shell_execution_or_arbitrary_command_input(self):
         forbidden = []
         for node in ast.walk(self.tree):

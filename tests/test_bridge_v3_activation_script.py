@@ -13,6 +13,30 @@ class BridgeV3ActivationScriptTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source, filename=str(SOURCE))
 
+    def test_candidate_workflow_covers_all_bridge_v3_modules_and_scripts(self):
+        workflow = (ROOT / ".github" / "workflows" / "bridge-v3-check.yml").read_text(
+            encoding="utf-8"
+        )
+        for path in (
+            "bridge_agent_v3_candidate.py",
+            "bridge_task_ledger_stage68B_candidate.py",
+            "bridge_v3_github_auth.py",
+            "bridge_v3_health.py",
+            "bridge_v3_quarantine_spool.py",
+            "bridge_v3_runner.py",
+            "bridge_v3_supervisor.py",
+            "bridge_v3_workspace.py",
+            "scripts/activate_bridge_v3_sidecar.py",
+            "scripts/bootstrap_bridge_v3_sidecar.py",
+            "scripts/start_bridge_v3_managed.sh",
+            "scripts/start_bridge_v3_managed.py",
+            "scripts/stop_bridge_v3_managed.py",
+            ".github/workflows/bridge-v3-scheduled-comment-task-runner.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertIn('"' + path + '"', workflow)
+        self.assertIn("scripts/bootstrap_bridge_v3_sidecar.py", workflow.split("py_compile", 1)[1])
+
     def test_uses_only_issue_112_and_expected_integration_sha(self):
         self.assertIn("ISSUE = 112", self.source)
         self.assertIn("8d0e057555d6c46ad5e6f6add0669190de5b86e0", self.source)
