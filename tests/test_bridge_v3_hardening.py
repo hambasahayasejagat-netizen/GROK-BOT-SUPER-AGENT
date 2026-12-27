@@ -342,7 +342,7 @@ class TermuxReporterVerificationTests(unittest.TestCase):
             "body": body,
             "user": {"login": "hambasahayasejagat-netizen"},
         }
-        with patch.object(reporter.urllib.request, "urlopen", return_value=self._response(valid)):
+        with patch.object(reporter, "_open", return_value=self._response(valid)):
             self.assertEqual(reporter.send_comment(token, body), 123456)
 
         invalid_responses = (
@@ -352,7 +352,7 @@ class TermuxReporterVerificationTests(unittest.TestCase):
         )
         for payload in invalid_responses:
             with self.subTest(payload=payload):
-                with patch.object(reporter.urllib.request, "urlopen", return_value=self._response(payload)):
+                with patch.object(reporter, "_open", return_value=self._response(payload)):
                     with self.assertRaisesRegex(RuntimeError, "GITHUB_COMMENT_RESPONSE_NOT_VERIFIED"):
                         reporter.send_comment(token, body)
 

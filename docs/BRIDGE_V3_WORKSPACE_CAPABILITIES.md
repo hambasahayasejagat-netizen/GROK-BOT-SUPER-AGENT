@@ -48,3 +48,9 @@ Remove the V2 allowlist bottleneck for ordinary project work without creating an
 - The main task ledger and quarantine spool each use same-directory temporary files, fsync and atomic replacement. They are not a cross-file transaction; startup reconciliation and stable spool IDs provide idempotence across crash windows.
 - Comments that fail the exact owner-and-prefix check are ignored as commands: they do not call `bridge_task_ledger.begin()` or create task records. The polling cursor (`STATE`) still advances over these comments so the monitor does not repeatedly fetch the same untrusted input; this cursor is distinct from the task ledger and is not a task-execution cursor.
 - Local task execution is explicitly refused on every host, even when the legacy local opt-in variable is set. The bridge has no kernel-enforced workspace sandbox, path confinement, or resource isolation. Task execution must move to a separately provisioned ephemeral CI/container/VM runner before being enabled.
+
+## Activation and authentication notes (2026-12-26)
+- `scripts/activate_bridge_v3_sidecar.py` is a preflight-only check. It never starts a detached monitor. Managed startup uses `scripts/start_bridge_v3_managed.sh` and `scripts/stop_bridge_v3_managed.py` with the foreground supervisor `bridge_v3_supervisor.py`.
+- Persistent V3 processes require `BRIDGE_GITHUB_AUTH_MODE=gh_cli_refresh` and obtain a fresh token from GitHub CLI per request. Static bearer-token environment overrides are stripped from child processes.
+- The supervisor holds `.bridge-v3-supervisor.lock`, watches the health snapshot heartbeat, stops a stale or invalid child, restarts at most 3 times, and consumes the V3-only `.bridge-v3-supervisor.stop` marker.
+- See `docs/BRIDGE_V3_AUTONOMOUS_WORK_CYCLE.md` and `docs/BRIDGE_V3_READY_FOR_ACTIVATION.md` for the full sequence and checklist.

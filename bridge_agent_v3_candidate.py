@@ -19,6 +19,7 @@ import bridge_v3_quarantine_spool
 import bridge_v3_health
 import bridge_v3_workspace
 import bridge_v3_runner
+import bridge_v3_github_auth
 import hashlib
 
 BASE = "https://api.github.com"
@@ -159,10 +160,10 @@ ALLOWED_FILES = {
 }
 
 def _github_headers():
-    """Load the GitHub credential only when a network operation is requested."""
-    token_value = os.getenv("GITHUB_TOKEN") or dotenv_values(ROOT / ".env").get("GITHUB_TOKEN")
-    if not isinstance(token_value, str) or not token_value.strip():
-        raise RuntimeError("GITHUB_TOKEN tidak ditemukan")
+    """Obtain a freshly refreshed CLI credential for each GitHub API operation."""
+    if os.getenv("BRIDGE_GITHUB_AUTH_MODE") != "gh_cli_refresh":
+        raise RuntimeError("GITHUB_CLI_REFRESH_AUTH_MODE_REQUIRED")
+    token_value = bridge_v3_github_auth.fresh_github_token()
     return {
         "Authorization": f"Bearer {token_value}",
         "Accept": "application/vnd.github+json",
@@ -416,6 +417,8 @@ def report(message, delivery_marker, source_id, task_id):
     if 300 <= r.status_code < 400:
         raise RuntimeError("Pengalihan HTTP laporan GitHub tidak diizinkan")
     r.raise_for_status()
+    if r.status_code != 201:
+        raise RuntimeError("Respons pembuatan komentar GitHub bukan HTTP 201")
     try:
         created = r.json()
     except (ValueError, requests.exceptions.JSONDecodeError) as exc:

@@ -27,6 +27,23 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
             'set(payload) != {"action", "id", "ref", "target_sha", "task"}',
             '"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"',
             'payload.get("ref") != "main"',
+            'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
+            "Only trusted bridge reports may mark a command processed.",
+            "collaborator must not suppress an owner command by spoofing",
+            "existing_comments = []",
+            "for page_number in range(1, 11):",
+            'response.headers.get("Link", "")',
+            'if \'rel="next"\' in part:',
+            "existing_comments.extend(page)",
+            "from urllib.parse import parse_qs, urlsplit",
+            "class RejectRedirect(urllib.request.HTTPRedirectHandler):",
+            "GitHub comments pagination URL rejected",
+            "GitHub comments next-page URL rejected",
+            "parts.hostname != \"api.github.com\"",
+            "parts.path != \"/repos/hambasahayasejagat-netizen/GROK-BOT-SUPER-AGENT/issues/112/comments\"",
+            "next_parts.hostname != \"api.github.com\"",
+            "page_number + 1",
+            "comments pagination exceeds safety bound",
             r'[A-Za-z0-9_-]{1,100}',
             r'[0-9a-f]{40}',
         ):
@@ -53,7 +70,12 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
 
     def test_task_job_uses_exact_commit_and_fixed_task_map(self):
         self.assertIn("persist-credentials: false", self.workflow)
-        self.assertIn('git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD', self.workflow)
+        self.assertIn("Verify target commit belongs to main using read-only GitHub API", self.workflow)
+        self.assertIn("VERIFY_TOKEN: ${{ github.token }}", self.workflow)
+        self.assertIn("/compare/", self.workflow)
+        self.assertIn('comparison.get("behind_by") != 0', self.workflow)
+        self.assertIn('merge_base_commit.get("sha") != target', self.workflow)
+        self.assertNotIn("git fetch --no-tags origin main", self.workflow)
         self.assertIn("python -m compileall -q .", self.workflow)
         self.assertIn("test_files=(tests/test_*.py)", self.workflow)
         self.assertIn('python -m unittest discover -s tests -p "$(basename "${test_file}")" -v', self.workflow)

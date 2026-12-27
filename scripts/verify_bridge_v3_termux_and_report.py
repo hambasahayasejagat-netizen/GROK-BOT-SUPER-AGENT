@@ -18,7 +18,11 @@ TASK = "bridge-v3-postfix-fresh-checkout-20261223"
 TEST_PATTERN = "test_bridge_v3_hardening.py"
 TEST_TIMEOUT_SECONDS = 180
 TOKEN_RE = re.compile(r"(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})")
-TOKEN_FULL_RE = re.compile(r"^(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+TOKEN_FULL_RE = re.compile(r"^(?:gh[po]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})$")
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import bridge_v3_github_auth
 
 
 def run(args, *, cwd=None, env=None, timeout=10):
@@ -63,36 +67,8 @@ def token_from_cli_output(output):
 
 
 def get_token(root):
-    token = validate_token(os.environ.get("GITHUB_TOKEN", ""))
-    if token:
-        return token
-
-    env_file = root / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            if key.strip() == "GITHUB_TOKEN":
-                token = validate_token(value.strip().strip("\"'"))
-                if token:
-                    return token
-
-    # Reuse existing GitHub CLI auth, ignoring non-token warning lines.
-    try:
-        result = run(
-            ["gh", "auth", "token", "--hostname", "github.com"],
-            cwd=root, timeout=10,
-        )
-        if result.returncode == 0:
-            token = token_from_cli_output(result.stdout)
-            if token:
-                return token
-    except Exception:
-        pass
-
-    raise RuntimeError("GITHUB_TOKEN_NOT_FOUND_OR_INVALID")
+    """Obtain one fresh GitHub CLI keyring token; never cache or log it."""
+    return bridge_v3_github_auth.fresh_github_token()
 
 
 def redact(value):
@@ -108,6 +84,11 @@ def run_tests(root):
         return 127, 0.0, "TEST_FILE_NOT_FOUND"
 
     env = os.environ.copy()
+    for key in (
+        "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
+    ):
+        env.pop(key, None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     args = [
         sys.executable, "-B", "-m", "unittest",
@@ -122,6 +103,16 @@ def run_tests(root):
         return 124, time.monotonic() - started, "TEST_TIMEOUT"
     except Exception as exc:
         return 127, time.monotonic() - started, "TEST_ERROR_" + type(exc).__name__
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def _open(request, timeout):
+    opener = urllib.request.build_opener(_NoRedirect)
+    return opener.open(request, timeout=timeout)
 
 
 def send_comment(token, body):
@@ -148,24 +139,29 @@ def send_comment(token, body):
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=25) as response:
-            data = json.loads(response.read(65536).decode("utf-8"))
-            if response.status not in (200, 201):
-                raise RuntimeError("GITHUB_RESPONSE_INVALID")
-            if (
-                not isinstance(data, dict)
-                or type(data.get("id")) is not int
-                or data["id"] <= 0
-                or data.get("body") != body
-                or not isinstance(data.get("user"), dict)
-                or data["user"].get("login") != "hambasahayasejagat-netizen"
-            ):
-                raise RuntimeError("GITHUB_COMMENT_RESPONSE_NOT_VERIFIED")
-            return data["id"]
+        with _open(request, 25) as response:
+            status = response.status
+            raw = response.read(65536)
     except urllib.error.HTTPError as exc:
         raise RuntimeError("GITHUB_HTTP_" + str(exc.code)) from None
     except urllib.error.URLError:
         raise RuntimeError("GITHUB_CONNECTION_FAILED") from None
+    if status != 201:
+        raise RuntimeError("GITHUB_RESPONSE_INVALID")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise RuntimeError("GITHUB_RESPONSE_INVALID") from None
+    if (
+        not isinstance(data, dict)
+        or type(data.get("id")) is not int
+        or data["id"] <= 0
+        or data.get("body") != body
+        or not isinstance(data.get("user"), dict)
+        or data["user"].get("login") != "hambasahayasejagat-netizen"
+    ):
+        raise RuntimeError("GITHUB_COMMENT_RESPONSE_NOT_VERIFIED")
+    return data["id"]
 
 
 def main():
@@ -222,7 +218,11 @@ def main():
         ]))
         return code
     except Exception as exc:
-        print("\n".join(fields + [
+        failed_fields = [
+            "RESULT=REPORT_FAILED" if item == "RESULT=PASS" else item
+            for item in fields
+        ]
+        print("\n".join(failed_fields + [
             "REPORT_DELIVERY=FAILED",
             "REPORT_ERROR=" + redact(type(exc).__name__ + ":" + str(exc)),
         ]))

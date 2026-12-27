@@ -56,9 +56,15 @@ class RunnerValidationTests(unittest.TestCase):
         self.assertIn("      issues: write", report_job)
         self.assertNotIn("contents: write", report_job)
         self.assertIn("persist-credentials: false", workflow)
-        self.assertIn('test "$(git rev-parse HEAD)" = "$TARGET_SHA"', workflow)
+        self.assertIn("Verify target commit belongs to dispatched branch using read-only GitHub API", workflow)
+        self.assertIn("VERIFY_TOKEN: ${{ github.token }}", task_job)
+        self.assertIn("/compare/", task_job)
+        self.assertIn('merge_base_commit.get("sha") != target', task_job)
+        self.assertNotIn("git fetch --no-tags origin", task_job)
         self.assertNotIn("GH_TOKEN", task_job)
-        self.assertNotIn("github.token", task_job)
+        execute_step = task_job.split("      - name: Execute fixed task", 1)[1]
+        self.assertNotIn("VERIFY_TOKEN", execute_step)
+        self.assertNotIn("github.token", execute_step)
         self.assertNotIn("actions/checkout", report_job)
         self.assertIn("actions/download-artifact@", report_job)
 

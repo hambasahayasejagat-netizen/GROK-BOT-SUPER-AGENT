@@ -14,10 +14,18 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn("  push:" + chr(10) + "    paths:" + chr(10) + '      - ".bridge-v3/trigger.txt"', self.workflow)
         self.assertIn('    - cron: "3/5 * * * *"', self.workflow)
         self.assertIn("  issue_comment:" + chr(10) + "    types: [created]", self.workflow)
-        # The workflow polls issue #112 through the API and validates each
-        # comment's author in the parser; no event-context job gate is needed.
         self.assertIn('/issues/112/comments?per_page=100', self.workflow)
         self.assertIn('comment.get("user", {}).get("login") != "hambasahayasejagat-netizen"', self.workflow)
+
+    def test_issue_comment_events_are_gated_to_owner_on_issue_112(self):
+        validate = self.workflow.split("  validate-command:\n", 1)[1].split(
+            "\n  isolated-task:\n", 1
+        )[0]
+        expected = "if: ${{ github.event_name != 'issue_comment' || (github.event.issue.number == 112 && github.event.comment.user.login == 'hambasahayasejagat-netizen') }}"
+        self.assertIn(expected, validate)
+        self.assertIn("  schedule:", self.workflow)
+        self.assertIn("  workflow_dispatch:", self.workflow)
+        self.assertIn('      - ".bridge-v3/trigger.txt"', self.workflow)
 
     def test_owner_command_is_polled_and_strictly_validated(self):
         for expected in (
@@ -30,9 +38,20 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             '{"action", "id", "ref", "target_sha", "task"}',
             '"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"',
             'payload.get("ref") != "main"',
+            'not isinstance(task, str) or task not in',
             're.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id)',
             're.fullmatch(r"[0-9a-f]{40}", target_sha)',
             'processed.add(match.group(1))',
+            'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
+            'Only trusted bridge reports may mark an owner command processed.',
+            "from urllib.parse import parse_qs, urlsplit",
+            "class RejectRedirect(urllib.request.HTTPRedirectHandler):",
+            "GitHub comments pagination URL rejected",
+            "GitHub comments next-page URL rejected",
+            "parts.hostname != \"api.github.com\"",
+            "next_parts.hostname != \"api.github.com\"",
+            "page_number + 1",
+            "GitHub comments pagination exceeds safety bound",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.workflow)
@@ -94,13 +113,29 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
 
     def test_task_is_pinned_to_an_ancestor_of_main(self):
         self.assertIn("persist-credentials: false", self.workflow)
-        self.assertIn('git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD', self.workflow)
+        self.assertIn("Verify target commit belongs to main using read-only GitHub API", self.workflow)
+        self.assertIn("VERIFY_TOKEN: ${{ github.token }}", self.workflow)
+        self.assertIn("/compare/", self.workflow)
+        self.assertIn('comparison.get("behind_by") != 0', self.workflow)
+        self.assertIn('merge_base_commit.get("sha") != target', self.workflow)
+        self.assertNotIn("git fetch --no-tags origin main", self.workflow)
         self.assertIn("python -m compileall -q .", self.workflow)
         self.assertIn("test_files=(tests/test_*.py)", self.workflow)
         self.assertIn('python -m unittest discover -s tests -p "$(basename "${test_file}")" -v', self.workflow)
         self.assertIn('if (( code != 0 )); then', self.workflow)
         self.assertIn("./gradlew --no-daemon test", self.workflow)
         self.assertIn("./gradlew --no-daemon assembleDebug", self.workflow)
+
+    def test_target_commit_is_verified_before_any_dependency_installation(self):
+        verify = self.workflow.index("      - name: Verify target commit belongs to main")
+        checkout = self.workflow.index("      - name: Checkout exact target commit")
+        setup_python = self.workflow.index("      - name: Set up Python")
+        install_system = self.workflow.index("      - name: Install Pillow native build dependencies")
+        install_python = self.workflow.index("      - name: Install pinned Python dependencies")
+        self.assertLess(checkout, verify)
+        self.assertLess(verify, setup_python)
+        self.assertLess(verify, install_system)
+        self.assertLess(verify, install_python)
 
     def test_artifact_is_bounded_and_untrusted(self):
         self.assertIn("os.O_NOFOLLOW", self.workflow)

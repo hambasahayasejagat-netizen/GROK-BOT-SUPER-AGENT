@@ -13,6 +13,21 @@ tasks.tmp
 .bridge_approvals.json
 .bridge_approvals.lock
 .*.bridge-update.lock
+
+# Bridge V3 runtime state (created on the device; never commit)
+.bridge-v3-monitor.lock
+.bridge-v3-supervisor.lock
+.bridge-v3-supervisor.stop
+bridge_v3.log
+bridge_v3_health.json
+bridge_v3_last_comment.txt
+bridge_v3_task_ledger.json
+bridge_v3_task_ledger.json.lock
+bridge_v3_task_ledger.json.*.tmp
+bridge_v3_quarantine_spool.json
+bridge_v3_quarantine_spool.json.lock
+bridge_v3_quarantine_spool.json.*.tmp
+.bridge-health-*
 *.bak.*
 /instance/dashboard_auth.sqlite3*
 /.dashboard-auth.env

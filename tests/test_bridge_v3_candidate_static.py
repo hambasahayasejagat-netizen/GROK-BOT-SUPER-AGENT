@@ -37,6 +37,17 @@ class BridgeV3CandidateStaticTests(unittest.TestCase):
             for node in ast.walk(self.tree)
         ))
 
+    def test_api_headers_use_fresh_cli_token_and_never_static_environment_token(self):
+        helper = next(
+            node for node in self.tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_github_headers"
+        )
+        source = ast.get_source_segment(self.source, helper)
+        self.assertIn("BRIDGE_GITHUB_AUTH_MODE", source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token()", source)
+        self.assertNotIn('os.getenv("GITHUB_TOKEN")', source)
+        self.assertNotIn('dotenv_values(ROOT / ".env")', source)
+
     def test_report_body_preserves_markers_and_explicitly_bounds_utf8(self):
         helper = next(
             node for node in self.tree.body
