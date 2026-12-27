@@ -77,6 +77,9 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
     def test_clone_is_new_main_sidecar_and_never_reuses_existing_path(self):
         self.assertIn('target.mkdir(mode=0o700, parents=False, exist_ok=False)', self.source)
         self.assertIn('"clone", "--branch", "main", "--single-branch"', self.source)
+        self.assertIn('"credential.helper=!gh auth git-credential"', self.source)
+        self.assertIn("bridge_v3_github_auth.fresh_github_token(no_refresh=True)", self.source)
+        self.assertIn('env=clone_environment(), timeout=300', self.source)
         self.assertIn('raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")', self.source)
         self.assertIn('EXPECTED_INTEGRATION', self.source)
 
@@ -111,7 +114,10 @@ class BridgeV3SidecarBootstrapTests(unittest.TestCase):
             target = Path(temporary) / "sidecar"
             callback_observations = []
             failure = SimpleNamespace(returncode=1, stdout="", stderr="")
-            with patch.object(bootstrap, "run", return_value=failure):
+            with patch.object(
+                bootstrap.bridge_v3_github_auth, "fresh_github_token",
+                return_value="gho_" + "x" * 24,
+            ), patch.object(bootstrap, "run", return_value=failure):
                 with self.assertRaises(bootstrap.BootstrapError) as raised:
                     bootstrap.clone_sidecar(
                         target,
