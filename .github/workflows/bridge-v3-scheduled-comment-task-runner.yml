@@ -199,7 +199,7 @@ jobs:
           )
           with urllib.request.urlopen(request, timeout=20) as response:
               comparison = json.loads(response.read(200_000))
-          merge_base = comparison.get("merge_base") or {}
+          merge_base = comparison.get("merge_base_commit") or {}
           if (
               comparison.get("status") not in {"ahead", "identical"}
               or comparison.get("behind_by") != 0
