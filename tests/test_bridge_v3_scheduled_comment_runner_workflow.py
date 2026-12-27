@@ -42,6 +42,8 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             're.fullmatch(r"[A-Za-z0-9_-]{1,100}", task_id)',
             're.fullmatch(r"[0-9a-f]{40}", target_sha)',
             'processed.add(match.group(1))',
+            'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
+            'Only trusted bridge reports may mark an owner command processed.',
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.workflow)
