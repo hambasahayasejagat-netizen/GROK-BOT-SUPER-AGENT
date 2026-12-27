@@ -109,7 +109,7 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
         self.assertIn("VERIFY_TOKEN: ${{ github.token }}", self.workflow)
         self.assertIn("/compare/", self.workflow)
         self.assertIn('comparison.get("behind_by") != 0', self.workflow)
-        self.assertIn('merge_base.get("sha") != target', self.workflow)
+        self.assertIn('merge_base_commit.get("sha") != target', self.workflow)
         self.assertNotIn("git fetch --no-tags origin main", self.workflow)
         self.assertIn("python -m compileall -q .", self.workflow)
         self.assertIn("test_files=(tests/test_*.py)", self.workflow)
