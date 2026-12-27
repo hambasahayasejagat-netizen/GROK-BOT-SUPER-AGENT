@@ -105,7 +105,12 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
 
     def test_task_is_pinned_to_an_ancestor_of_main(self):
         self.assertIn("persist-credentials: false", self.workflow)
-        self.assertIn('git merge-base --is-ancestor "$TARGET_SHA" FETCH_HEAD', self.workflow)
+        self.assertIn("Verify target commit belongs to main using read-only GitHub API", self.workflow)
+        self.assertIn("VERIFY_TOKEN: ${{ github.token }}", self.workflow)
+        self.assertIn("/compare/", self.workflow)
+        self.assertIn('comparison.get("behind_by") != 0', self.workflow)
+        self.assertIn('merge_base.get("sha") != target', self.workflow)
+        self.assertNotIn("git fetch --no-tags origin main", self.workflow)
         self.assertIn("python -m compileall -q .", self.workflow)
         self.assertIn("test_files=(tests/test_*.py)", self.workflow)
         self.assertIn('python -m unittest discover -s tests -p "$(basename "${test_file}")" -v', self.workflow)
