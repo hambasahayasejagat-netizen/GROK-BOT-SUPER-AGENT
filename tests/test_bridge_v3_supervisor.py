@@ -7,15 +7,23 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import bridge_v3_supervisor as supervisor
-import start_bridge_v3_managed as managed_start
-import stop_bridge_v3_managed as managed_stop
-
-
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bridge_v3_supervisor.py"
+
+# Keep this module importable on main before V3 source is integrated.
+if SOURCE.is_file():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bridge_v3_supervisor as supervisor
+    import start_bridge_v3_managed as managed_start
+    import stop_bridge_v3_managed as managed_stop
+else:
+    supervisor = None
+    managed_start = None
+    managed_stop = None
+
+
+@unittest.skipUnless(SOURCE.is_file(), "Bridge V3 supervisor is not present on this branch")
 LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
