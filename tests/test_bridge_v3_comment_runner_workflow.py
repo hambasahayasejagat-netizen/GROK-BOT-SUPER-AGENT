@@ -30,6 +30,11 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
             'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
             "Only trusted bridge reports may mark a command processed.",
             "collaborator must not suppress an owner command by spoofing",
+            "existing_comments = []",
+            "for _ in range(10):",
+            'response.headers.get("Link", "")',
+            'if \'rel="next"\' in part:',
+            "existing_comments.extend(page)",
             r'[A-Za-z0-9_-]{1,100}',
             r'[0-9a-f]{40}',
         ):
