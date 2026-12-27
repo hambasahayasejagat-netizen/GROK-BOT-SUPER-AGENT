@@ -59,6 +59,7 @@ class RunnerValidationTests(unittest.TestCase):
         self.assertIn("Verify target commit belongs to dispatched branch using read-only GitHub API", workflow)
         self.assertIn("VERIFY_TOKEN: ${{ github.token }}", task_job)
         self.assertIn("/compare/", task_job)
+        self.assertIn('merge_base_commit.get("sha") != target', task_job)
         self.assertNotIn("git fetch --no-tags origin", task_job)
         self.assertNotIn("GH_TOKEN", task_job)
         execute_step = task_job.split("      - name: Execute fixed task", 1)[1]
