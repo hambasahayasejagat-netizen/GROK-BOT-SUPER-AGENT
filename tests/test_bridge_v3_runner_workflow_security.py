@@ -29,7 +29,7 @@ class BridgeV3RunnerWorkflowSecurityTests(unittest.TestCase):
         self.assertNotIn("issues: write", self.task_job)
         self.assertIn("VERIFY_TOKEN: ${{ github.token }}", self.task_job)
         self.assertIn("/compare/", self.task_job)
-        self.assertIn('merge_base.get("sha") != target', self.task_job)
+        self.assertIn('merge_base_commit.get("sha") != target', self.task_job)
         self.assertNotIn("git fetch --no-tags origin", self.task_job)
 
     def test_report_job_never_checks_out_or_executes_repository_code(self):
