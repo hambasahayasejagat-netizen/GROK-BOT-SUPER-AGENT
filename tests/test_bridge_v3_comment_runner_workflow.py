@@ -31,7 +31,7 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
             "Only trusted bridge reports may mark a command processed.",
             "collaborator must not suppress an owner command by spoofing",
             "existing_comments = []",
-            "for _ in range(10):",
+            "for page_number in range(1, 11):",
             'response.headers.get("Link", "")',
             'if \'rel="next"\' in part:',
             "existing_comments.extend(page)",
