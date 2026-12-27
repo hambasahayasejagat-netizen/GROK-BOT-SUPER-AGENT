@@ -70,6 +70,12 @@ jobs:
           processed = set()
           found = False
           for comment in comments:
+              # Only trusted bridge reports may mark an owner command processed.
+              # An arbitrary collaborator comment must not be able to suppress
+              # execution by spoofing SOURCE_COMMENT_ID.
+              author = comment.get("user", {}).get("login")
+              if author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}:
+                  continue
               body = comment.get("body", "")
               match = re.search(r"^SOURCE_COMMENT_ID: ([1-9][0-9]{0,19})$", body, re.M)
               if match:
