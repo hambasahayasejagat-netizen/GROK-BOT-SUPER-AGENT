@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bridge_v3_supervisor.py"
+LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 # Keep this module importable on main before V3 source is integrated.
 if SOURCE.is_file():
@@ -24,7 +25,6 @@ else:
 
 
 @unittest.skipUnless(SOURCE.is_file(), "Bridge V3 supervisor is not present on this branch")
-LAUNCHER = ROOT / "scripts" / "start_bridge_v3_managed.sh"
 
 
 class BridgeV3SupervisorTests(unittest.TestCase):
