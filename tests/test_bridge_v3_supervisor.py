@@ -529,22 +529,26 @@ class BridgeV3SupervisorTests(unittest.TestCase):
 
     def test_supervisor_stops_after_restart_budget(self):
         supervisor._STOP.clear()
-        with patch.object(supervisor, "_acquire_lock", return_value=object()), \
-             patch.object(supervisor.os, "close"), \
-             patch.object(
-                 supervisor, "_run_once",
-                 side_effect=[(1, "CHILD_EXITED")] * (supervisor.MAX_RESTARTS + 1),
-             ), \
-             patch.object(supervisor.time, "sleep"):
+        with (
+            patch.object(supervisor, "_acquire_lock", return_value=object()),
+            patch.object(supervisor.os, "close"),
+            patch.object(
+                supervisor, "_run_once",
+                side_effect=[(1, "CHILD_EXITED")] * (supervisor.MAX_RESTARTS + 1),
+            ),
+            patch.object(supervisor.time, "sleep"),
+        ):
             result = supervisor.supervise()
         self.assertEqual(result, 1)
         supervisor._STOP.clear()
 
     def test_stop_request_prevents_monitor_restart(self):
         supervisor._STOP.set()
-        with patch.object(supervisor, "_acquire_lock", return_value=object()), \
-             patch.object(supervisor.os, "close"), \
-             patch.object(supervisor, "_run_once") as run_once:
+        with (
+            patch.object(supervisor, "_acquire_lock", return_value=object()),
+            patch.object(supervisor.os, "close"),
+            patch.object(supervisor, "_run_once") as run_once,
+        ):
             result = supervisor.supervise()
         self.assertEqual(result, 0)
         run_once.assert_not_called()
