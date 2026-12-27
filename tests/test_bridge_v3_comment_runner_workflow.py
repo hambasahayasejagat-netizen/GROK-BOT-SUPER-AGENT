@@ -27,6 +27,9 @@ class BridgeV3CommentRunnerWorkflowTests(unittest.TestCase):
             'set(payload) != {"action", "id", "ref", "target_sha", "task"}',
             '"python_syntax", "python_tests", "gradle_test", "gradle_debug_assemble"',
             'payload.get("ref") != "main"',
+            'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
+            "Only trusted bridge reports may mark a command processed.",
+            "collaborator must not suppress an owner command by spoofing",
             r'[A-Za-z0-9_-]{1,100}',
             r'[0-9a-f]{40}',
         ):
