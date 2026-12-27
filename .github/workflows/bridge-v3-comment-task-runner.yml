@@ -118,7 +118,13 @@ jobs:
               raise SystemExit("Unexpected GitHub comments response")
           source_marker = "SOURCE_COMMENT_ID: " + str(comment_id)
           for existing in existing_comments:
-              existing_body = existing.get("body", "") if isinstance(existing, dict) else ""
+              # Only trusted bridge reports may mark a command processed.
+              # A collaborator must not suppress an owner command by spoofing
+              # its SOURCE_COMMENT_ID marker.
+              author = existing.get("user", {}).get("login") if isinstance(existing, dict) else None
+              if author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}:
+                  continue
+              existing_body = existing.get("body", "")
               if isinstance(existing_body, str) and re.search(
                   r"^" + re.escape(source_marker) + r"$", existing_body, re.M
               ):
