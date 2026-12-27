@@ -126,17 +126,40 @@ def validate_source_root(source_root):
     return source_root.resolve()
 
 
+def clone_environment():
+    """Use the verified GitHub CLI credential helper without exposing tokens."""
+    env = {
+        key: os.environ[key]
+        for key in ACTIVATOR_ENV_ALLOWED
+        if key in os.environ
+    }
+    env["GH_PROMPT_DISABLED"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
 def clone_sidecar(target, *, on_created=None):
     if target.exists() or target.is_symlink():
         raise BootstrapError("SIDECAR_PATH_ALREADY_EXISTS")
+    # Private repositories require an authenticated clone. Verify that GitHub
+    # CLI is backed by the OS keyring before creating the sidecar; Git obtains
+    # credentials through gh's helper, never through argv or a token env var.
+    try:
+        bridge_v3_github_auth.fresh_github_token(no_refresh=True)
+    except Exception:
+        raise BootstrapError("GITHUB_CLI_KEYRING_UNAVAILABLE") from None
     target.mkdir(mode=0o700, parents=False, exist_ok=False)
     # Tell the caller immediately after exclusive creation so failures during
     # clone or validation are reported as a retained partial sidecar.
     if on_created is not None:
         on_created()
     result = run(
-        ["git", "clone", "--branch", "main", "--single-branch", CLONE_URL, str(target)],
-        timeout=300,
+        [
+            "git", "-c", "credential.helper=",
+            "-c", "credential.helper=!gh auth git-credential",
+            "clone", "--branch", "main", "--single-branch", CLONE_URL, str(target),
+        ],
+        env=clone_environment(), timeout=300,
     )
     if result.returncode:
         raise BootstrapError("GIT_CLONE_FAILED")
