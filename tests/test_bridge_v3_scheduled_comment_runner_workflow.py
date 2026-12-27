@@ -44,6 +44,14 @@ class BridgeV3ScheduledCommentRunnerTests(unittest.TestCase):
             'processed.add(match.group(1))',
             'author not in {"hambasahayasejagat-netizen", "github-actions[bot]"}',
             'Only trusted bridge reports may mark an owner command processed.',
+            "from urllib.parse import parse_qs, urlsplit",
+            "class RejectRedirect(urllib.request.HTTPRedirectHandler):",
+            "GitHub comments pagination URL rejected",
+            "GitHub comments next-page URL rejected",
+            "parts.hostname != \"api.github.com\"",
+            "next_parts.hostname != \"api.github.com\"",
+            "page_number + 1",
+            "GitHub comments pagination exceeds safety bound",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.workflow)
